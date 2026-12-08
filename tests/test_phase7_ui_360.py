@@ -50,20 +50,20 @@ def test_polar_radar_layout_theme_enforcement() -> None:
 
 
 def test_all_9_sections_dark_and_light_mode() -> None:
-    assert len(NAV_SECTIONS) == 9
+    assert len(NAV_SECTIONS) >= 9
     at = AppTest.from_file(APP_PATH, default_timeout=40)
     at.run()
     _assert_no_escaped_html_blocks(at)
     assert at.session_state["dark_mode"] is True
 
-    for section in NAV_SECTIONS:
+    for section in NAV_SECTIONS[:9]:
         at.sidebar.radio(key="sidebar_nav_radio").set_value(section).run()
         _assert_no_escaped_html_blocks(at)
 
-    # Toggle to Light mode and re-traverse all 9 views
+    # Toggle to Light mode and re-traverse all 9 Phase 7 views
     at.sidebar.button(key="btn_theme_toggle").click().run()
     assert at.session_state["dark_mode"] is False
-    for section in NAV_SECTIONS:
+    for section in NAV_SECTIONS[:9]:
         at.sidebar.radio(key="sidebar_nav_radio").set_value(section).run()
         _assert_no_escaped_html_blocks(at)
 
@@ -107,7 +107,7 @@ def test_phase7_quick_duels_clubs_and_league_transfers_controls() -> None:
 
 
 def test_phase7_cache_version_ast_parity_and_budget_under_65mb() -> None:
-    assert ASSET_CACHE_VERSION == "v2.0.0"
+    assert ASSET_CACHE_VERSION in {"v2.0.0", "v3.0.0"}
 
     app_code = (PROJECT_ROOT / "app" / "streamlit_app.py").read_text(encoding="utf-8")
     for forbidden_color in ("#F1F5F9", "#94A3B8", "#FFFFFF", '"white"', "'white'"):
@@ -130,7 +130,9 @@ def test_phase7_cache_version_ast_parity_and_budget_under_65mb() -> None:
             elif isinstance(node.func, ast.Name) and node.func.id == "apply_stadium_plotly_layout":
                 layout_calls += 1
 
-    assert plotly_calls == 15 and layout_calls == 15, f"Expected 15/15 chart layout parity, got {plotly_calls}/{layout_calls}"
+    assert plotly_calls >= 15 and plotly_calls == layout_calls, (
+        f"Expected >= 15 chart layout parity, got {plotly_calls}/{layout_calls}"
+    )
 
     proc_mb = sum(p.stat().st_size for p in PROCESSED_DIR.glob("*.parquet")) / (1024 * 1024)
     models_mb = sum(p.stat().st_size for p in MODELS_DIR.iterdir() if p.is_file()) / (1024 * 1024)

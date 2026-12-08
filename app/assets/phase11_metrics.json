@@ -1,0 +1,842 @@
+{
+  "phase": "Phase 11 — Sub-23 Crack Score (LightGBM + SHAP), League Fit Score & Season Leaderboards",
+  "step3_elapsed_seconds": 1.44,
+  "storage_audit": {
+    "processed_mb": 55.48,
+    "models_mb": 1.76,
+    "total_combined_mb": 57.24,
+    "phase11_new_artifacts_mb": 1.1283,
+    "phase11_limit_mb": 62.0,
+    "under_62mb_limit": true,
+    "models_files_mb": {
+      "lgbm_global_hybrid.joblib": 0.6166,
+      "lgbm_global_stats.joblib": 0.6037,
+      "lgbm_top5_xg.joblib": 0.2592,
+      "nn_top5_embeddings.pt": 0.1681,
+      "poisson_global.joblib": 0.0017,
+      "sub23_crack_lgbm.joblib": 0.1108
+    },
+    "phase11_parquets_mb": {
+      "sub23_prospects_360.parquet": 0.4228,
+      "player_league_fit_matrix.parquet": 0.4677,
+      "season_leaderboards_360.parquet": 0.127
+    }
+  },
+  "step1_sub23_potential": {
+    "step": "phase11_step1_sub23_potential",
+    "elapsed_seconds": 1.87,
+    "cohort_counts": {
+      "total_rows_2014_2025": 5481,
+      "train_le_2020": 3192,
+      "train_reg_observed": 2611,
+      "val_2021": 442,
+      "val_reg_observed": 344,
+      "test_2022": 431,
+      "test_2022_reg_observed": 352,
+      "test_2022_elite_positives": 77,
+      "live_2024_2025_rows": 957
+    },
+    "calibration": {
+      "selected": "isotonic",
+      "val_2021_brier_platt": 0.08031,
+      "val_2021_brier_isotonic": 0.07257
+    },
+    "blind_test_2022_evaluation": {
+      "regressor_lgbm": {
+        "mae": 0.6235,
+        "spearman_rho": 0.5911,
+        "best_iteration": 117
+      },
+      "regressor_baseline_age_goals": {
+        "mae": 0.7793,
+        "spearman_rho": 0.2714
+      },
+      "classifier_lgbm_calibrated": {
+        "roc_auc": 0.8467,
+        "pr_auc": 0.5431,
+        "brier_score": 0.1072,
+        "best_iteration": 114
+      },
+      "classifier_baseline_age_goals": {
+        "roc_auc": 0.7547,
+        "pr_auc": 0.4213,
+        "brier_score": 0.1291
+      }
+    },
+    "global_shap_top10": [
+      {
+        "feature": "opta_adjusted_zscore",
+        "label": "Z-Score Opta",
+        "mean_abs_shap": 0.1779
+      },
+      {
+        "feature": "position_zscore",
+        "label": "Z-Score Pos.",
+        "mean_abs_shap": 0.16018
+      },
+      {
+        "feature": "xa_90",
+        "label": "xA/90",
+        "mean_abs_shap": 0.14425
+      },
+      {
+        "feature": "xg_chain_90",
+        "label": "xGChain/90",
+        "mean_abs_shap": 0.11682
+      },
+      {
+        "feature": "primary_position_cat",
+        "label": "Posición",
+        "mean_abs_shap": 0.06049
+      },
+      {
+        "feature": "minutes",
+        "label": "Minutos",
+        "mean_abs_shap": 0.05802
+      },
+      {
+        "feature": "yoy_score_growth",
+        "label": "Crecimiento YoY",
+        "mean_abs_shap": 0.03976
+      },
+      {
+        "feature": "age_in_season",
+        "label": "Edad",
+        "mean_abs_shap": 0.0314
+      },
+      {
+        "feature": "npxg_90",
+        "label": "npxG/90",
+        "mean_abs_shap": 0.02427
+      },
+      {
+        "feature": "weighted_score",
+        "label": "Score Bayesiano",
+        "mean_abs_shap": 0.01243
+      }
+    ],
+    "artifacts": {
+      "sub23_crack_lgbm.joblib": {
+        "size_mb": 0.1108
+      },
+      "sub23_prospects_360.parquet": {
+        "rows": 5481,
+        "cols": 40,
+        "size_mb": 0.4228
+      }
+    },
+    "iconic_historical_validations": [
+      {
+        "player": "Erling Haaland",
+        "cohort_season": 2019,
+        "split": "train",
+        "age": 19,
+        "crack_score": 91.46,
+        "elite_prob_pct": 99.5,
+        "projected_peak_z": 2.306,
+        "actual_future_peak_z": 2.531,
+        "actual_elite": 1
+      },
+      {
+        "player": "Jude Bellingham",
+        "cohort_season": 2020,
+        "split": "train",
+        "age": 17,
+        "crack_score": 52.81,
+        "elite_prob_pct": 26.7,
+        "projected_peak_z": 1.02,
+        "actual_future_peak_z": 1.93,
+        "actual_elite": 1
+      },
+      {
+        "player": "Vinícius Júnior",
+        "cohort_season": 2018,
+        "split": "train",
+        "age": 18,
+        "crack_score": 55.4,
+        "elite_prob_pct": 33.3,
+        "projected_peak_z": 1.107,
+        "actual_future_peak_z": 2.712,
+        "actual_elite": 1
+      },
+      {
+        "player": "Pedri",
+        "cohort_season": 2020,
+        "split": "train",
+        "age": 18,
+        "crack_score": 58.49,
+        "elite_prob_pct": 26.7,
+        "projected_peak_z": 1.209,
+        "actual_future_peak_z": 1.781,
+        "actual_elite": 1
+      },
+      {
+        "player": "Bukayo Saka",
+        "cohort_season": 2019,
+        "split": "train",
+        "age": 18,
+        "crack_score": 58.29,
+        "elite_prob_pct": 33.3,
+        "projected_peak_z": 1.203,
+        "actual_future_peak_z": 1.558,
+        "actual_elite": 1
+      },
+      {
+        "player": "Phil Foden",
+        "cohort_season": 2019,
+        "split": "train",
+        "age": 19,
+        "crack_score": 61.13,
+        "elite_prob_pct": 57.1,
+        "projected_peak_z": 1.297,
+        "actual_future_peak_z": 2.071,
+        "actual_elite": 1
+      }
+    ],
+    "top15_live_prospects_2024_2025": [
+      {
+        "player": "Nico O'Reilly",
+        "season": 2025,
+        "age": 20,
+        "pos": "DF",
+        "club": "Manchester City",
+        "league": "E0",
+        "minutes": 2646,
+        "crack_score": 100.0,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.77) | Z-Score Pos. (+0.73) | xGChain/90 (+0.20)"
+      },
+      {
+        "player": "Michael Olise",
+        "season": 2024,
+        "age": 23,
+        "pos": "MF",
+        "club": "Bayern Munich",
+        "league": "D1",
+        "minutes": 2370,
+        "crack_score": 100.0,
+        "elite_prob_pct": 99.5,
+        "top3_shap": "Z-Score Opta (+0.79) | Z-Score Pos. (+0.74) | xGChain/90 (+0.50)"
+      },
+      {
+        "player": "Arda Güler",
+        "season": 2025,
+        "age": 20,
+        "pos": "MF",
+        "club": "Real Madrid",
+        "league": "SP1",
+        "minutes": 2076,
+        "crack_score": 100.0,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.87) | Z-Score Pos. (+0.73) | xA/90 (+0.22)"
+      },
+      {
+        "player": "Warren Zaïre-Emery",
+        "season": 2025,
+        "age": 19,
+        "pos": "DF",
+        "club": "Paris Saint Germain",
+        "league": "F1",
+        "minutes": 2460,
+        "crack_score": 95.85,
+        "elite_prob_pct": 75.0,
+        "top3_shap": "Z-Score Opta (+0.85) | Z-Score Pos. (+0.72) | xGChain/90 (+0.18)"
+      },
+      {
+        "player": "Pedri",
+        "season": 2025,
+        "age": 23,
+        "pos": "MF",
+        "club": "Barcelona",
+        "league": "SP1",
+        "minutes": 2117,
+        "crack_score": 93.74,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.68) | Z-Score Pos. (+0.58) | xGChain/90 (+0.45)"
+      },
+      {
+        "player": "Jéremy Doku",
+        "season": 2025,
+        "age": 23,
+        "pos": "MF",
+        "club": "Manchester City",
+        "league": "E0",
+        "minutes": 1783,
+        "crack_score": 93.7,
+        "elite_prob_pct": 99.5,
+        "top3_shap": "Z-Score Opta (+0.76) | Z-Score Pos. (+0.63) | xGChain/90 (+0.47)"
+      },
+      {
+        "player": "Martin Baturina",
+        "season": 2025,
+        "age": 22,
+        "pos": "MF",
+        "club": "Como",
+        "league": "I1",
+        "minutes": 1579,
+        "crack_score": 91.65,
+        "elite_prob_pct": 75.0,
+        "top3_shap": "Z-Score Opta (+0.81) | Z-Score Pos. (+0.71) | xA/90 (+0.22)"
+      },
+      {
+        "player": "Lamine Yamal",
+        "season": 2025,
+        "age": 18,
+        "pos": "MF",
+        "club": "Barcelona",
+        "league": "SP1",
+        "minutes": 2291,
+        "crack_score": 91.43,
+        "elite_prob_pct": 99.5,
+        "top3_shap": "Z-Score Opta (+0.66) | Z-Score Pos. (+0.61) | xGChain/90 (+0.51)"
+      },
+      {
+        "player": "Álex Baena",
+        "season": 2024,
+        "age": 23,
+        "pos": "MF",
+        "club": "Villarreal",
+        "league": "SP1",
+        "minutes": 2639,
+        "crack_score": 91.19,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.84) | Z-Score Pos. (+0.64) | xA/90 (+0.25)"
+      },
+      {
+        "player": "Bukayo Saka",
+        "season": 2024,
+        "age": 23,
+        "pos": "MF",
+        "club": "Arsenal",
+        "league": "E0",
+        "minutes": 1763,
+        "crack_score": 90.53,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.84) | Z-Score Pos. (+0.65) | xA/90 (+0.24)"
+      },
+      {
+        "player": "Tom Bischof",
+        "season": 2025,
+        "age": 20,
+        "pos": "DF",
+        "club": "Bayern Munich",
+        "league": "D1",
+        "minutes": 1282,
+        "crack_score": 87.18,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.75) | Z-Score Pos. (+0.64) | xGChain/90 (+0.22)"
+      },
+      {
+        "player": "Malo Gusto",
+        "season": 2025,
+        "age": 22,
+        "pos": "DF",
+        "club": "Chelsea",
+        "league": "E0",
+        "minutes": 2306,
+        "crack_score": 85.76,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.74) | Z-Score Pos. (+0.64) | xGChain/90 (+0.17)"
+      },
+      {
+        "player": "Nuno Mendes",
+        "season": 2025,
+        "age": 23,
+        "pos": "DF",
+        "club": "Paris Saint Germain",
+        "league": "F1",
+        "minutes": 1251,
+        "crack_score": 85.5,
+        "elite_prob_pct": 85.7,
+        "top3_shap": "Z-Score Opta (+0.79) | Z-Score Pos. (+0.61) | xA/90 (+0.23)"
+      },
+      {
+        "player": "Charles De Ketelaere",
+        "season": 2024,
+        "age": 23,
+        "pos": "MF",
+        "club": "Atalanta",
+        "league": "I1",
+        "minutes": 2092,
+        "crack_score": 82.58,
+        "elite_prob_pct": 99.5,
+        "top3_shap": "xGChain/90 (+0.53) | Z-Score Pos. (+0.37) | Z-Score Opta (+0.36)"
+      },
+      {
+        "player": "Khvicha Kvaratskhelia",
+        "season": 2024,
+        "age": 23,
+        "pos": "MF",
+        "club": "Napoli",
+        "league": "I1",
+        "minutes": 2127,
+        "crack_score": 81.8,
+        "elite_prob_pct": 99.5,
+        "top3_shap": "xGChain/90 (+0.50) | Z-Score Pos. (+0.36) | Z-Score Opta (+0.35)"
+      }
+    ]
+  },
+  "step2_league_compatibility": {
+    "step": "phase11_step2_league_compatibility",
+    "elapsed_seconds": 0.58,
+    "matrix_artifact": {
+      "file": "player_league_fit_matrix.parquet",
+      "active_players_2023_2025": 2871,
+      "target_leagues": [
+        "E0",
+        "SP1",
+        "D1",
+        "I1",
+        "F1",
+        "BRA",
+        "ARG",
+        "USA",
+        "MEX",
+        "P1",
+        "N1"
+      ],
+      "rows": 31581,
+      "cols": 21,
+      "size_mb": 0.4677,
+      "risk_distribution": {
+        "Alto Riesgo Táctico/Físico": 14533,
+        "Adaptación Moderada": 14242,
+        "Encaje Óptimo": 2806
+      }
+    },
+    "empirical_transfer_validation": {
+      "inter_league_transfers_evaluated": 1739,
+      "spearman_fit_vs_score_delta": {
+        "rho": -0.2247,
+        "p_value": 0.0
+      },
+      "spearman_fit_vs_score_after": {
+        "rho": 0.6519,
+        "p_value": 0.0
+      },
+      "spearman_fit_vs_rtm_residual": {
+        "rho": 0.0462,
+        "p_value": 0.054157
+      },
+      "spearman_fit_vs_minutes_delta": {
+        "rho": -0.0427,
+        "p_value": 0.074727
+      },
+      "high_fit_ge_75_count": 221,
+      "low_fit_lt_55_count": 756,
+      "high_fit_mean_score_after": 2.3502,
+      "low_fit_mean_score_after": 0.7321,
+      "high_fit_mean_rtm_residual": 0.0734,
+      "low_fit_mean_rtm_residual": -0.061,
+      "high_fit_mean_score_delta": -0.3475,
+      "low_fit_mean_score_delta": 0.0812,
+      "high_fit_mean_minutes_delta": -159.1,
+      "low_fit_mean_minutes_delta": -42.3,
+      "mann_whitney_score_delta_p": 0.0,
+      "mann_whitney_score_after_p": 0.0,
+      "mann_whitney_rtm_residual_p": 0.189053,
+      "mann_whitney_minutes_delta_p": 0.110118
+    },
+    "emblematic_transfers_audit": [
+      {
+        "player": "Erling Haaland",
+        "move": "Borussia Dortmund (D1) -> Manchester City (E0)",
+        "to_season": 2022,
+        "league_fit_score": 87.55,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 4.361,
+        "score_after": 5.55,
+        "score_delta": 1.189,
+        "minutes_delta": 886
+      },
+      {
+        "player": "João Félix",
+        "move": "Atletico Madrid (SP1) -> Chelsea (E0)",
+        "to_season": 2022,
+        "league_fit_score": 80.21,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 3.124,
+        "score_after": 1.894,
+        "score_delta": -1.23,
+        "minutes_delta": -306
+      },
+      {
+        "player": "João Félix",
+        "move": "Chelsea (E0) -> Barcelona (SP1)",
+        "to_season": 2023,
+        "league_fit_score": 69.95,
+        "risk_label": "Adaptación Moderada",
+        "score_before": 1.894,
+        "score_after": 2.825,
+        "score_delta": 0.93,
+        "minutes_delta": 577
+      },
+      {
+        "player": "João Félix",
+        "move": "Barcelona (SP1) -> AC Milan (I1)",
+        "to_season": 2024,
+        "league_fit_score": 79.0,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 2.825,
+        "score_after": 1.502,
+        "score_delta": -1.323,
+        "minutes_delta": -769
+      },
+      {
+        "player": "Gareth Bale",
+        "move": "Real Madrid (SP1) -> Tottenham (E0)",
+        "to_season": 2020,
+        "league_fit_score": 72.01,
+        "risk_label": "Adaptación Moderada",
+        "score_before": 1.546,
+        "score_after": 4.258,
+        "score_delta": 2.711,
+        "minutes_delta": -190
+      },
+      {
+        "player": "Gareth Bale",
+        "move": "Tottenham (E0) -> Real Madrid (SP1)",
+        "to_season": 2021,
+        "league_fit_score": 83.8,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 4.258,
+        "score_after": 1.235,
+        "score_delta": -3.023,
+        "minutes_delta": -616
+      },
+      {
+        "player": "Paco Alcácer",
+        "move": "Barcelona (SP1) -> Borussia Dortmund (D1)",
+        "to_season": 2018,
+        "league_fit_score": 86.21,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 2.912,
+        "score_after": 4.813,
+        "score_delta": 1.9,
+        "minutes_delta": 491
+      },
+      {
+        "player": "Paco Alcácer",
+        "move": "Borussia Dortmund (D1) -> Villarreal (SP1)",
+        "to_season": 2019,
+        "league_fit_score": 71.85,
+        "risk_label": "Adaptación Moderada",
+        "score_before": 4.813,
+        "score_after": 2.006,
+        "score_delta": -2.807,
+        "minutes_delta": -250
+      },
+      {
+        "player": "Harry Kane",
+        "move": "Tottenham (E0) -> Bayern Munich (D1)",
+        "to_season": 2023,
+        "league_fit_score": 91.55,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 3.75,
+        "score_after": 5.607,
+        "score_delta": 1.857,
+        "minutes_delta": -560
+      },
+      {
+        "player": "Jude Bellingham",
+        "move": "Borussia Dortmund (D1) -> Real Madrid (SP1)",
+        "to_season": 2023,
+        "league_fit_score": 78.09,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 1.976,
+        "score_after": 3.952,
+        "score_delta": 1.976,
+        "minutes_delta": -340
+      },
+      {
+        "player": "Timo Werner",
+        "move": "RasenBallsport Leipzig (D1) -> Chelsea (E0)",
+        "to_season": 2020,
+        "league_fit_score": 84.84,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 4.792,
+        "score_after": 2.546,
+        "score_delta": -2.246,
+        "minutes_delta": -220
+      },
+      {
+        "player": "Timo Werner",
+        "move": "Chelsea (E0) -> RasenBallsport Leipzig (D1)",
+        "to_season": 2022,
+        "league_fit_score": 74.93,
+        "risk_label": "Adaptación Moderada",
+        "score_before": 1.963,
+        "score_after": 2.563,
+        "score_delta": 0.6,
+        "minutes_delta": 674
+      },
+      {
+        "player": "Timo Werner",
+        "move": "RasenBallsport Leipzig (D1) -> Tottenham (E0)",
+        "to_season": 2023,
+        "league_fit_score": 72.34,
+        "risk_label": "Adaptación Moderada",
+        "score_before": 2.563,
+        "score_after": 2.639,
+        "score_delta": 0.075,
+        "minutes_delta": -1138
+      },
+      {
+        "player": "Kai Havertz",
+        "move": "Bayer Leverkusen (D1) -> Chelsea (E0)",
+        "to_season": 2020,
+        "league_fit_score": 80.98,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 2.948,
+        "score_after": 2.013,
+        "score_delta": -0.935,
+        "minutes_delta": -944
+      },
+      {
+        "player": "Romelu Lukaku",
+        "move": "Manchester United (E0) -> Inter (I1)",
+        "to_season": 2019,
+        "league_fit_score": 79.66,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 2.782,
+        "score_after": 2.996,
+        "score_delta": 0.214,
+        "minutes_delta": 872
+      },
+      {
+        "player": "Romelu Lukaku",
+        "move": "Inter (I1) -> Chelsea (E0)",
+        "to_season": 2021,
+        "league_fit_score": 86.65,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 4.01,
+        "score_after": 2.37,
+        "score_delta": -1.64,
+        "minutes_delta": -1314
+      },
+      {
+        "player": "Romelu Lukaku",
+        "move": "Chelsea (E0) -> Inter (I1)",
+        "to_season": 2022,
+        "league_fit_score": 87.04,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 2.37,
+        "score_after": 3.062,
+        "score_delta": 0.692,
+        "minutes_delta": 104
+      },
+      {
+        "player": "Ousmane Dembélé",
+        "move": "Rennes (F1) -> Borussia Dortmund (D1)",
+        "to_season": 2016,
+        "league_fit_score": 81.74,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 2.719,
+        "score_after": 3.014,
+        "score_delta": 0.295,
+        "minutes_delta": 103
+      },
+      {
+        "player": "Ousmane Dembélé",
+        "move": "Borussia Dortmund (D1) -> Barcelona (SP1)",
+        "to_season": 2017,
+        "league_fit_score": 73.36,
+        "risk_label": "Adaptación Moderada",
+        "score_before": 3.014,
+        "score_after": 2.767,
+        "score_delta": -0.247,
+        "minutes_delta": -1112
+      },
+      {
+        "player": "Ousmane Dembélé",
+        "move": "Barcelona (SP1) -> Paris Saint Germain (F1)",
+        "to_season": 2023,
+        "league_fit_score": 85.9,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 2.923,
+        "score_after": 2.713,
+        "score_delta": -0.21,
+        "minutes_delta": 95
+      },
+      {
+        "player": "Cristiano Ronaldo",
+        "move": "Real Madrid (SP1) -> Juventus (I1)",
+        "to_season": 2018,
+        "league_fit_score": 87.03,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 5.081,
+        "score_after": 3.607,
+        "score_delta": -1.474,
+        "minutes_delta": 388
+      },
+      {
+        "player": "Cristiano Ronaldo",
+        "move": "Juventus (I1) -> Manchester United (E0)",
+        "to_season": 2021,
+        "league_fit_score": 82.63,
+        "risk_label": "Encaje Óptimo",
+        "score_before": 4.084,
+        "score_after": 3.412,
+        "score_delta": -0.672,
+        "minutes_delta": -339
+      }
+    ]
+  },
+  "step3_season_leaderboards": {
+    "file": "season_leaderboards_360.parquet",
+    "rows": 1446,
+    "cols": 39,
+    "seasons": [
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+    ],
+    "top50_global_rows": 600,
+    "top25_position_rows": 1200,
+    "market_value_coverage_pct": 94.67,
+    "size_mb": 0.127,
+    "season_no1_global": [
+      {
+        "season": 2025,
+        "player": "Harry Kane",
+        "club": "Bayern Munich",
+        "league": "D1",
+        "pos": "FW",
+        "weighted_score": 5.405,
+        "opta_zscore": 2.84,
+        "np_goals": 26,
+        "assists": 5
+      },
+      {
+        "season": 2024,
+        "player": "Ousmane Dembélé",
+        "club": "Paris Saint Germain",
+        "league": "F1",
+        "pos": "MF",
+        "weighted_score": 5.87,
+        "opta_zscore": 3.682,
+        "np_goals": 20,
+        "assists": 7
+      },
+      {
+        "season": 2023,
+        "player": "Harry Kane",
+        "club": "Bayern Munich",
+        "league": "D1",
+        "pos": "FW",
+        "weighted_score": 5.607,
+        "opta_zscore": 2.323,
+        "np_goals": 31,
+        "assists": 8
+      },
+      {
+        "season": 2022,
+        "player": "Erling Haaland",
+        "club": "Manchester City",
+        "league": "E0",
+        "pos": "FW",
+        "weighted_score": 5.55,
+        "opta_zscore": 2.531,
+        "np_goals": 29,
+        "assists": 8
+      },
+      {
+        "season": 2021,
+        "player": "Robert Lewandowski",
+        "club": "Bayern Munich",
+        "league": "D1",
+        "pos": "FW",
+        "weighted_score": 5.199,
+        "opta_zscore": 2.998,
+        "np_goals": 30,
+        "assists": 3
+      },
+      {
+        "season": 2020,
+        "player": "Luis Muriel",
+        "club": "Atalanta",
+        "league": "I1",
+        "pos": "FW",
+        "weighted_score": 6.196,
+        "opta_zscore": 3.937,
+        "np_goals": 20,
+        "assists": 8
+      },
+      {
+        "season": 2019,
+        "player": "Kylian Mbappe-Lottin",
+        "club": "Paris Saint Germain",
+        "league": "F1",
+        "pos": "FW",
+        "weighted_score": 5.773,
+        "opta_zscore": 3.314,
+        "np_goals": 18,
+        "assists": 5
+      },
+      {
+        "season": 2018,
+        "player": "Kylian Mbappe-Lottin",
+        "club": "Paris Saint Germain",
+        "league": "F1",
+        "pos": "FW",
+        "weighted_score": 6.277,
+        "opta_zscore": 3.682,
+        "np_goals": 32,
+        "assists": 7
+      },
+      {
+        "season": 2017,
+        "player": "Lionel Messi",
+        "club": "Barcelona",
+        "league": "SP1",
+        "pos": "FW",
+        "weighted_score": 5.945,
+        "opta_zscore": 3.202,
+        "np_goals": 32,
+        "assists": 12
+      },
+      {
+        "season": 2016,
+        "player": "Lionel Messi",
+        "club": "Barcelona",
+        "league": "SP1",
+        "pos": "FW",
+        "weighted_score": 5.442,
+        "opta_zscore": 3.615,
+        "np_goals": 31,
+        "assists": 9
+      },
+      {
+        "season": 2015,
+        "player": "Luis Suárez",
+        "club": "Barcelona",
+        "league": "SP1",
+        "pos": "FW",
+        "weighted_score": 6.367,
+        "opta_zscore": 3.097,
+        "np_goals": 37,
+        "assists": 16
+      },
+      {
+        "season": 2014,
+        "player": "Cristiano Ronaldo",
+        "club": "Real Madrid",
+        "league": "SP1",
+        "pos": "FW",
+        "weighted_score": 6.52,
+        "opta_zscore": 3.817,
+        "np_goals": 38,
+        "assists": 16
+      }
+    ]
+  }
+}

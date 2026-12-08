@@ -1,7 +1,7 @@
 # Architecture & Canonical Data Schema — `football-360-ml`
 
-> **Phase 1–6 Status:** Verified canonical ETL, Entity Resolution, Market Devigging, Sequential Anti-Leakage Elo, Causal 360 Features, Multi-Architecture ML/DL Modeling, Monte Carlo Simulation, CLV/Kelly Prescriptive Backtest, Forensic Diagnostics, and Phase 6 360 Player/Club/League Analytics Engine.  
-> **Total Combined Tracked Storage:** `data/processed/` (`51.74 MB`, 15 Parquet tables) + `models/` (`1.65 MB`, 5 artifacts) = **`53.39 MB`** (`< 65 MB` cloud budget). Heavy training matrices (`features_global_360.parquet` `38.70 MB` and `features_top5_xg_360.parquet` `6.26 MB`) are decoupled into `data/interim/` (Git-ignored).
+> **Phase 1–11 Status:** Verified canonical ETL, Entity Resolution, Market Devigging, Sequential Anti-Leakage Elo, Causal 360 Features, Multi-Architecture ML/DL Modeling, Monte Carlo Simulation, CLV/Kelly Prescriptive Backtest, Forensic Diagnostics, Phase 6–7 360 Analytics Engine & 9-View UI, Phase 9–10 Unified Data Lakehouse v3.0 (1992–2026), and **Phase 11 Supervised Scouting ML (`sub23_crack_lgbm.joblib` + SHAP), Player ↔ League Tactical Compatibility Matrix & Top-50 Season Leaderboards**.  
+> **Total Combined Tracked Storage:** `data/processed/` (`55.48 MB`, 21 Parquet tables) + `models/` (`1.76 MB`, 6 artifacts) = **`57.24 MB`** (`<= 62.0 MB` Phase 11 cloud budget and `< 65.0 MB` v2.0 compat gate). Heavy training matrices (`features_global_360.parquet` and `features_top5_xg_360.parquet`) remain decoupled in `data/interim/` (Git-ignored).
 
 ---
 
@@ -104,15 +104,28 @@ Top-5 European leagues (`E0`, `D1`, `SP1`, `I1`, `F1`, seasons `2017/18–2025/2
 | `prescriptive_backtest.parquet` | `880 × 8` | `0.0231` | Daily chronological bankroll curves (`Flat 1%`, `Full Kelly 1.0x`, `Fractional Kelly 0.25x cap 2% + Public Bias > 0`): `strategy`, `date_day`, `cum_bets`, `mean_clv_day`, `bankroll`, `drawdown_pct` |
 | `error_diagnostics.parquet` | `55 × 26` | `0.0204` | Unified forensic table (`diagnostic_type`: `upset_top25`, `team_underestimated_top15`, `team_overestimated_top15`) with `individual_log_loss`, `xg_diff`, `pts_diff`, and `top3_shap_drivers` |
 
-### 2.9 Phase 6 360 Analytics Artifacts — Players, Transfers, Shot DNA, Clubs & League Thresholds (`data/processed/`)
+### 2.9 Phase 6 & Phase 10 Lakehouse v3.0 Analytics Artifacts (`data/processed/`)
 
 | Artifact | Rows × Cols | Size (MB) | Purpose & Key Columns |
 | :--- | :---: | ---: | :--- |
-| `player_seasons_360.parquet` | `25,261 × 43` | `1.9715` | Top-5 EU player-season-club (`2017–2025`): per-90 rates, `np_goals`, `npxg`, ESM/Elo `league_weight` (`1.85–2.00`), Bayesian `weighted_score` (`prior=600 min`), `personal_era`, `global_tier` |
-| `player_career_360.parquet` | `7,826 × 39` | `0.6561` | Consolidated player career profiles: `career_avg_score`, `peak_score`, `peak_season`, `prime_seasons_count`, `galactico_seasons_count`, and 6 normalized `0–100` radar percentiles (`radar_*`) |
-| `player_transfers_impact.parquet` | `3,120 × 25` | `0.1955` | Consecutive-season club transfers (`season_t-1 -> season_t`, `>= 270 min` each): `is_league_change`, `score_delta`, `goals90_delta`, `xg90_delta`, `minutes_delta` |
-| `player_shot_dna.parquet` | `6,413 × 17` | `0.2968` | Spatial Shot DNA aggregated from `405,363` Understat shots (`6,260` players + `153` Top-5 clubs): `pct_six_yard_box`, `pct_penalty_area`, `pct_outside_box`, `pct_right_foot/left_foot/head`, `avg_xg_per_shot`, `clinical_efficiency` |
-| `club_seasons_360.parquet` | `16,984 × 27` | `0.4961` | Reconstructed full standings across `38` leagues (`1993–2026`): `rank`, `points`, `ppg`, `elo_season_start/end/peak`, Top-5 `xg_for/xg_against/npxgd/ppda_avg`, and `club_era` (`Era Prime / Dinastia` .. `Crisis / Descenso`) |
+| `matches_canonical.parquet` *(v3.0 repaired)* | `302,662 × 69` | `33.9383` | `38` leagues (`1993–2026`) repaired with `+868` Big Five `2002–2004` matches (`C4`) & recomputed sequential anti-leakage Elo (`zstd-9`) |
+| `dim_players.parquet` *(new v3.0)* | `55,090 × 19` | `1.8288` | Master player crosswalk unifying Understat (`11,044`), Transfermarkt (`50,149`, `SC1->SC0` fixed), EPL `1992–2024` rosters (`6,807`), and deduplicated FBRef `2023/24` (`5,252`) with `primary_position` in `{GK, DF, MF, FW}` & market values |
+| `player_seasons_360.parquet` *(v3.0)* | `33,223 × 64` | `3.0353` | Top-5 EU player-season-club (`2014–2025`, `+7,962` rows `2014–2016`, `0` goal duplication in `2017–2023`): strict 3-level separation (Facts / xG+PSxG / Buildup+FBRef), `position_zscore`, `opta_adjusted_zscore`, `clutch_weighted_goals`, `points_won_estimate`, `season_rank_global`, `season_rank_position`, `personal_era`, `global_tier` |
+| `player_career_360.parquet` *(v3.0)* | `9,531 × 47` | `0.9010` | Consolidated player career profiles (`2014–2025`): `career_avg_score`, `peak_score`, `peak_position_zscore`, `total_clutch_weighted_goals`, `total_points_won_estimate`, `peak_market_value_eur`, and 6 normalized `0–100` radar percentiles (`radar_*`) |
+| `player_transfers_impact.parquet` *(v3.0)* | `4,406 × 30` | `0.2811` | Consecutive-season club transfers (`2014–2025`): `score_delta`, `goals90_delta`, `xg90_delta`, enriched with Transfermarkt `market_value_before_eur` (`92.76%`), `market_value_after_eur` (`92.46%`), `market_value_delta_eur`, `transfer_fee_eur` |
+| `player_shot_dna.parquet` *(v3.0)* | `7,825 × 17` | `0.3523` | Spatial Shot DNA aggregated from `542,462` Understat shots (`2014–2025`, incl. `137,099` rescaled `2014–2016` shots in `[0, 1]`): zone & bodypart proportions, `avg_xg_per_shot`, `clinical_efficiency` |
+| `league_dna_360.parquet` *(new v3.0)* | `948 × 45` | `0.0737` | Tactical DNA across all `38` active leagues (`1993–2026`): 4 normalized `[0–100]` indices (`physical_friction_index`, `pace_intensity_index`, `tactical_defensive_index`, `technical_possession_index`), `opta_rating`, `factor_vs_epl`, and `hhi_normalized` competitiveness |
+| `goat_all_goals_360.parquet` *(new v3.0)* | `2,630 × 24` | `0.0517` | Verified official club goals (`2002–2026`) for CR7 (`824`), Messi (`800`), Lewandowski (`629`), Neymar (`377`) with `opta_league_factor`, `is_clutch_goal`, `clutch_weighted_value`, and cleaned `assist_player` (`0` `"Dec-13"` / `"Not Applicable"`) |
+| `club_seasons_360.parquet` | `16,984 × 27` | `0.4961` | Reconstructed full standings across `38` leagues (`1993–2026`): `rank`, `points`, `ppg`, `elo_season_start/end/peak`, Top-5 `xg_for/xg_against/npxgd/ppda_avg`, and `club_era` |
 | `club_career_360.parquet` | `1,323 × 26` | `0.0910` | All-time club profiles (`1,323` clubs): `all_time_ppg`, `peak_elo`, `peak_elo_date`, `best_season`, `titles_or_first_place_count`, `top4_count`, `prime_seasons_count` |
 | `league_thresholds_360.parquet` | `907 × 19` | `0.0361` | Complete league-season competitiveness & cutoffs (`1993–2026`): `champion_points/wins/losses`, `runner_up_points`, `top4_cutoff_points`, `top6_cutoff_points`, `relegation_cutoff_points`, `competitiveness_index` |
+
+### 2.10 Phase 11 Supervised Scouting ML, League Fit & Season Leaderboards (`data/processed/` + `models/`)
+
+| Artifact | Rows × Cols | Size (MB) | Purpose & Key Columns |
+| :--- | :---: | ---: | :--- |
+| `models/sub23_crack_lgbm.joblib` | `LightGBM Reg + Iso-Cal Cls` | `0.1108` | Strict OOT U-23 model (`Train <= 2020`, `Val 2021`, `Blind Test 2022`: `MAE 0.6235`, `rho 0.5911`, `ROC-AUC 0.8467`, `PR-AUC 0.5431`, `Brier 0.1072`) |
+| `sub23_prospects_360.parquet` | `5,481 × 40` | `0.4228` | U-23 historical validation (`2014–2022`) + live scoring (`2024–2025`, `957` rows): `crack_potential_score` (`0–100`), `elite_breakout_prob`, `projected_peak_zscore`, `top3_shap_drivers`, `future_peak_opta_zscore` |
+| `player_league_fit_matrix.parquet` | `31,581 × 21` | `0.4677` | Active players (`2,871`, `2023–2025`, `>= 600 min`) × `11` target leagues (`E0, SP1, D1, I1, F1, BRA, ARG, USA, MEX, P1, N1`): 4 tactical affinity axes, `league_fit_score` (`0–100`), `adaptation_risk_label` |
+| `season_leaderboards_360.parquet` | `1,446 × 39` | `0.1270` | `12` seasons (`2014–2025`): `600` Top-50 Global rows + `1,200` Top-25 Position (`FW/MF/DF/GK`) rows with zero NaNs in ranks/Z-scores & `94.67%` Transfermarkt valuation coverage |
 

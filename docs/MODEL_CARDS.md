@@ -14,7 +14,8 @@
 | **2B. LightGBM Global Hybrid** | `lgbm_global_hybrid.joblib` | `0.6166` | Global 38 leagues (`74` features: Stats + Opening Market, `201` trees) | Isotonic (`Val LL: 1.00307`) |
 | **2C. LightGBM Top-5 xG** | `lgbm_top5_xg.joblib` | `0.2592` | Top-5 EU `2017–2025` (`108` features: Stats + Open Market + xG/PPDA/Squad, `88` trees) | Isotonic (`Val LL: 0.93633`) |
 | **3. PyTorch HybridNet** | `nn_top5_embeddings.pt` | `0.1681` | Top-5 EU `2017–2025` (`107` num features + Team/League Entity Embeddings, `40,035` params) | Temperature Scaling ($T = 1.0504$) |
-| **Total `models/`** | **5 artifacts** | **`1.6493`** | Combined `data/processed/ (92.89 MB) + models/ (1.65 MB)` = **`94.54 MB` (`< 100 MB`)** | — |
+| **4. LightGBM Sub-23 Crack Score** *(Phase 11)* | `sub23_crack_lgbm.joblib` | `0.1108` | U-23 Top-5 EU (`17` causal features in `t`, predicting peak Opta Z-Score & Elite breakout in `t+1..t+3`) | Isotonic (`Val 2021 Brier: 0.07257`) |
+| **Total `models/`** | **6 artifacts** | **`1.7601`** | Combined `data/processed/ (55.48 MB) + models/ (1.76 MB)` = **`57.24 MB` (`<= 62 MB`)** | — |
 
 ---
 
@@ -86,3 +87,25 @@
 > 2. **Sample Size vs. Dimensionality Trade-Off:** On Top-5 EU (`2024–2025`), `lgbm_global_hybrid` (`258,272` train rows, `74` features -> Test LL **`0.97412`**) outperformed both specialized Top-5 models (`lgbm_top5_xg` `0.98898` and `nn_top5_embeddings` `0.99038`, trained on only `10,855` rows with `108` features). Furthermore, non-parametric isotonic calibration fitted on `1,752` validation rows (`Val LL 0.93633 -> Test LL 0.98898`) exhibited mild validation optimism compared to scalar Temperature Scaling ($T = 1.0504$).
 > 3. **Cold-Start Promoted Teams (`<UNK>`):** In `FootballHybridNet`, `10` newly promoted clubs in `2024–2025` (`ENG_ipswich`, `ENG_sunderland`, `ESP_real_oviedo`, `FRA_le_havre`, `FRA_paris_fc`, `GER_fc_heidenheim`, `GER_holstein_kiel`, `GER_st_pauli`, `ITA_como`, `ITA_pisa`) gracefully fallback to `<UNK>` embedding index `0`, relying entirely on their numerical Elo/xG features.
 > 4. **Recommended Usage:** Use these calibrated probabilities for **tactical analytics, expected league-table Monte Carlo simulation, odds-discrepancy diagnostics, and explainable match profiling** — NOT as an automated betting bot.
+
+---
+
+## 5. Model Card: `sub23_crack_lgbm.joblib` — U-23 Potential Predictor (`Crack Score`, Phase 11)
+
+- **Artifact:** `models/sub23_crack_lgbm.joblib` (`0.1108 MB`, `xz` level 3) | Serving table: `data/processed/sub23_prospects_360.parquet` (`5,481` player-seasons, `0.4228 MB`).
+- **Cohort & Strict Anti-Leakage Temporal Split:** Top-5 EU players with `age_in_season <= 23` and `minutes >= 600` (`17` strictly causal features at season `t`, including `yoy_score_growth` from `t - 1`).
+  - `Train`: `2014–2020` (`3,192` cohort rows; `2,611` with observed future peak `>= 900 min`)
+  - `Validation / Calibration`: `2021` (`442` rows; Isotonic calibration selected: `Val Brier 0.07257` vs Platt `0.08031`)
+  - `Blind Out-of-Time Test`: `2022` (`431` rows, `352` with observed `2023–2025` peaks, `77` future Elite breakouts)
+  - `Prospective Live Scoring`: `2024–2025` (`957` rows)
+
+| Task (Blind Out-of-Time Test `t == 2022` vs Real `2023–2025`) | `sub23_crack_lgbm` | Age + Goals Baseline | Improvement |
+| :--- | ---: | ---: | ---: |
+| **Peak Opta Z-Score Regression — MAE ↓** | **0.6235** | 0.7793 | **`-20.0%`** |
+| **Peak Opta Z-Score Regression — Spearman $\rho$ ↑** | **0.5911** | 0.2714 | **`+0.3197`** |
+| **Elite Breakout Classification — ROC-AUC ↑** | **0.8467** | 0.7547 | **`+0.0920`** |
+| **Elite Breakout Classification — PR-AUC ↑** | **0.5431** | 0.4213 | **`+0.1218`** |
+| **Elite Breakout Classification — Brier Score ↓** | **0.1072** | 0.1291 | **`-0.0219`** |
+
+- **Top-5 Global SHAP Drivers (`TreeExplainer`, `mean |SHAP|`):** `opta_adjusted_zscore` (`0.1779`), `position_zscore` (`0.1602`), `xa_90` (`0.1443`), `xg_chain_90` (`0.1168`), `primary_position` (`0.0605`), `minutes` (`0.0580`), `yoy_score_growth` (`0.0398`), `age_in_season` (`0.0314`).
+- **Known Limitations:** Cohort is restricted to U-23 players with `>= 600` Top-5 EU league minutes (excludes South American / second-tier prospects prior to Top-5 debut); catastrophic injuries or club managerial changes remain unobservable exogenous shocks.

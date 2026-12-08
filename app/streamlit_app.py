@@ -1,9 +1,9 @@
-"""football-360-ml — Interactive Predictive & Tactical Analytics Platform (Streamlit).
+"""football-360-ml — Interactive Predictive & Tactical Analytics Platform (Streamlit v3.0).
 
 Architecture Constraints Enforced:
-- Loads ONLY lightweight serving Parquets (2.50 MB ML/Sim + 3.74 MB Analytics 360 = 6.24 MB),
-  poisson_global.joblib (0.0017 MB), data/interim/*.json, and docs/*.md. Zero heavy ETL tables loaded.
-- Versioned cache contract (ASSET_CACHE_VERSION = "v2.0.0") on all cached loaders.
+- Loads ONLY lightweight serving Parquets (8.86 MB total across ML/Sim, Analytics 360 & Scouting v3.0),
+  poisson_global.joblib (0.0017 MB), compact JSON summaries, and docs/*.md. Zero heavy ETL tables loaded.
+- Versioned cache contract (ASSET_CACHE_VERSION = "v3.0.0") on all cached loaders.
 - Cloud-portable paths via Path(__file__).resolve().parents[1].
 - Executive Stadium (Dark) / Editorial Pitch (Light) dual theme with full BaseWeb contrast
   overrides and mandatory apply_stadium_plotly_layout(fig, theme, height=...) on all charts.
@@ -41,7 +41,7 @@ from app.ui_theme import (
     render_table_legend,
 )
 
-ASSET_CACHE_VERSION = "v2.0.0"
+ASSET_CACHE_VERSION = "v3.0.0"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 APP_ASSETS_DIR = PROJECT_ROOT / "app" / "assets"
 INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
@@ -55,9 +55,12 @@ NAV_SECTIONS = [
     "4. Simulador Monte Carlo (10k)",
     "5. Mercado (CLV) y Riesgo Kelly",
     "6. Auditoría Forense y Docs",
-    "7. Scouting Jugadores 1v1 y Prime",
+    "7. Scouting Jugadores 1v1, Prime y Top-50",
     "8. Dinastías de Clubes (1993–2026) y 1v1",
     "9. Exigencia de Ligas y Termómetro de Fichajes",
+    "10. Radar de Promesas Sub-23 (ML + SHAP)",
+    "11. Compatibilidad de Fichajes y ADN de Ligas",
+    "12. Laboratorio GOAT y Leyendas de Club",
 ]
 
 LEAGUE_LABELS: dict[str, str] = {
@@ -96,7 +99,7 @@ def load_serving_tables(cache_version: str) -> dict[str, pd.DataFrame]:
 
 @st.cache_data(show_spinner=False)
 def load_analytics_360_tables(cache_version: str) -> dict[str, pd.DataFrame]:
-    """Load the 7 lightweight Phase 6 analytical Parquets (3.74 MB total) with safe fallbacks."""
+    """Load the 12 lightweight Phase 6/10/11 analytical Parquets with safe fallbacks."""
     _ = cache_version
     specs = {
         "player_seasons": "player_seasons_360.parquet",
@@ -106,6 +109,11 @@ def load_analytics_360_tables(cache_version: str) -> dict[str, pd.DataFrame]:
         "club_seasons": "club_seasons_360.parquet",
         "club_career": "club_career_360.parquet",
         "league_thresholds": "league_thresholds_360.parquet",
+        "sub23_prospects": "sub23_prospects_360.parquet",
+        "league_fit_matrix": "player_league_fit_matrix.parquet",
+        "season_leaderboards": "season_leaderboards_360.parquet",
+        "league_dna": "league_dna_360.parquet",
+        "goat_goals": "goat_all_goals_360.parquet",
     }
     out: dict[str, pd.DataFrame] = {}
     for key, fname in specs.items():
@@ -122,6 +130,7 @@ def load_json_summaries(cache_version: str) -> dict[str, Any]:
         ("p3", "phase3_metrics.json"),
         ("p4", "phase4_metrics.json"),
         ("p6", "phase6_metrics.json"),
+        ("p11", "phase11_metrics.json"),
         ("shap", "shap_summary.json"),
         ("eda", "eda_hypotheses.json"),
     ]:
@@ -230,17 +239,17 @@ def scoreline_grid_dixon_coles(lam_h: float, lam_a: float, rho: float, max_goals
 def render_view_guide(summaries: dict[str, Any], theme: dict[str, str]) -> None:
     _ = summaries
     render_hero_banner(
-        title="football-360-ml — Plataforma Predictiva y Analítica Táctica de Fútbol",
+        title="football-360-ml v3.0 — Plataforma Predictiva, Scouting ML y Analítica Táctica",
         subtitle=(
-            "Motor probabilístico auditado sobre 301,794 partidos históricos (1993–2026, 38 ligas), "
-            "combinando Elo Dinámico sin fuga temporal, Expected Goals (xG), LightGBM calibrado, "
-            "PyTorch con Entity Embeddings y simulación Monte Carlo de 10,000 temporadas."
+            "Lakehouse unificado sobre 302,662 partidos históricos (1993–2026, 38 ligas), 55,090 jugadores catalogados "
+            "y 542,462 disparos espaciales, integrando Elo Dinámico, Expected Goals (xG), LightGBM + PyTorch, "
+            "Monte Carlo 10k, Predictor Sub-23 (Crack Score + SHAP), Compatibilidad Táctica y Laboratorio GOAT."
         ),
         badges=[
-            "301,794 Partidos · 38 Ligas",
-            "7,826 Jugadores · 1,323 Clubes",
-            "Anti-Leakage shift(1) Verificado",
-            "Huella Cloud 53.39 MB (< 65 MB)",
+            "302,662 Partidos · 38 Ligas",
+            "55,090 Jugadores · 542,462 Tiros",
+            "Sub-23 ML ROC-AUC 0.847",
+            "Huella Cloud 57.24 MB (<= 62 MB)",
         ],
         theme=theme,
     )
@@ -249,28 +258,28 @@ def render_view_guide(summaries: dict[str, Any], theme: dict[str, str]) -> None:
     with c1:
         render_kpi_card("Mejor Log-Loss Top-5", "0.9741", "vs. 0.9619 Cierre Pinnacle", "primary", "Menor es mejor (Uniforme = 1.0986)", theme)
     with c2:
-        render_kpi_card("Error Monte Carlo", "5.35 pts", "9/14 campeones acertados", "home", "MAE de puntos proyectados vs. reales en 2024–2025", theme)
+        render_kpi_card("Sub-23 Crack ML", "0.847 AUC", "Spearman rho 0.591 (Test 2022)", "home", "Blind Test 2022 vs. picos reales 2023–2025", theme)
     with c3:
-        render_kpi_card("Cobertura 360", "7,826 / 1,323", "Jugadores Top-5 · Clubes 1993–2026", "model", "7,826 jugadores (405,363 tiros) y 1,323 clubes en 38 ligas", theme)
+        render_kpi_card("Escala Lakehouse v3.0", "55,090 / 542k", "Jugadores · Tiros · 2,630 Goles GOAT", "model", "302,662 partidos, 33,223 temp.-jugador Top-5 (2014–2025) y 1,323 clubes", theme)
     with c4:
-        render_kpi_card("Presupuesto Cloud", "53.39 MB", "UI servicio = 6.24 MB", "away", "Peso combinado data/processed/ + models/ < 65 MB", theme)
+        render_kpi_card("Presupuesto Cloud", "57.24 MB", "UI servicio = 8.86 MB (12 vistas)", "away", "Peso combinado data/processed/ + models/ <= 62 MB", theme)
 
     col_chart, col_story = st.columns([1.85, 1.0])
     with col_chart:
         render_chart_header(
-            conclusion_title="De 301,794 partidos crudos a decisiones calibradas sin mirar el futuro",
-            subtitle="Flujo arquitectónico de 5 etapas con compuerta estricta Anti-Leakage y presupuesto ligero de servicio (2.50 MB).",
-            kicker="ARQUITECTURA DE INGENIERÍA",
+            conclusion_title="De 302,662 partidos y 55,090 jugadores a 12 vistas predictivas y de scouting sin fuga temporal",
+            subtitle="Flujo arquitectónico v3.0 de 5 etapas con resolución determinista de conflictos (C1–C12) y presupuesto ligero de servicio.",
+            kicker="ARQUITECTURA DE INGENIERÍA v3.0",
             theme=theme,
         )
         stages_x = [1, 2, 3, 4, 5]
         stages_y = [1, 1, 1, 1, 1]
         labels = [
-            "1. Ingesta & ER<br><b>301,794 partidos</b><br>100% cruce Top-5",
-            "2. Features shift(1)<br><b>Elo + EWMA + xG</b><br>0 fugas futuras",
-            "3. Modelos ML/DL<br><b>Poisson + LGBM + NN</b><br>1.65 MB total",
-            "4. Simulación & CLV<br><b>10,000 temporadas</b><br>MAE 5.35 pts",
-            "5. Producto UI<br><b>2.50 MB servicio</b><br>Explicador Dual",
+            "1. Lakehouse v3.0<br><b>302,662 partidos</b><br>55,090 jugadores",
+            "2. Features shift(1)<br><b>Elo + xG + Opta</b><br>0 fugas futuras",
+            "3. Modelos ML/DL<br><b>LGBM + NN + U23</b><br>1.76 MB (6 modelos)",
+            "4. Simulación & Fit<br><b>10k MC · 31.6k Fit</b><br>ADN 38 ligas + GOAT",
+            "5. Producto UI v3<br><b>8.86 MB servicio</b><br>12 Vistas Duales",
         ]
         node_colors = [theme["benchmark"], theme["away"], theme["model"], theme["home"], theme["primary"]]
         fig = go.Figure()
@@ -1168,6 +1177,8 @@ def render_view_forensics_docs(
 
     st.markdown("### Visor Integrado de Documentación Técnica")
     doc_options = {
+        "Metodología Anti-Sesgo y Contexto Histórico 1992–2026 (docs/METODOLOGIA_Y_CONTEXTO_HISTORICO.md)": "METODOLOGIA_Y_CONTEXTO_HISTORICO.md",
+        "Auditoría Forense v3.0 y Catálogo de Conflictos C1–C12 (docs/DATA_AUDIT_V3_CONFLICTS.md)": "DATA_AUDIT_V3_CONFLICTS.md",
         "Documentación Técnica Completa (docs/DOCUMENTACION_TECNICA_COMPLETA.md)": "DOCUMENTACION_TECNICA_COMPLETA.md",
         "Model Cards y Evaluación Out-of-Time (docs/MODEL_CARDS.md)": "MODEL_CARDS.md",
         "Arquitectura y Esquemas Parquet (docs/ARCHITECTURE.md)": "ARCHITECTURE.md",
@@ -1212,13 +1223,13 @@ def _find_player_label(labels: list[str], target_name: str) -> str:
 
 def render_view_player_scouting(analytics: dict[str, pd.DataFrame], theme: dict[str, str]) -> None:
     render_hero_banner(
-        title="Scouting de Jugadores 1v1, Detección de Prime y ADN de Tiros",
+        title="Scouting de Jugadores 1v1, Detección de Prime y Rankings Top-50",
         subtitle=(
-            "Compara 7,826 jugadores de las 5 grandes ligas europeas (2017–2025) mediante puntaje ponderado "
-            "por exigencia de liga, suavizado bayesiano (prior = 600 min), doble segmentación de Prime "
-            "y análisis espacial sobre 405,363 disparos reales."
+            "Compara 9,531 jugadores de las 5 grandes ligas europeas (2014–2025) mediante puntaje ponderado "
+            "Opta + bayesiano, Z-Score por posición, doble segmentación de Prime, ADN de 542,462 tiros "
+            "y rankings históricos Top-50 Global / Top-25 por posición."
         ),
-        badges=["7,826 Jugadores", "25,261 Temporadas-Club", "405,363 Tiros Understat", "Radar 6D 0–100"],
+        badges=["9,531 Jugadores", "33,223 Temporadas-Club", "542,462 Tiros Understat", "Top-50 Histórico 2014–2025"],
         theme=theme,
     )
 
@@ -1478,7 +1489,7 @@ def render_view_player_scouting(analytics: dict[str, pd.DataFrame], theme: dict[
         render_chart_header(
             conclusion_title="ADN Espacial de Tiros: dónde y con qué eficacia rematan",
             subtitle=eff_summary or "Proporción de disparos en Área Chica, Área Penal y Fuera del Área.",
-            kicker="GRÁFICO 3 · ADN DE DISPAROS (405,363 TIROS)",
+            kicker="GRÁFICO 3 · ADN DE DISPAROS (542,462 TIROS)",
             theme=theme,
         )
         zones = ["Área Chica (x >= 0.94)", "Área Penal (0.83–0.94)", "Fuera del Área (x < 0.83)"]
@@ -1564,6 +1575,70 @@ def render_view_player_scouting(analytics: dict[str, pd.DataFrame], theme: dict[
         ],
         theme=theme,
     )
+
+    # Rankings Históricos por Temporada (Top-50 Global / Top-25 por Posición)
+    lb = analytics.get("season_leaderboards", pd.DataFrame())
+    if not lb.empty:
+        st.markdown("---")
+        st.markdown("### Rankings Históricos por Temporada (Top-50 Global / Top-25 por Posición · 2014–2025)")
+        lb_c1, lb_c2 = st.columns(2)
+        lb_seasons = sorted(lb["season_start_year"].dropna().astype(int).unique().tolist(), reverse=True)
+        with lb_c1:
+            sel_lb_ssn = st.selectbox("Temporada (2014–2025):", lb_seasons, index=0, key="lb_season_sel")
+        with lb_c2:
+            sel_lb_pos = st.selectbox(
+                "Posición (Top-50 Global o Top-25 por Puesto):",
+                ["Todas (Top-50 Global)", "FW", "MF", "DF", "GK"],
+                index=0,
+                key="lb_pos_sel",
+            )
+
+        sub_lb = lb[lb["season_start_year"] == sel_lb_ssn].copy()
+        if sel_lb_pos == "Todas (Top-50 Global)":
+            sub_lb = sub_lb[sub_lb["is_top50_global"] == True].sort_values("season_rank_global").head(50)
+            rank_col = "season_rank_global"
+        else:
+            sub_lb = (
+                sub_lb[(sub_lb["primary_position"] == sel_lb_pos) & (sub_lb["is_top25_position"] == True)]
+                .sort_values("season_rank_position")
+                .head(25)
+            )
+            rank_col = "season_rank_position"
+
+        tbl_lb = pd.DataFrame({
+            "Rank": sub_lb[rank_col].astype(int),
+            "Jugador": sub_lb["player"].astype(str),
+            "Club": sub_lb["team_name"].astype(str),
+            "Liga": sub_lb["league_code"].astype(str),
+            "Pos.": sub_lb["primary_position"].astype(str),
+            "Min.": sub_lb["minutes"].astype(int),
+            "Goles NP": sub_lb["np_goals"].astype(int),
+            "Asist.": sub_lb["assists"].astype(int),
+            "npxG": sub_lb["npxg"].map(lambda v: f"{float(v):.2f}"),
+            "xA": sub_lb["xa"].map(lambda v: f"{float(v):.2f}"),
+            "Clutch": sub_lb["clutch_weighted_goals"].map(lambda v: f"{float(v):.2f}"),
+            "Z-Score Opta": sub_lb["opta_adjusted_zscore"].map(lambda v: f"{float(v):+.2f}"),
+            "Score 360": sub_lb["weighted_score"].map(lambda v: f"{float(v):.2f}"),
+            "Valor (€M)": sub_lb["market_value_eur"].map(lambda v: f"€{float(v)/1e6:.1f}M" if pd.notna(v) else "—"),
+            "Tier": sub_lb["global_tier"].astype(str),
+        })
+        render_centered_table(
+            tbl_lb,
+            max_chars=24,
+            download_filename=f"ranking_top50_{sel_lb_ssn}_{sel_lb_pos[:4]}.csv",
+            download_key=f"dl_lb_{sel_lb_ssn}_{sel_lb_pos[:4]}",
+            theme=theme,
+        )
+        render_table_legend(
+            [
+                ("Rank", "Posición oficial en el Top-50 Global (por Weighted Score) o Top-25 de Puesto (por Z-Score Opta)"),
+                ("Goles NP / npxG / xA", "Goles sin penalti, goles esperados sin penalti y asistencias esperadas"),
+                ("Clutch", "Goles ponderados por importancia situacional (abrir/empatar marcador) y fuerza PPG del rival"),
+                ("Z-Score Opta", "Z-Score estandarizado dentro de liga-temporada-posición multiplicado por factor Opta vs. Premier"),
+                ("Valor (€M)", "Valoración histórica de mercado Transfermarkt en millones de euros para la temporada"),
+            ],
+            theme=theme,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -2064,11 +2139,687 @@ def render_view_leagues_transfers(analytics: dict[str, pd.DataFrame], theme: dic
 
 
 # ---------------------------------------------------------------------------
+# View 10: Radar de Promesas Sub-23 (ML + SHAP)
+# ---------------------------------------------------------------------------
+def render_view_sub23_radar(
+    analytics: dict[str, pd.DataFrame], summaries: dict[str, Any], theme: dict[str, str]
+) -> None:
+    render_hero_banner(
+        title="Radar de Promesas Sub-23 — Predictor Supervisado LightGBM + SHAP",
+        subtitle=(
+            "Modelo Out-of-Time sin fuga temporal (Train <= 2020 · Val 2021 · Blind Test 2022 vs. picos reales 2023–2025) "
+            "que proyecta el potencial de jugadores Sub-23 (>= 600 min) en escala Crack Score (0–100) y probabilidad calibrada de élite."
+        ),
+        badges=["ROC-AUC Test 0.847", "Spearman rho 0.591", "Calibración Isotónica", "SHAP TreeExplainer"],
+        theme=theme,
+    )
+
+    df = analytics.get("sub23_prospects", pd.DataFrame())
+    if df.empty:
+        st.warning("Tabla de promesas Sub-23 no disponible.")
+        return
+
+    cohort_opts = ["Promesas en Vivo (2024–2025)", "Validación Ciega Histórica (2014–2022)"]
+    pos_opts = ["Todas", "FW", "MF", "DF"]
+
+    if "u23_cohort_sel" not in st.session_state or st.session_state["u23_cohort_sel"] not in cohort_opts:
+        st.session_state["u23_cohort_sel"] = cohort_opts[0]
+    if "u23_pos_sel" not in st.session_state or st.session_state["u23_pos_sel"] not in pos_opts:
+        st.session_state["u23_pos_sel"] = "Todas"
+    if "u23_highlight" not in st.session_state:
+        st.session_state["u23_highlight"] = ["Lamine Yamal", "Arda Güler"]
+
+    st.markdown("**Escenarios Rápidos de Scouting en 1 Clic:**")
+    b1, b2, b3 = st.columns(3)
+    with b1:
+        if st.button("⚡ Lamine Yamal vs. Arda Güler", width="stretch", key="btn_u23_1"):
+            st.session_state["u23_cohort_sel"] = cohort_opts[0]
+            st.session_state["u23_pos_sel"] = "Todas"
+            st.session_state["u23_highlight"] = ["Lamine Yamal", "Arda Güler"]
+    with b2:
+        if st.button("⚡ Michael Olise vs. Bukayo Saka", width="stretch", key="btn_u23_2"):
+            st.session_state["u23_cohort_sel"] = cohort_opts[0]
+            st.session_state["u23_pos_sel"] = "Todas"
+            st.session_state["u23_highlight"] = ["Michael Olise", "Bukayo Saka"]
+    with b3:
+        if st.button("⚡ Validación Histórica: Mbappé & Haaland", width="stretch", key="btn_u23_3"):
+            st.session_state["u23_cohort_sel"] = cohort_opts[1]
+            st.session_state["u23_pos_sel"] = "Todas"
+            st.session_state["u23_highlight"] = ["Kylian Mbappe-Lottin", "Erling Haaland", "Jude Bellingham", "Vinícius Júnior"]
+
+    f1, f2 = st.columns([1.4, 1.0])
+    with f1:
+        sel_cohort = st.selectbox("Cohorte de Evaluación:", cohort_opts, key="u23_cohort_sel")
+    with f2:
+        sel_pos = st.selectbox("Filtrar Posición:", pos_opts, key="u23_pos_sel")
+
+    is_live = sel_cohort == cohort_opts[0]
+    if is_live:
+        sub = (
+            df[df["season_start_year"].isin([2024, 2025])]
+            .sort_values(["season_start_year", "crack_potential_score"], ascending=[False, False])
+            .drop_duplicates(subset=["player_id"], keep="first")
+            .copy()
+        )
+    else:
+        sub = (
+            df[df["season_start_year"] <= 2022]
+            .sort_values(["crack_potential_score", "season_start_year"], ascending=[False, True])
+            .drop_duplicates(subset=["player_id"], keep="first")
+            .copy()
+        )
+
+    if sel_pos != "Todas":
+        sub = sub[sub["primary_position"] == sel_pos].copy()
+
+    sub = sub.sort_values("crack_potential_score", ascending=False).reset_index(drop=True)
+    p11_ev = summaries.get("p11", {}).get("step1_sub23_potential", {}).get("blind_test_2022_evaluation", {})
+    roc_val = p11_ev.get("classifier_lgbm_calibrated", {}).get("roc_auc", 0.8467)
+    rho_val = p11_ev.get("regressor_lgbm", {}).get("spearman_rho", 0.5911)
+    leader_row = sub.iloc[0] if not sub.empty else None
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        render_kpi_card("ROC-AUC Test 2022", f"{roc_val:.3f}", "vs. 0.755 Baseline Edad+Goles", "home", "Capacidad de detectar futuros cracks Élite en Test ciego", theme)
+    with k2:
+        render_kpi_card("Spearman rho (Pico)", f"{rho_val:.3f}", "MAE 0.624 vs. 0.779 Baseline", "primary", "Correlación de rango entre proyección y pico real t+1..t+3", theme)
+    with k3:
+        if leader_row is not None:
+            render_kpi_card(
+                "Líder de Cohorte",
+                str(leader_row["player"]),
+                f"Crack {float(leader_row['crack_potential_score']):.1f} · {float(leader_row['elite_breakout_prob'])*100:.1f}% Élite",
+                "model",
+                f"{leader_row['team_name']} ({leader_row['league_code']}) · {int(leader_row['age_in_season'])} años",
+                theme,
+            )
+        else:
+            render_kpi_card("Líder de Cohorte", "—", "Sin registros", "model", "", theme)
+    with k4:
+        render_kpi_card("Cohorte Evaluada", f"{len(sub):,}", sel_cohort, "away", "Jugadores únicos Sub-23 con >= 600 min en Top-5 EU", theme)
+
+    col_chart, col_story = st.columns([1.85, 1.0])
+    with col_chart:
+        render_chart_header(
+            conclusion_title=(
+                "Los perfiles con alto Z-Score Opta y creación (xA/90, xGChain/90) concentran >85% de probabilidad Élite"
+                if is_live
+                else "El modelo proyectó en 2018–2020 los picos élite de Haaland (91.5), Foden, Pedri y Vinícius antes de su explosión"
+            ),
+            subtitle="Mapa de dispersión: Crack Potential Score (0–100) vs. Probabilidad Calibrada Élite (%), tamaño por minutos jugados.",
+            kicker="RADAR SUB-23 · POTENCIAL VS. PROBABILIDAD CALIBRADA",
+            theme=theme,
+        )
+        pos_colors = {"FW": theme["danger"], "MF": theme["primary"], "DF": theme["away"], "GK": theme["benchmark"]}
+        fig_u23 = go.Figure()
+        plot_df = sub.head(250).copy()
+        highlights = set(st.session_state.get("u23_highlight", []))
+
+        for pcode in ("FW", "MF", "DF", "GK"):
+            psub = plot_df[plot_df["primary_position"] == pcode]
+            if psub.empty:
+                continue
+            sizes = np.clip(psub["minutes"].astype(float) / 140.0, 7.0, 22.0)
+            fig_u23.add_trace(
+                go.Scatter(
+                    x=psub["crack_potential_score"],
+                    y=psub["elite_breakout_prob"] * 100.0,
+                    mode="markers",
+                    name=f"Posición {pcode}",
+                    marker={
+                        "size": sizes,
+                        "color": pos_colors.get(pcode, theme["model"]),
+                        "opacity": 0.78,
+                        "line": {"color": theme["bg_main"], "width": 1.0},
+                    },
+                    customdata=np.stack(
+                        [
+                            psub["player"],
+                            psub["team_name"],
+                            psub["age_in_season"].astype(int),
+                            psub["minutes"].astype(int),
+                            psub["top3_shap_drivers"],
+                        ],
+                        axis=-1,
+                    ),
+                    hovertemplate=(
+                        "<b>%{customdata[0]}</b> (%{customdata[1]}, %{customdata[2]}a)<br>"
+                        "Crack Score: <b>%{x:.1f}</b> · Prob. Élite: <b>%{y:.1f}%</b><br>"
+                        "Minutos: %{customdata[3]}<br>"
+                        "SHAP: %{customdata[4]}<extra></extra>"
+                    ),
+                )
+            )
+
+        # Highlight selected preset players with crisp star callouts
+        hl_df = sub[sub["player"].isin(highlights)].copy()
+        if not hl_df.empty:
+            fig_u23.add_trace(
+                go.Scatter(
+                    x=hl_df["crack_potential_score"],
+                    y=hl_df["elite_breakout_prob"] * 100.0,
+                    mode="markers+text",
+                    name="Foco Seleccionado",
+                    text=hl_df["player"],
+                    textposition="top center",
+                    marker={
+                        "size": 16,
+                        "symbol": "star",
+                        "color": theme["model"],
+                        "line": {"color": theme["text_primary"], "width": 1.5},
+                    },
+                    hoverinfo="skip",
+                )
+            )
+
+        fig_u23.update_xaxes(title_text="Crack Potential Score (0–100)", range=[0, 105], showgrid=True)
+        fig_u23.update_yaxes(title_text="Probabilidad Calibrada de Élite (%)", range=[0, 105], showgrid=True)
+        apply_stadium_plotly_layout(fig_u23, theme, height=430, show_legend=True)
+        st.plotly_chart(fig_u23, width="stretch")
+
+    with col_story:
+        render_dual_explainer(
+            simple_md=(
+                "En lugar de dejarnos llevar solo por los goles de un juvenil, el modelo evalúa **cuánto domina su posición "
+                "respecto a rivales de la misma liga y edad**, si aporta a la creación (`xA`, `xGChain`) y qué tan rápido "
+                "crece año contra año. Los puntos en la esquina superior derecha son promesas con perfil de **Estrella o Galáctico** "
+                "en los próximos 3 años."
+            ),
+            tech_md=(
+                "Split estrictamente cronológico sin fuga temporal: `Train` (`t <= 2020`, `3,192` filas), `Val / Calibración Isotónica` "
+                "(`t == 2021`, `442` filas, `Brier 0.0726`) y `Blind Out-of-Time Test` (`t == 2022`, `431` filas evaluadas contra su "
+                "pico real `2023–2025` con `>= 900 min`). Los jóvenes sin continuidad Top-5 se etiquetan `0` para eliminar sesgo de supervivencia."
+            ),
+            latex_formula=r"\text{Target}_{\text{reg}}(i,t) = \max_{s \in [t+1, t+3]} z^{\text{Opta}}_{i,s}, \qquad \hat{p}_{\text{élite}} = g_{\text{iso}}\!\left(f_{\text{LGBM}}(\mathbf{x}_{i,t})\right)",
+        )
+
+    st.markdown(f"### Top-25 Promesas Sub-23 — {sel_cohort}")
+    top25 = sub.head(25).copy()
+    tbl_dict: dict[str, Any] = {
+        "Jugador": top25["player"].astype(str),
+        "Temp.": top25["season_start_year"].astype(int),
+        "Edad": top25["age_in_season"].astype(int),
+        "Pos.": top25["primary_position"].astype(str),
+        "Club": top25["team_name"].astype(str),
+        "Liga": top25["league_code"].astype(str),
+        "Min.": top25["minutes"].astype(int),
+        "Crack Score": top25["crack_potential_score"].map(lambda v: f"{float(v):.1f}"),
+        "Prob. Élite": (top25["elite_breakout_prob"] * 100.0).map(lambda v: f"{float(v):.1f}%"),
+        "Top-3 Drivers SHAP": top25["top3_shap_drivers"].astype(str),
+    }
+    if not is_live:
+        tbl_dict["Pico Real (t+1..t+3)"] = top25["future_peak_opta_zscore"].map(
+            lambda v: f"{float(v):+.2f}σ" if pd.notna(v) else "Sin >=900m"
+        )
+    render_centered_table(
+        pd.DataFrame(tbl_dict),
+        max_chars=36,
+        download_filename="promesas_sub23_top25.csv",
+        download_key="dl_u23_top25",
+        theme=theme,
+    )
+    render_table_legend(
+        [
+            ("Crack Score", "Proyección normalizada (0–100) del pico futuro de Z-Score Opta en horizonte t+1..t+3"),
+            ("Prob. Élite", "Probabilidad calibrada isotónicamente de alcanzar nivel Estrella o Galáctico en los próximos 3 años"),
+            ("Top-3 Drivers SHAP", "Principales factores individuales que impulsan o frenan la proyección del juvenil"),
+        ],
+        theme=theme,
+    )
+
+
+# ---------------------------------------------------------------------------
+# View 11: Compatibilidad de Fichajes y ADN Táctico de Ligas
+# ---------------------------------------------------------------------------
+def render_view_league_fit_dna(
+    analytics: dict[str, pd.DataFrame], summaries: dict[str, Any], theme: dict[str, str]
+) -> None:
+    render_hero_banner(
+        title="Compatibilidad Táctica Jugador ↔ Liga Destino y ADN de Ligas (38 Ligas)",
+        subtitle=(
+            "Perfila el estilo táctico real de 38 ligas globales (Fricción Física, Ritmo/Intensidad, Solidez Táctica y Técnica/Posesión) "
+            "y proyecta el encaje (League Fit Score 0–100) de 2,871 jugadores activos frente a 11 destinos estratégicos."
+        ),
+        badges=["38 Ligas ADN Táctico", "31,581 Evaluaciones Fit", "1,739 Traspasos Validados", "Spearman rho +0.652"],
+        theme=theme,
+    )
+
+    ldna = analytics.get("league_dna", pd.DataFrame())
+    fit_mat = analytics.get("league_fit_matrix", pd.DataFrame())
+
+    # ---- BLOCK A: League Tactical DNA Radar ----
+    st.markdown("### A. ADN Táctico de Ligas (4 Índices Normalizados 0–100 + Opta + HHI)")
+    if not ldna.empty:
+        recent_dna = (
+            ldna[ldna["season_start_year"] >= 2023]
+            .groupby("league_code", as_index=False)
+            .agg(
+                league_name=("league_name", "first"),
+                opta_rating=("opta_rating", "mean"),
+                hhi_normalized=("hhi_normalized", "mean"),
+                physical_friction_index=("physical_friction_index", "mean"),
+                pace_intensity_index=("pace_intensity_index", "mean"),
+                tactical_defensive_index=("tactical_defensive_index", "mean"),
+                technical_possession_index=("technical_possession_index", "mean"),
+            )
+            .sort_values("opta_rating", ascending=False)
+            .reset_index(drop=True)
+        )
+        all_lgs = recent_dna["league_code"].tolist()
+        default_lgs = [c for c in ("E0", "SP1", "BRA") if c in all_lgs]
+        sel_lgs = st.multiselect(
+            "Selecciona hasta 3 ligas para comparar su ADN Táctico:",
+            options=all_lgs,
+            default=default_lgs,
+            max_selections=3,
+            format_func=lambda c: f"{c} — {LEAGUE_LABELS.get(c, recent_dna.loc[recent_dna['league_code']==c, 'league_name'].iloc[0])}",
+            key="dna_leagues_ms",
+        )
+        if not sel_lgs:
+            sel_lgs = default_lgs[:1]
+
+        sub_dna = recent_dna[recent_dna["league_code"].isin(sel_lgs)]
+        kpi_cols = st.columns(max(len(sub_dna), 1))
+        tones = ("home", "away", "model")
+        for idx, row in enumerate(sub_dna.itertuples(index=False)):
+            with kpi_cols[idx]:
+                render_kpi_card(
+                    f"Opta · {row.league_code}",
+                    f"{float(row.opta_rating):.1f}",
+                    f"HHI Competitividad: {float(row.hhi_normalized):.4f}",
+                    tones[idx % 3],
+                    f"{row.league_name} (menor HHI = mayor paridad por el título)",
+                    theme,
+                )
+
+        col_rad, col_exp = st.columns([1.65, 1.0])
+        with col_rad:
+            render_chart_header(
+                conclusion_title="Cada liga impone un ecosistema propio: Bundesliga y Premier lideran en ritmo, La Liga en técnica y Sudamérica en fricción",
+                subtitle="Radar polar 4D (escala 0–100) combinando matches, xG/PPDA, FBRef 2023/24, Football Events y European Soccer DB.",
+                kicker="ADN TÁCTICO COMPARADO (2023–2026)",
+                theme=theme,
+            )
+            axes_lbl = ["Fricción Física", "Ritmo / Intensidad", "Solidez Táctica", "Técnica / Posesión", "Fricción Física"]
+            rad_colors = [theme["home"], theme["away"], theme["model"]]
+            fig_ldna = go.Figure()
+            for idx, row in enumerate(sub_dna.itertuples(index=False)):
+                vals = [
+                    float(row.physical_friction_index),
+                    float(row.pace_intensity_index),
+                    float(row.tactical_defensive_index),
+                    float(row.technical_possession_index),
+                    float(row.physical_friction_index),
+                ]
+                fig_ldna.add_trace(
+                    go.Scatterpolar(
+                        r=vals,
+                        theta=axes_lbl,
+                        fill="toself",
+                        opacity=0.35 if idx > 0 else 0.45,
+                        name=f"{row.league_code} ({row.league_name})",
+                        line={"color": rad_colors[idx % 3], "width": 2.5},
+                    )
+                )
+            apply_stadium_plotly_layout(fig_ldna, theme, height=410, show_legend=True)
+            st.plotly_chart(fig_ldna, width="stretch")
+
+        with col_exp:
+            render_dual_explainer(
+                simple_md=(
+                    "No basta saber si una liga es 'fuerte': importa **cómo se juega**. Un extremo técnico puede brillar en "
+                    "una liga de alta posesión pero sufrir si salta a una liga con alta fricción física y transiciones rápidas. "
+                    "El **Índice HHI** mide además si la liga es pareja o dominada por 1–2 clubes."
+                ),
+                tech_md=(
+                    "Cada eje normaliza señales multi-fuente (faltas/tarjetas, `PPDA` invertido, `xGA`, `%` pases completados, "
+                    "pases progresivos, regates y bloques) mediante escalado winsorizado `P2..P98` en `[0, 100]`. El índice "
+                    "Herfindahl-Hirschman normalizado $\\text{HHI}_{\\text{norm}} \\in [0,1]$ corrige diferencias de 18 vs. 20 vs. 30 clubes."
+                ),
+                latex_formula=r"\text{HHI}_{\text{norm}} = \frac{\sum_{i=1}^{N} (p_i / P)^2 - 1/N}{1 - 1/N}",
+            )
+
+    # ---- BLOCK B: Player <-> Target League Simulator ----
+    st.markdown("---")
+    st.markdown("### B. Simulador de Compatibilidad Jugador ↔ Liga Destino (11 Ligas)")
+    if not fit_mat.empty:
+        p_names = sorted(fit_mat["player"].dropna().unique().tolist(), key=lambda s: s.casefold())
+        default_fit_p = _find_player_label(p_names, "Erling Haaland")
+        if "fit_player_sel" not in st.session_state or st.session_state["fit_player_sel"] not in p_names:
+            st.session_state["fit_player_sel"] = default_fit_p
+
+        st.markdown("**Simulaciones Rápidas en 1 Clic:**")
+        fb1, fb2, fb3 = st.columns(3)
+        with fb1:
+            if st.button("⚡ Erling Haaland", width="stretch", key="btn_fit_1"):
+                st.session_state["fit_player_sel"] = _find_player_label(p_names, "Erling Haaland")
+        with fb2:
+            if st.button("⚡ Harry Kane", width="stretch", key="btn_fit_2"):
+                st.session_state["fit_player_sel"] = _find_player_label(p_names, "Harry Kane")
+        with fb3:
+            if st.button("⚡ Lamine Yamal", width="stretch", key="btn_fit_3"):
+                st.session_state["fit_player_sel"] = _find_player_label(p_names, "Lamine Yamal")
+
+        sel_fit_p = st.selectbox("Selecciona Jugador Activo (A → Z, >= 600 min en 2023–2025):", p_names, key="fit_player_sel")
+        p_rows = fit_mat[fit_mat["player"] == sel_fit_p].sort_values("league_fit_score", ascending=True).copy()
+        if not p_rows.empty:
+            p_meta = p_rows.iloc[-1]
+            best_dest = p_rows.iloc[-1]
+            worst_dest = p_rows.iloc[0]
+
+            val_m = summaries.get("p11", {}).get("step2_league_compatibility", {}).get("empirical_transfer_validation", {})
+            rho_after = val_m.get("spearman_fit_vs_score_after", {}).get("rho", 0.6519)
+            n_tr_val = val_m.get("inter_league_transfers_evaluated", 1739)
+
+            col_bar, col_info = st.columns([1.8, 1.0])
+            with col_bar:
+                render_chart_header(
+                    conclusion_title=(
+                        f"{sel_fit_p} ({p_meta['current_team_name']} · {p_meta['origin_league']}): "
+                        f"mejor encaje en {best_dest['target_league']} ({float(best_dest['league_fit_score']):.1f}/100)"
+                    ),
+                    subtitle=(
+                        f"Verde = Encaje Óptimo (>=75) · Ámbar = Adaptación Moderada (55–74) · Rojo = Alto Riesgo (<55). "
+                        f"Menor encaje: {worst_dest['target_league']} ({float(worst_dest['league_fit_score']):.1f})."
+                    ),
+                    kicker="SIMULADOR DE FICHAJE · LEAGUE FIT SCORE (0–100)",
+                    theme=theme,
+                )
+                b_colors = [
+                    theme["home"] if float(v) >= 75.0 else (theme["model"] if float(v) >= 55.0 else theme["danger"])
+                    for v in p_rows["league_fit_score"]
+                ]
+                y_lbls = [
+                    f"{r.target_league} · {r.target_league_name}" + (" ★ Actual" if r.is_current_league else "")
+                    for r in p_rows.itertuples(index=False)
+                ]
+                fig_fit = go.Figure(
+                    go.Bar(
+                        y=y_lbls,
+                        x=p_rows["league_fit_score"],
+                        orientation="h",
+                        marker_color=b_colors,
+                        text=[f"{float(v):.1f}" for v in p_rows["league_fit_score"]],
+                        textposition="outside",
+                        customdata=np.stack(
+                            [p_rows["tactical_similarity"], p_rows["opta_gap"], p_rows["delta_physical_friction"], p_rows["adaptation_risk_label"]],
+                            axis=-1,
+                        ),
+                        hovertemplate=(
+                            "<b>%{y}</b><br>"
+                            "League Fit Score: <b>%{x:.1f}/100</b> (%{customdata[3]})<br>"
+                            "Similitud Táctica: %{customdata[0]:.1f} · Brecha Opta: %{customdata[1]:+.1f}<br>"
+                            "Salto Fricción Física: %{customdata[2]:+.1f}<extra></extra>"
+                        ),
+                    )
+                )
+                fig_fit.update_xaxes(title_text="League Fit Score (0–100)", range=[0, 108], showgrid=True)
+                fig_fit.update_yaxes(showgrid=False)
+                apply_stadium_plotly_layout(fig_fit, theme, height=420, show_legend=False)
+                st.plotly_chart(fig_fit, width="stretch")
+
+            with col_info:
+                render_callout_box(
+                    title=f"Validación Empírica ({n_tr_val:,} Traspasos Reales)",
+                    body=(
+                        f"Sobre {n_tr_val:,} cambios de liga reales (2014–2025, perfil pre-traspaso estricto), "
+                        f"el League Fit Score correlaciona fuertemente con el rendimiento post-fichaje "
+                        f"(Spearman rho = +{rho_after:.3f}, p < 1e-6): los fichajes de Encaje Óptimo (>= 75) "
+                        f"promedian 2.35 de Score posterior frente a 0.73 en Alto Riesgo (< 55), y superan la "
+                        f"expectativa ajustada por regresión a la media (+0.073 vs. -0.061)."
+                    ),
+                    tone="home",
+                    theme=theme,
+                )
+                render_callout_box(
+                    title=f"Perfil Táctico 4D de {sel_fit_p}",
+                    body=(
+                        f"Físico: {float(p_meta['player_physical_affinity']):.1f} · "
+                        f"Ritmo/Transición: {float(p_meta['player_pace_transition_affinity']):.1f} · "
+                        f"Área/Clutch: {float(p_meta['player_tactical_box_affinity']):.1f} · "
+                        f"Técnica/Creación: {float(p_meta['player_technical_creativity_affinity']):.1f}"
+                    ),
+                    tone="primary",
+                    theme=theme,
+                )
+
+            tbl_fit = p_rows.sort_values("league_fit_score", ascending=False)[
+                [
+                    "target_league", "target_league_name", "target_opta_rating",
+                    "opta_gap", "delta_physical_friction", "tactical_similarity",
+                    "league_fit_score", "adaptation_risk_label",
+                ]
+            ].copy()
+            tbl_fit.columns = [
+                "Liga", "Competición", "Opta Dest.", "Brecha Opta",
+                "Salto Fricción", "Similitud Táctica", "League Fit", "Riesgo Adaptación",
+            ]
+            for c_f in ("Opta Dest.", "Similitud Táctica", "League Fit"):
+                tbl_fit[c_f] = tbl_fit[c_f].map(lambda v: f"{float(v):.1f}")
+            for c_s in ("Brecha Opta", "Salto Fricción"):
+                tbl_fit[c_s] = tbl_fit[c_s].map(lambda v: f"{float(v):+.1f}")
+            render_centered_table(
+                tbl_fit,
+                max_chars=28,
+                download_filename="compatibilidad_liga_jugador.csv",
+                download_key="dl_league_fit",
+                theme=theme,
+            )
+            render_table_legend(
+                [
+                    ("Opta Dest. / Brecha Opta", "Rating Opta de la liga destino y salto de exigencia respecto a la liga actual"),
+                    ("Salto Fricción", "Incremento de intensidad física (faltas/tarjetas/duelos) frente a la liga de origen"),
+                    ("League Fit", "Índice compuesto 0–100: similitud táctica ajustada por salto Opta y choque físico"),
+                    ("Riesgo Adaptación", "Encaje Óptimo (>=75), Adaptación Moderada (55–74), Alto Riesgo (<55)"),
+                ],
+                theme=theme,
+            )
+
+
+# ---------------------------------------------------------------------------
+# View 12: Laboratorio GOAT y Leyendas de Club (2002–2026)
+# ---------------------------------------------------------------------------
+def render_view_goat_lab(analytics: dict[str, pd.DataFrame], theme: dict[str, str]) -> None:
+    render_hero_banner(
+        title="Laboratorio GOAT — 2,630 Goles Oficiales de Club (2002–2026)",
+        subtitle=(
+            "Auditoría gol a gol de Cristiano Ronaldo (824), Lionel Messi (800), Robert Lewandowski (629) y Neymar (377) "
+            "con factor Opta por competición, detección de goles decisivos Clutch y limpieza estricta de penales y asistencias."
+        ),
+        badges=["2,630 Goles de Club", "2002–2026 Verificados", "Factor Opta Competitivo", "Análisis Clutch Exacto"],
+        theme=theme,
+    )
+
+    goat = analytics.get("goat_goals", pd.DataFrame())
+    if goat.empty:
+        st.warning("Tabla del Laboratorio GOAT no disponible.")
+        return
+
+    all_players = ["Cristiano Ronaldo", "Lionel Messi", "Robert Lewandowski", "Neymar"]
+    avail_players = [p for p in all_players if p in set(goat["player"].unique())]
+
+    c_f1, c_f2 = st.columns([1.6, 1.0])
+    with c_f1:
+        sel_players = st.multiselect(
+            "Jugadores a Comparar:",
+            options=avail_players,
+            default=avail_players,
+            key="goat_players_ms",
+        )
+    with c_f2:
+        comp_opts = ["Todas las Competiciones", "Ligas Domésticas", "UEFA Champions League", "Copas y Supercopas"]
+        sel_comp = st.selectbox("Tipo de Competición:", comp_opts, index=0, key="goat_comp_sel")
+
+    if not sel_players:
+        sel_players = avail_players[:2]
+
+    sub = goat[goat["player"].isin(sel_players)].copy()
+    league_codes = {"E0", "SP1", "D1", "I1", "F1", "BRA", "P1", "POL", "USA", "SAU", "POL2", "ESP3"}
+    if sel_comp == "Ligas Domésticas":
+        sub = sub[sub["competition_code"].isin(league_codes)].copy()
+    elif sel_comp == "UEFA Champions League":
+        sub = sub[sub["competition_code"] == "UCL"].copy()
+    elif sel_comp == "Copas y Supercopas":
+        sub = sub[~sub["competition_code"].isin(league_codes | {"UCL"})].copy()
+
+    tot_g = len(sub)
+    clutch_g = int(sub["is_clutch_goal"].sum()) if tot_g > 0 else 0
+    np_pct = (1.0 - float(sub["is_penalty"].mean())) * 100.0 if tot_g > 0 else 0.0
+    avg_opta = float(sub["opta_league_factor"].mean()) if tot_g > 0 else 0.0
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        render_kpi_card("Goles Club Totales", f"{tot_g:,}", sel_comp, "home", "Goles oficiales de club filtrados (2002–2026)", theme)
+    with k2:
+        clutch_pct = (clutch_g / max(tot_g, 1)) * 100.0
+        render_kpi_card("Goles Decisivos Clutch", f"{clutch_g:,}", f"{clutch_pct:.1f}% del total", "model", "Abrir marcador (1–0), empatar o romper empate", theme)
+    with k3:
+        render_kpi_card("% Goles Sin Penal", f"{np_pct:.1f}%", f"{tot_g - int(sub['is_penalty'].sum()):,} en juego abierto", "primary", "Excluye lanzamientos de penal para aislar producción abierta", theme)
+    with k4:
+        render_kpi_card("Factor Opta Promedio", f"{avg_opta:.4f}", "Premier = 1.000 · UCL = 1.050", "away", "Exigencia competitiva media de los torneos donde anotaron", theme)
+
+    p_colors = {
+        "Cristiano Ronaldo": theme["danger"],
+        "Lionel Messi": theme["away"],
+        "Robert Lewandowski": theme["home"],
+        "Neymar": theme["model"],
+    }
+
+    # Chart 1: Cumulative Goals Evolution (2002-2026) + Dual Explainer
+    col_ts, col_exp = st.columns([1.85, 1.0])
+    with col_ts:
+        render_chart_header(
+            conclusion_title="Carrera acumulada de clubes (2002–2026): Cristiano Ronaldo (824) y Messi (800) sostienen dos décadas de producción histórica",
+            subtitle=f"Evolución acumulada por temporada de goles oficiales de club ({sel_comp}).",
+            kicker="EVOLUCIÓN ACUMULADA · 2002–2026",
+            theme=theme,
+        )
+        fig_goat_ts = go.Figure()
+        if not sub.empty:
+            by_ps = (
+                sub.groupby(["player", "season_start_year"], as_index=False)
+                .size()
+                .rename(columns={"size": "goals"})
+                .sort_values(["player", "season_start_year"])
+            )
+            by_ps["cum_goals"] = by_ps.groupby("player")["goals"].cumsum()
+            for pname in sel_players:
+                psub = by_ps[by_ps["player"] == pname]
+                if psub.empty:
+                    continue
+                fig_goat_ts.add_trace(
+                    go.Scatter(
+                        x=psub["season_start_year"],
+                        y=psub["cum_goals"],
+                        mode="lines+markers",
+                        name=pname,
+                        line={"color": p_colors.get(pname, theme["primary"]), "width": 3},
+                        marker={"size": 6},
+                        customdata=psub["goals"],
+                        hovertemplate=(
+                            f"<b>{pname}</b><br>"
+                            "Temporada: %{x}<br>"
+                            "Goles en temporada: %{customdata}<br>"
+                            "Acumulado: <b>%{y}</b><extra></extra>"
+                        ),
+                    )
+                )
+        fig_goat_ts.update_xaxes(title_text="Temporada (Año de Inicio)", showgrid=False)
+        fig_goat_ts.update_yaxes(title_text="Goles Oficiales de Club Acumulados", showgrid=True)
+        apply_stadium_plotly_layout(fig_goat_ts, theme, height=400, show_legend=True)
+        st.plotly_chart(fig_goat_ts, width="stretch")
+
+    with col_exp:
+        render_dual_explainer(
+            simple_md=(
+                "Comparar solo el total bruto de goles esconde **dónde** y **cuándo** se marcaron. "
+                "Aquí separamos los goles que realmente abrieron el marcador o empataron un partido (**Clutch**), "
+                "los penales, y ponderamos cada torneo según su dificultad real (**Opta Power Ranking**)."
+            ),
+            tech_md=(
+                "Dataset consolidado tras resolver el Conflicto `C8`: reconstrucción de `season_label` desde `Date` "
+                "(eliminando la corrupción Excel `'Dec-13'`), limpieza de `844` marcadores falsos de asistencia "
+                "(`'Not Applicable'`/`'Not reported'` -> `NULL`) y clasificación exacta del marcador `When Scored` respetando localía `H/A`."
+            ),
+            latex_formula=r"V_{\text{gol}} = \text{OptaFactor}(\text{comp}) \times \begin{cases} 1.35 & \text{si Clutch (abrir/empatar)} \\ 1.00 & \text{resto} \end{cases}",
+        )
+
+    # Chart 2: Clutch vs Non-Clutch & Penalties Comparison
+    render_chart_header(
+        conclusion_title="Desglose de calidad goleadora: goles Clutch decisivos, juego abierto y penales por leyenda",
+        subtitle="Separación explícita entre goles Clutch sin penal, otros goles sin penal y penales convertidos.",
+        kicker="PERFIL CLUTCH Y PENALES",
+        theme=theme,
+    )
+    fig_goat_clutch = go.Figure()
+    summary_rows = []
+    if not sub.empty:
+        for pname in sel_players:
+            psub = sub[sub["player"] == pname]
+            if psub.empty:
+                continue
+            g_tot = len(psub)
+            g_pen = int(psub["is_penalty"].sum())
+            g_cl_np = int(((psub["is_clutch_goal"]) & (~psub["is_penalty"])).sum())
+            g_oth_np = g_tot - g_pen - g_cl_np
+            summary_rows.append({
+                "Jugador": pname,
+                "Goles": g_tot,
+                "Clutch Total": int(psub["is_clutch_goal"].sum()),
+                "% Clutch": f"{psub['is_clutch_goal'].mean()*100:.1f}%",
+                "Sin Penal": g_tot - g_pen,
+                "Penales": g_pen,
+                "Asistidos": int(psub["is_assisted"].sum()),
+                "Factor Opta": f"{psub['opta_league_factor'].mean():.4f}",
+                "Valor Ponderado": f"{psub['clutch_weighted_value'].sum():.1f}",
+                "_cl_np": g_cl_np,
+                "_oth_np": g_oth_np,
+                "_pen": g_pen,
+            })
+
+    if summary_rows:
+        s_df = pd.DataFrame(summary_rows)
+        fig_goat_clutch.add_trace(
+            go.Bar(x=s_df["Jugador"], y=s_df["_cl_np"], name="Clutch Sin Penal", marker_color=theme["home"], text=s_df["_cl_np"], textposition="inside")
+        )
+        fig_goat_clutch.add_trace(
+            go.Bar(x=s_df["Jugador"], y=s_df["_oth_np"], name="Juego Abierto (Resto)", marker_color=theme["away"], text=s_df["_oth_np"], textposition="inside")
+        )
+        fig_goat_clutch.add_trace(
+            go.Bar(x=s_df["Jugador"], y=s_df["_pen"], name="Penales", marker_color=theme["model"], text=s_df["_pen"], textposition="inside")
+        )
+        fig_goat_clutch.update_layout(barmode="stack")
+    fig_goat_clutch.update_yaxes(title_text="Goles Oficiales de Club", showgrid=True)
+    fig_goat_clutch.update_xaxes(showgrid=False)
+    apply_stadium_plotly_layout(fig_goat_clutch, theme, height=380, show_legend=True)
+    st.plotly_chart(fig_goat_clutch, width="stretch")
+
+    if summary_rows:
+        show_df = pd.DataFrame(summary_rows).drop(columns=["_cl_np", "_oth_np", "_pen"])
+        render_centered_table(
+            show_df,
+            max_chars=26,
+            download_filename="laboratorio_goat_resumen.csv",
+            download_key="dl_goat_summary",
+            theme=theme,
+        )
+        render_table_legend(
+            [
+                ("Clutch Total", "Goles que abren el marcador (1–0), empatan o ponen en ventaja a su equipo"),
+                ("Sin Penal / Penales", "Separación obligatoria entre producción en juego abierto y tiros desde los 11 metros"),
+                ("Asistidos", "Goles con asistente real verificado (tras limpiar 'Not Applicable' y 'Not reported')"),
+                ("Valor Ponderado", "Suma de goles multiplicados por Factor Opta del torneo y bonificación Clutch (1.35x)"),
+            ],
+            theme=theme,
+        )
+
+
+# ---------------------------------------------------------------------------
 # Main App Shell
 # ---------------------------------------------------------------------------
 def main() -> None:
     st.set_page_config(
-        page_title="football-360-ml · Analytics Blueprint",
+        page_title="football-360-ml v3.0 · Analytics Blueprint",
         page_icon="⚽",
         layout="wide",
         initial_sidebar_state="expanded",
@@ -2094,7 +2845,7 @@ def main() -> None:
         st.markdown("---")
         st.caption(
             f"Tema: `{'Executive Stadium' if st.session_state['dark_mode'] else 'Editorial Pitch'}` · "
-            f"Caché: `{ASSET_CACHE_VERSION}` · Servicio: `6.24 MB`"
+            f"Caché: `{ASSET_CACHE_VERSION}` · Servicio: `8.86 MB`"
         )
 
     theme = get_theme(bool(st.session_state["dark_mode"]))
@@ -2123,6 +2874,12 @@ def main() -> None:
         render_view_club_dynasties(analytics, theme)
     elif selected_section == NAV_SECTIONS[8]:
         render_view_leagues_transfers(analytics, theme)
+    elif selected_section == NAV_SECTIONS[9]:
+        render_view_sub23_radar(analytics, summaries, theme)
+    elif selected_section == NAV_SECTIONS[10]:
+        render_view_league_fit_dna(analytics, summaries, theme)
+    elif selected_section == NAV_SECTIONS[11]:
+        render_view_goat_lab(analytics, theme)
 
     render_footer_author(theme)
 
