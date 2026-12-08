@@ -2,7 +2,7 @@
 
 > **Autor:** Juan Miguel Chocce Puma — Systems Engineer & BI/DS Analyst  
 > **Stack:** Python 3.12 · Pandas / PyArrow · LightGBM · PyTorch · SHAP · SciPy · Plotly · Streamlit  
-> **Estado:** Producción verificada (`22/22` tests en fases 1–5, presupuesto combinado `94.61 MB < 100 MB`).
+> **Estado:** Producción v2.0 verificada (`33/33` tests en fases 1–7, presupuesto rastreado `data/processed/ + models/` = `53.39 MB < 65 MB`, runtime UI `6.24 MB`).
 
 ---
 
@@ -14,7 +14,7 @@ Cinco invariantes rigen todo el repositorio:
 1. **Inmutabilidad de `base_informativa/`:** Los `314` archivos fuente permanecen estrictamente de solo lectura; las copias desempaquetadas (`1,441` archivos, `79` `.zip`) viven en `data/raw/` (ignorado por Git).
 2. **Cero Data Leakage Temporal (`.shift(1)` verificado por perturbación):** Toda estadística post-partido (`goles`, `tiros`, `córneres`, `tarjetas`, `xG`, `PPDA`, `cuotas de cierre`, `sharp_move`) queda bloqueada de las matrices `X` y se agrega cronológicamente por `team_id` aplicando `.shift(1)`. Una prueba automatizada perturba goles, tiros, `xG` y minutos del último partido y verifica `assert_frame_equal` sobre las features pre-partido.
 3. **Validación Estricta Out-of-Time:** `Train (<= 2022)` · `Validation & Calibration (2023)` · `Blind Test (2024–2026, n = 31,034)`. Jamás se emplea `KFold` aleatorio.
-4. **Portabilidad Cloud y Presupuesto `< 100 MB`:** Cero rutas absolutas de SO (`Path(__file__).resolve().parents[N]`), compresión Parquet `zstd` nivel 9 y peso combinado `data/processed/ (92.96 MB) + models/ (1.65 MB)` = **`94.61 MB`**. La app Streamlit carga únicamente `2.50 MB` en tablas ligeras de servicio.
+4. **Portabilidad Cloud y Presupuesto `< 65 MB`:** Cero rutas absolutas de SO (`Path(__file__).resolve().parents[N]`), compresión Parquet `zstd` nivel 9 y desacoplamiento de matrices de entrenamiento (`features_global_360.parquet` `38.70 MB` y `features_top5_xg_360.parquet` `6.26 MB` en `data/interim/`, ignorado por Git), dejando el peso combinado rastreado `data/processed/ (51.74 MB) + models/ (1.65 MB)` = **`53.39 MB`**. La app Streamlit carga únicamente `6.24 MB` en tablas ligeras de servicio.
 5. **Honestidad Cuantitativa:** Se reportan sin sesgo tanto las victorias técnicas (calibración `ECE 0.0083`, `MAE 5.35 pts` en Monte Carlo, `CLV +1.27%`) como el techo real de los mercados eficientes (ROI negativo tras el *vig* de Pinnacle).
 
 ---
@@ -58,6 +58,23 @@ Cinco invariantes rigen todo el repositorio:
 - **Gestión de Capital:** `Full Kelly (1.0x)` sufre ruina (`MaxDD 99.99%`); `Fractional Kelly (0.25x, cap 2%) + Public Bias > 0` reduce el `MaxDD` en `-23 pp` (`76.97%`, `CLV +1.378%`).
 - **Cold-Start (`<UNK>`):** Cero degradación en `488` partidos con recién ascendidos (`NN LL 0.9829` vs `0.9916` en clubes establecidos).
 
+### Fase 6 — Motor Analítico 360 (Jugadores, Fichajes, Shot DNA, Clubes y Ligas)
+- **Desacoplamiento y Optimización de Presupuesto:** Relocalización de `features_*_360.parquet` (`44.96 MB`) a `data/interim/` y generación de `7` tablas analíticas compactas (`3.74 MB` totales en `float32` + `zstd` nivel 9), reduciendo `data/processed/ + models/` a **`53.39 MB < 65 MB`**.
+- **Fórmula Bayesiana del *Football 360 Player Score* (`25,261` temporadas-club Top-5 EU `2017–2025`):**
+  - Peso de exigencia de liga calibrado por fuerza Elo media (`E0 = 2.0000`, `I1 = 1.8884`, `SP1 = 1.8668`, `F1 = 1.8609`, `D1 = 1.8500`).
+  - Puntaje base por 90 minutos: `raw_score_90 = (4.0*npg_90 + 2.5*assists_90 + 2.0*(npxg_90 + xa_90) + 0.8*max(0, xg_chain_90 - npxg_90 - xa_90) - 0.5*cards_90) * (league_weight / 2.0)`.
+  - Suavizado bayesiano hacia la media liga-temporada con `prior_minutes = 600`: `weighted_score = (minutes * raw_score_90 + 600 * league_mean) / (minutes + 600)`.
+- **Doble Segmentación de "Prime" (`minutes >= 450`):**
+  - **Prime Personal:** Z-score intra-carrera respecto al historial propio del futbolista (`Z >= 1.0` -> `Prime Personal`, `0.25 <= Z < 1.0` -> `Nivel Alto`, `-0.5 <= Z < 0.25` -> `Regular`, `Z < -0.5` -> `Temporada Baja`).
+  - **Tier Global:** Percentil estacional frente a toda la cohorte Top-5 EU (`>= P99` -> `Galáctico` [`182`], `P95–P99` -> `Estrella` [`715`], `P80–P95` -> `Titular Top` [`2,682`]).
+- **Perfiles Radar 6D, Fichajes y ADN Espacial (`405,363` tiros):** `player_career_360.parquet` (`7,826` jugadores con percentiles `0–100`), `player_transfers_impact.parquet` (`3,120` traspasos consecutivos con deltas y cambio de liga) y `player_shot_dna.parquet` (`6,260` jugadores + `153` clubes por zona de remate y eficacia clínica).
+- **Dinastías de Clubes y Umbrales Históricos (`1993–2026`):** `club_seasons_360.parquet` (`16,984` campañas), `club_career_360.parquet` (`1,323` clubes; máximo `peak_elo` = Liverpool `1979.06` en `2020-02-29`) y `league_thresholds_360.parquet` (`907` campañas completas con puntos/victorias/derrotas del campeón, cortes Top-4/Top-6/Descenso e índice de competitividad $\sigma$).
+
+### Fase 7 — Aplicación Streamlit Dual de 9 Vistas y Gate `AppTest`
+- **Sistema Dual Theme (`app/ui_theme.py` + `.streamlit/config.toml`):** Alternancia en vivo entre **Executive Stadium (Dark)** y **Editorial Pitch (Light)** con sobrescritura completa BaseWeb y helper obligatorio `apply_stadium_plotly_layout(fig, theme, height=...)` (incluyendo ejes radiales/angulares en gráficos `Scatterpolar`).
+- **Contrato de Caché `ASSET_CACHE_VERSION = "v2.0.0"`:** Carga exclusiva de `6.24 MB` de tablas ligeras de servicio (`2.50 MB` predictivo/simulación + `3.74 MB` analítico 360) + `app/assets/*.json` (`0.08 MB`), distribuidos en `9` vistas pedagógicas: (1) Guía Ejecutiva, (2) Simulador de Partido en Vivo, (3) Laboratorio de Modelos y SHAP, (4) Monte Carlo 10k, (5) Mercado CLV y Kelly, (6) Auditoría Forense y Docs, (7) Scouting Jugadores 1v1 y Prime, (8) Dinastías de Clubes 1993–2026 y (9) Exigencia de Ligas y Termómetro de Fichajes.
+- **Gate Automatizado (`tests/test_phase5_streamlit_app.py` + `tests/test_phase7_ui_360.py`):** **`33/33` tests en verde** recorriendo las `9` vistas en Modo Oscuro y Modo Claro, pulsando duelos/clásicos rápidos y validando paridad AST `15/15` entre `st.plotly_chart()` y `apply_stadium_plotly_layout()`.
+
 ---
 
 ## 3. Ejecución Local y Pruebas
@@ -66,7 +83,7 @@ Cinco invariantes rigen todo el repositorio:
 # Instalar dependencias
 pip install -r requirements.txt
 
-# Ejecutar suite completa de verificación (Fases 1 a 5)
+# Ejecutar suite completa de verificación (Fases 1 a 7 -> 33/33 PASSED)
 python -m pytest -v
 
 # Iniciar aplicación web interactiva Streamlit

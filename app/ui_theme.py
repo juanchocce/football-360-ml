@@ -141,10 +141,13 @@ def apply_stadium_plotly_layout(
                 "size": ann.font.size if ann.font and ann.font.size else 11,
             }
 
-    # Enforce active theme colors on bar labels and heatmap colorbars
+    # Enforce active theme colors on bar labels, heatmap colorbars, and polar radar charts
+    has_polar = False
     for tr in fig.data:
         if tr.type == "bar":
             tr.textfont = {"color": theme["text_primary"], "size": 11}
+        elif tr.type == "scatterpolar":
+            has_polar = True
         elif tr.type == "heatmap":
             tr.colorbar = {
                 **(tr.colorbar.to_plotly_json() if tr.colorbar else {}),
@@ -154,6 +157,25 @@ def apply_stadium_plotly_layout(
                     "font": {"color": theme["text_primary"]},
                 },
             }
+
+    if has_polar:
+        fig.update_layout(
+            polar={
+                "bgcolor": "rgba(0,0,0,0)",
+                "radialaxis": {
+                    "visible": True,
+                    "range": [0, 100],
+                    "tickfont": {"color": theme["text_secondary"], "size": 10},
+                    "gridcolor": theme["grid_line"],
+                    "linecolor": theme["border"],
+                },
+                "angularaxis": {
+                    "tickfont": {"color": theme["text_primary"], "size": 11},
+                    "gridcolor": theme["grid_line"],
+                    "linecolor": theme["border"],
+                },
+            }
+        )
     return fig
 
 

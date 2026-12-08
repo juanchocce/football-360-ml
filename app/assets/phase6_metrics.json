@@ -1,0 +1,620 @@
+{
+  "storage_audit": {
+    "processed_parquets_mb": 51.7417,
+    "models_mb": 1.6494,
+    "combined_tracked_mb": 53.3911,
+    "budget_limit_mb": 65.0,
+    "within_budget": true,
+    "processed_breakdown_mb": {
+      "club_career_360.parquet": 0.091,
+      "club_seasons_360.parquet": 0.4961,
+      "error_diagnostics.parquet": 0.0204,
+      "league_thresholds_360.parquet": 0.0361,
+      "matches_canonical.parquet": 34.6254,
+      "mc_season_simulations.parquet": 0.0253,
+      "player_appearances_top5.parquet": 8.573,
+      "player_career_360.parquet": 0.6561,
+      "player_seasons_360.parquet": 1.9715,
+      "player_shot_dna.parquet": 0.2968,
+      "player_transfers_impact.parquet": 0.1955,
+      "prescriptive_backtest.parquet": 0.0231,
+      "team_elo_current.parquet": 0.0299,
+      "team_xg_logs.parquet": 2.2749,
+      "test_predictions_2024_2026.parquet": 2.4266
+    }
+  },
+  "phase6a_players": {
+    "league_weights_top5": {
+      "E0": 2.0,
+      "SP1": 1.8668,
+      "D1": 1.85,
+      "I1": 1.8884,
+      "F1": 1.8609
+    },
+    "raw_shots_loaded": 405363,
+    "artifacts": {
+      "player_seasons_360.parquet": {
+        "rows": 25261,
+        "cols": 43,
+        "size_mb": 1.9715
+      },
+      "player_career_360.parquet": {
+        "rows": 7826,
+        "cols": 39,
+        "size_mb": 0.6561
+      },
+      "player_transfers_impact.parquet": {
+        "rows": 3120,
+        "cols": 25,
+        "size_mb": 0.1955
+      },
+      "player_shot_dna.parquet": {
+        "rows": 6413,
+        "player_rows": 6260,
+        "team_rows": 153,
+        "cols": 17,
+        "size_mb": 0.2968
+      }
+    },
+    "global_tier_distribution": {
+      "Muestra Insuficiente": 7395,
+      "Regular": 7146,
+      "Bajo": 7141,
+      "Titular Top": 2682,
+      "Estrella": 715,
+      "Galactico": 182
+    },
+    "personal_era_distribution": {
+      "Muestra Insuficiente": 7395,
+      "Temporada Baja": 5262,
+      "Prime Personal": 5261,
+      "Regular": 4178,
+      "Nivel Alto": 3165
+    },
+    "top10_players_career_min2500": [
+      {
+        "player": "Lionel Messi",
+        "primary_position": "FW",
+        "last_team_name": "Paris Saint Germain",
+        "seasons_played": 6,
+        "total_minutes": 16602,
+        "total_goals": 147,
+        "total_assists": 83,
+        "career_avg_score": 4.9646,
+        "peak_score": 6.1427,
+        "peak_season": 2018,
+        "galactico_seasons_count": 5
+      },
+      {
+        "player": "Kylian Mbappe-Lottin",
+        "primary_position": "FW",
+        "last_team_name": "Real Madrid",
+        "seasons_played": 9,
+        "total_minutes": 22001,
+        "total_goals": 232,
+        "total_assists": 64,
+        "career_avg_score": 4.6897,
+        "peak_score": 6.2985,
+        "peak_season": 2018,
+        "galactico_seasons_count": 9
+      },
+      {
+        "player": "Erling Haaland",
+        "primary_position": "FW",
+        "last_team_name": "Manchester City",
+        "seasons_played": 7,
+        "total_minutes": 16506,
+        "total_goals": 174,
+        "total_assists": 39,
+        "career_avg_score": 4.5884,
+        "peak_score": 5.4982,
+        "peak_season": 2022,
+        "galactico_seasons_count": 7
+      },
+      {
+        "player": "Robert Lewandowski",
+        "primary_position": "FW",
+        "last_team_name": "Barcelona",
+        "seasons_played": 9,
+        "total_minutes": 23292,
+        "total_goals": 244,
+        "total_assists": 42,
+        "career_avg_score": 4.5195,
+        "peak_score": 5.8894,
+        "peak_season": 2020,
+        "galactico_seasons_count": 8
+      },
+      {
+        "player": "Sergio Agüero",
+        "primary_position": "FW",
+        "last_team_name": "Barcelona",
+        "seasons_played": 5,
+        "total_minutes": 6666,
+        "total_goals": 63,
+        "total_assists": 18,
+        "career_avg_score": 4.2843,
+        "peak_score": 4.6899,
+        "peak_season": 2017,
+        "galactico_seasons_count": 3
+      },
+      {
+        "player": "Mohamed Salah",
+        "primary_position": "FWR",
+        "last_team_name": "Liverpool",
+        "seasons_played": 9,
+        "total_minutes": 26392,
+        "total_goals": 191,
+        "total_assists": 93,
+        "career_avg_score": 4.1232,
+        "peak_score": 5.631,
+        "peak_season": 2017,
+        "galactico_seasons_count": 7
+      },
+      {
+        "player": "Harry Kane",
+        "primary_position": "FW",
+        "last_team_name": "Bayern Munich",
+        "seasons_played": 9,
+        "total_minutes": 25505,
+        "total_goals": 233,
+        "total_assists": 56,
+        "career_avg_score": 4.0222,
+        "peak_score": 5.4433,
+        "peak_season": 2023,
+        "galactico_seasons_count": 6
+      },
+      {
+        "player": "Deniz Undav",
+        "primary_position": "FW",
+        "last_team_name": "VfB Stuttgart",
+        "seasons_played": 4,
+        "total_minutes": 6723,
+        "total_goals": 51,
+        "total_assists": 19,
+        "career_avg_score": 4.0135,
+        "peak_score": 4.6485,
+        "peak_season": 2023,
+        "galactico_seasons_count": 2
+      },
+      {
+        "player": "Neymar",
+        "primary_position": "AMC",
+        "last_team_name": "Paris Saint Germain",
+        "seasons_played": 6,
+        "total_minutes": 9416,
+        "total_goals": 81,
+        "total_assists": 48,
+        "career_avg_score": 3.9772,
+        "peak_score": 5.3249,
+        "peak_season": 2017,
+        "galactico_seasons_count": 5
+      },
+      {
+        "player": "Cristiano Ronaldo",
+        "primary_position": "FW",
+        "last_team_name": "Manchester United",
+        "seasons_played": 6,
+        "total_minutes": 13736,
+        "total_goals": 126,
+        "total_assists": 24,
+        "career_avg_score": 3.7539,
+        "peak_score": 4.9727,
+        "peak_season": 2017,
+        "galactico_seasons_count": 2
+      }
+    ],
+    "top5_transfer_upgrades_min600": [
+      {
+        "player": "Mateo Retegui",
+        "from_team_name": "Genoa",
+        "to_team_name": "Atalanta",
+        "from_league": "I1",
+        "to_league": "I1",
+        "from_season": 2023,
+        "to_season": 2024,
+        "is_league_change": false,
+        "score_before": 1.4441,
+        "score_after": 4.4975,
+        "score_delta": 3.0534
+      },
+      {
+        "player": "Gareth Bale",
+        "from_team_name": "Real Madrid",
+        "to_team_name": "Tottenham",
+        "from_league": "SP1",
+        "to_league": "E0",
+        "from_season": 2019,
+        "to_season": 2020,
+        "is_league_change": true,
+        "score_before": 1.5066,
+        "score_after": 4.2642,
+        "score_delta": 2.7577
+      },
+      {
+        "player": "Portu",
+        "from_team_name": "Getafe",
+        "to_team_name": "Girona",
+        "from_league": "SP1",
+        "to_league": "SP1",
+        "from_season": 2022,
+        "to_season": 2023,
+        "is_league_change": false,
+        "score_before": 0.6714,
+        "score_after": 3.1537,
+        "score_delta": 2.4823
+      },
+      {
+        "player": "Gianluca Scamacca",
+        "from_team_name": "West Ham",
+        "to_team_name": "Atalanta",
+        "from_league": "E0",
+        "to_league": "I1",
+        "from_season": 2022,
+        "to_season": 2023,
+        "is_league_change": true,
+        "score_before": 1.5,
+        "score_after": 3.9392,
+        "score_delta": 2.4392
+      },
+      {
+        "player": "Moise Kean",
+        "from_team_name": "Juventus",
+        "to_team_name": "Fiorentina",
+        "from_league": "I1",
+        "to_league": "I1",
+        "from_season": 2023,
+        "to_season": 2024,
+        "is_league_change": false,
+        "score_before": 0.8634,
+        "score_after": 3.2988,
+        "score_delta": 2.4354
+      }
+    ],
+    "top5_transfer_drops_min600": [
+      {
+        "player": "Paco Alcácer",
+        "from_team_name": "Borussia Dortmund",
+        "to_team_name": "Villarreal",
+        "from_league": "D1",
+        "to_league": "SP1",
+        "from_season": 2018,
+        "to_season": 2019,
+        "is_league_change": true,
+        "score_before": 4.6699,
+        "score_after": 1.9326,
+        "score_delta": -2.7373
+      },
+      {
+        "player": "Oumar Niasse",
+        "from_team_name": "Everton",
+        "to_team_name": "Cardiff",
+        "from_league": "E0",
+        "to_league": "E0",
+        "from_season": 2017,
+        "to_season": 2018,
+        "is_league_change": false,
+        "score_before": 3.2983,
+        "score_after": 0.8872,
+        "score_delta": -2.4111
+      },
+      {
+        "player": "Mathys Tel",
+        "from_team_name": "Bayern Munich",
+        "to_team_name": "Tottenham",
+        "from_league": "D1",
+        "to_league": "E0",
+        "from_season": 2023,
+        "to_season": 2024,
+        "is_league_change": true,
+        "score_before": 3.5621,
+        "score_after": 1.397,
+        "score_delta": -2.165
+      },
+      {
+        "player": "Reiss Nelson",
+        "from_team_name": "Hoffenheim",
+        "to_team_name": "Arsenal",
+        "from_league": "D1",
+        "to_league": "E0",
+        "from_season": 2018,
+        "to_season": 2019,
+        "is_league_change": true,
+        "score_before": 3.2121,
+        "score_after": 1.0707,
+        "score_delta": -2.1414
+      },
+      {
+        "player": "Brennan Johnson",
+        "from_team_name": "Tottenham",
+        "to_team_name": "Crystal Palace",
+        "from_league": "E0",
+        "to_league": "E0",
+        "from_season": 2024,
+        "to_season": 2025,
+        "is_league_change": false,
+        "score_before": 2.8403,
+        "score_after": 0.7085,
+        "score_delta": -2.1318
+      }
+    ]
+  },
+  "phase6b_clubs_leagues": {
+    "artifacts": {
+      "club_seasons_360.parquet": {
+        "rows": 16984,
+        "cols": 27,
+        "size_mb": 0.4961
+      },
+      "club_career_360.parquet": {
+        "rows": 1323,
+        "cols": 26,
+        "size_mb": 0.091
+      },
+      "league_thresholds_360.parquet": {
+        "rows": 907,
+        "cols": 19,
+        "size_mb": 0.0361
+      }
+    },
+    "club_era_distribution": {
+      "Crisis / Descenso": 4976,
+      "Competitivo / Copas": 4670,
+      "Media Tabla": 4041,
+      "Era Prime / Dinastia": 3297
+    },
+    "top10_club_dynasties_by_peak_elo": [
+      {
+        "team_name": "Liverpool",
+        "primary_league": "E0",
+        "seasons_active": 34,
+        "total_matches": 1266,
+        "all_time_ppg": 1.8633,
+        "peak_elo": 1979.06,
+        "peak_elo_date": "2020-02-29",
+        "titles_or_first_place_count": 2,
+        "prime_seasons_count": 11
+      },
+      {
+        "team_name": "Bayern Munich",
+        "primary_league": "D1",
+        "seasons_active": 34,
+        "total_matches": 1117,
+        "all_time_ppg": 2.1835,
+        "peak_elo": 1959.1,
+        "peak_elo_date": "2014-03-29",
+        "titles_or_first_place_count": 23,
+        "prime_seasons_count": 23
+      },
+      {
+        "team_name": "Manchester City",
+        "primary_league": "E0",
+        "seasons_active": 34,
+        "total_matches": 1299,
+        "all_time_ppg": 1.756,
+        "peak_elo": 1946.79,
+        "peak_elo_date": "2019-05-12",
+        "titles_or_first_place_count": 9,
+        "prime_seasons_count": 11
+      },
+      {
+        "team_name": "Barcelona",
+        "primary_league": "SP1",
+        "seasons_active": 34,
+        "total_matches": 1266,
+        "all_time_ppg": 2.1485,
+        "peak_elo": 1933.31,
+        "peak_elo_date": "2011-04-30",
+        "titles_or_first_place_count": 18,
+        "prime_seasons_count": 20
+      },
+      {
+        "team_name": "Chelsea",
+        "primary_league": "E0",
+        "seasons_active": 34,
+        "total_matches": 1265,
+        "all_time_ppg": 1.8245,
+        "peak_elo": 1923.04,
+        "peak_elo_date": "2006-01-22",
+        "titles_or_first_place_count": 5,
+        "prime_seasons_count": 10
+      },
+      {
+        "team_name": "Real Madrid",
+        "primary_league": "SP1",
+        "seasons_active": 34,
+        "total_matches": 1267,
+        "all_time_ppg": 2.1097,
+        "peak_elo": 1922.44,
+        "peak_elo_date": "2012-05-13",
+        "titles_or_first_place_count": 10,
+        "prime_seasons_count": 16
+      },
+      {
+        "team_name": "Juventus",
+        "primary_league": "I1",
+        "seasons_active": 34,
+        "total_matches": 1210,
+        "all_time_ppg": 2.0727,
+        "peak_elo": 1906.43,
+        "peak_elo_date": "2019-03-17",
+        "titles_or_first_place_count": 17,
+        "prime_seasons_count": 17
+      },
+      {
+        "team_name": "Manchester United",
+        "primary_league": "E0",
+        "seasons_active": 34,
+        "total_matches": 1266,
+        "all_time_ppg": 1.9897,
+        "peak_elo": 1895.09,
+        "peak_elo_date": "2009-03-14",
+        "titles_or_first_place_count": 12,
+        "prime_seasons_count": 15
+      },
+      {
+        "team_name": "Arsenal",
+        "primary_league": "E0",
+        "seasons_active": 34,
+        "total_matches": 1265,
+        "all_time_ppg": 1.9146,
+        "peak_elo": 1890.74,
+        "peak_elo_date": "2004-03-28",
+        "titles_or_first_place_count": 4,
+        "prime_seasons_count": 12
+      },
+      {
+        "team_name": "Celtic",
+        "primary_league": "SC0",
+        "seasons_active": 33,
+        "total_matches": 1170,
+        "all_time_ppg": 2.3162,
+        "peak_elo": 1873.98,
+        "peak_elo_date": "2023-04-22",
+        "titles_or_first_place_count": 23,
+        "prime_seasons_count": 23
+      }
+    ],
+    "top10_most_demanding_top5_seasons": [
+      {
+        "league_code": "I1",
+        "season_start_year": 2013,
+        "champion_team_name": "Juventus",
+        "champion_points": 102,
+        "champion_ppg": 2.6842,
+        "champion_wins": 33,
+        "champion_losses": 2,
+        "runner_up_team_name": "Roma",
+        "runner_up_points": 85,
+        "top4_cutoff_points": 65,
+        "relegation_cutoff_points": 34,
+        "competitiveness_index": 18.96
+      },
+      {
+        "league_code": "E0",
+        "season_start_year": 2017,
+        "champion_team_name": "Manchester City",
+        "champion_points": 100,
+        "champion_ppg": 2.6316,
+        "champion_wins": 32,
+        "champion_losses": 2,
+        "runner_up_team_name": "Manchester United",
+        "runner_up_points": 81,
+        "top4_cutoff_points": 75,
+        "relegation_cutoff_points": 36,
+        "competitiveness_index": 18.69
+      },
+      {
+        "league_code": "SP1",
+        "season_start_year": 2012,
+        "champion_team_name": "Barcelona",
+        "champion_points": 100,
+        "champion_ppg": 2.6316,
+        "champion_wins": 32,
+        "champion_losses": 2,
+        "runner_up_team_name": "Real Madrid",
+        "runner_up_points": 85,
+        "top4_cutoff_points": 66,
+        "relegation_cutoff_points": 37,
+        "competitiveness_index": 17.3
+      },
+      {
+        "league_code": "SP1",
+        "season_start_year": 2011,
+        "champion_team_name": "Real Madrid",
+        "champion_points": 100,
+        "champion_ppg": 2.6316,
+        "champion_wins": 32,
+        "champion_losses": 2,
+        "runner_up_team_name": "Barcelona",
+        "runner_up_points": 91,
+        "top4_cutoff_points": 58,
+        "relegation_cutoff_points": 42,
+        "competitiveness_index": 16.32
+      },
+      {
+        "league_code": "E0",
+        "season_start_year": 2019,
+        "champion_team_name": "Liverpool",
+        "champion_points": 99,
+        "champion_ppg": 2.6053,
+        "champion_wins": 32,
+        "champion_losses": 3,
+        "runner_up_team_name": "Manchester City",
+        "runner_up_points": 81,
+        "top4_cutoff_points": 66,
+        "relegation_cutoff_points": 35,
+        "competitiveness_index": 17.32
+      },
+      {
+        "league_code": "SP1",
+        "season_start_year": 2009,
+        "champion_team_name": "Barcelona",
+        "champion_points": 99,
+        "champion_ppg": 2.6053,
+        "champion_wins": 31,
+        "champion_losses": 1,
+        "runner_up_team_name": "Real Madrid",
+        "runner_up_points": 96,
+        "top4_cutoff_points": 63,
+        "relegation_cutoff_points": 37,
+        "competitiveness_index": 18.13
+      },
+      {
+        "league_code": "E0",
+        "season_start_year": 2018,
+        "champion_team_name": "Manchester City",
+        "champion_points": 98,
+        "champion_ppg": 2.5789,
+        "champion_wins": 32,
+        "champion_losses": 4,
+        "runner_up_team_name": "Liverpool",
+        "runner_up_points": 97,
+        "top4_cutoff_points": 71,
+        "relegation_cutoff_points": 36,
+        "competitiveness_index": 20.48
+      },
+      {
+        "league_code": "I1",
+        "season_start_year": 2006,
+        "champion_team_name": "Inter",
+        "champion_points": 97,
+        "champion_ppg": 2.5526,
+        "champion_wins": 30,
+        "champion_losses": 1,
+        "runner_up_team_name": "Roma",
+        "runner_up_points": 75,
+        "top4_cutoff_points": 69,
+        "relegation_cutoff_points": 40,
+        "competitiveness_index": 16.9
+      },
+      {
+        "league_code": "F1",
+        "season_start_year": 2015,
+        "champion_team_name": "Paris Saint Germain",
+        "champion_points": 96,
+        "champion_ppg": 2.5263,
+        "champion_wins": 30,
+        "champion_losses": 2,
+        "runner_up_team_name": "Lyon",
+        "runner_up_points": 65,
+        "top4_cutoff_points": 63,
+        "relegation_cutoff_points": 40,
+        "competitiveness_index": 14.74
+      },
+      {
+        "league_code": "SP1",
+        "season_start_year": 2010,
+        "champion_team_name": "Barcelona",
+        "champion_points": 96,
+        "champion_ppg": 2.5263,
+        "champion_wins": 30,
+        "champion_losses": 2,
+        "runner_up_team_name": "Real Madrid",
+        "runner_up_points": 92,
+        "top4_cutoff_points": 62,
+        "relegation_cutoff_points": 44,
+        "competitiveness_index": 16.34
+      }
+    ]
+  }
+}

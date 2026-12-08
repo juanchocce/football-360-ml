@@ -17,6 +17,7 @@ from src.features.build_features_360 import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
 
 
 def test_total_processed_weight_under_100mb() -> None:
@@ -26,7 +27,7 @@ def test_total_processed_weight_under_100mb() -> None:
 
 
 def test_first_match_of_every_team_has_nan_ewm() -> None:
-    df = pd.read_parquet(PROCESSED_DIR / "features_global_360.parquet")
+    df = pd.read_parquet(INTERIM_DIR / "features_global_360.parquet")
     # Build team-match chronological debut index
     h_dates = df[["match_id", "match_date", "home_team_id", "H_gf_ewm5", "H_ga_ewm5", "H_gf_ewm10", "H_ppg_ewm5"]].rename(
         columns={"home_team_id": "team_id", "H_gf_ewm5": "gf_ewm5", "H_ga_ewm5": "ga_ewm5", "H_gf_ewm10": "gf_ewm10", "H_ppg_ewm5": "ppg_ewm5"}
@@ -40,7 +41,7 @@ def test_first_match_of_every_team_has_nan_ewm() -> None:
     for col in ("gf_ewm5", "ga_ewm5", "gf_ewm10", "ppg_ewm5"):
         assert first_matches[col].isna().all(), f"Leakage detected: debut match has non-NaN {col}"
 
-    t5 = pd.read_parquet(PROCESSED_DIR / "features_top5_xg_360.parquet")
+    t5 = pd.read_parquet(INTERIM_DIR / "features_top5_xg_360.parquet")
     assert t5["H_starters_retention_prev"].notna().mean() > 0.90, "Expected >90% coverage on H_starters_retention_prev"
 
 

@@ -1,7 +1,7 @@
 # Architecture & Canonical Data Schema — `football-360-ml`
 
-> **Phase 1–4 Status:** Verified canonical ETL, Entity Resolution, Market Devigging, Sequential Anti-Leakage Elo, Causal 360 Features, Multi-Architecture ML/DL Modeling, Monte Carlo Simulation, CLV/Kelly Prescriptive Backtest, and Forensic Diagnostics.  
-> **Total Combined Storage:** `data/processed/` (`92.96 MB`, 10 Parquet tables) + `models/` (`1.65 MB`, 5 artifacts) = **`94.61 MB`** (`< 100 MB` limit).
+> **Phase 1–6 Status:** Verified canonical ETL, Entity Resolution, Market Devigging, Sequential Anti-Leakage Elo, Causal 360 Features, Multi-Architecture ML/DL Modeling, Monte Carlo Simulation, CLV/Kelly Prescriptive Backtest, Forensic Diagnostics, and Phase 6 360 Player/Club/League Analytics Engine.  
+> **Total Combined Tracked Storage:** `data/processed/` (`51.74 MB`, 15 Parquet tables) + `models/` (`1.65 MB`, 5 artifacts) = **`53.39 MB`** (`< 65 MB` cloud budget). Heavy training matrices (`features_global_360.parquet` `38.70 MB` and `features_top5_xg_360.parquet` `6.26 MB`) are decoupled into `data/interim/` (Git-ignored).
 
 ---
 
@@ -74,7 +74,7 @@ Player-match appearances sourced strictly from `appearances.csv` (never mixed wi
 ### 2.5 `data/processed/team_elo_current.parquet` (`1,323` rows × `6` cols | `0.03 MB`)
 Latest post-match sequential Elo snapshot per club across all `Football-Data` leagues (`team_id`, `elo_current`, `last_league_code`, `last_season_start_year`, `last_match_date`, `matches_played`).
 
-### 2.6 `data/processed/features_global_360.parquet` (`301,794` rows × `90` cols | `38.70 MB`)
+### 2.6 `data/interim/features_global_360.parquet` (`301,794` rows × `90` cols | `38.70 MB` — Training Only, Git-Ignored)
 Model-ready pre-match feature matrix across all `38` leagues (`1993–2026`), serialized in `float32`/`int16` (`zstd` level 9) with strict `.shift(1)` anti-leakage guarantees.
 
 | Group | Columns (Arrow Types) | Leakage / Construction |
@@ -85,7 +85,7 @@ Model-ready pre-match feature matrix across all `38` leagues (`1993–2026`), se
 | **Venue-Conditional EWMA (`H_*` & `A_*`)** | `*_venue_gf_ewm5`, `*_venue_ga_ewm5`, `*_venue_ppg_ewm5` (`float`) | Separate Home vs. Away `.shift(1)` sequences |
 | **Referee & Match Differentials** | `referee_cards_avg_pre`, `referee_home_win_rate_pre`, `rest_days_diff`, `congestion_diff_14d` (`int16`), `ppg_diff_pre`, `sot_ewm5_diff`, `venue_ppg_diff`, `gf_ewm5_diff`, `ga_ewm5_diff` (`float`) | Sequential expanding `.shift(1)` per referee; Home minus Away diffs |
 
-### 2.7 `data/processed/features_top5_xg_360.parquet` (`16,111` rows × `128` cols | `6.26 MB`)
+### 2.7 `data/interim/features_top5_xg_360.parquet` (`16,111` rows × `128` cols | `6.26 MB` — Training Only, Git-Ignored)
 Top-5 European leagues (`E0`, `D1`, `SP1`, `I1`, `F1`, seasons `2017/18–2025/26`) extending all `90` columns of `features_global_360.parquet` with `38` xG, tactical, and squad-stability columns:
 
 | Group | Additional Columns (`float`) | Notes |
@@ -103,4 +103,16 @@ Top-5 European leagues (`E0`, `D1`, `SP1`, `I1`, `F1`, seasons `2017/18–2025/2
 | `mc_season_simulations.parquet` | `290 × 20` | `0.0253` | 10,000-iteration Dixon-Coles Monte Carlo simulations for `14` league-seasons (`E0, SP1, D1, I1, F1, ARG, BRA` × `2024, 2025`): `actual_pts`, `pts_mean/p10/p50/p90`, `prob_title` (sum `== 1.0`), `prob_top4`, `prob_relegation` |
 | `prescriptive_backtest.parquet` | `880 × 8` | `0.0231` | Daily chronological bankroll curves (`Flat 1%`, `Full Kelly 1.0x`, `Fractional Kelly 0.25x cap 2% + Public Bias > 0`): `strategy`, `date_day`, `cum_bets`, `mean_clv_day`, `bankroll`, `drawdown_pct` |
 | `error_diagnostics.parquet` | `55 × 26` | `0.0204` | Unified forensic table (`diagnostic_type`: `upset_top25`, `team_underestimated_top15`, `team_overestimated_top15`) with `individual_log_loss`, `xg_diff`, `pts_diff`, and `top3_shap_drivers` |
+
+### 2.9 Phase 6 360 Analytics Artifacts — Players, Transfers, Shot DNA, Clubs & League Thresholds (`data/processed/`)
+
+| Artifact | Rows × Cols | Size (MB) | Purpose & Key Columns |
+| :--- | :---: | ---: | :--- |
+| `player_seasons_360.parquet` | `25,261 × 43` | `1.9715` | Top-5 EU player-season-club (`2017–2025`): per-90 rates, `np_goals`, `npxg`, ESM/Elo `league_weight` (`1.85–2.00`), Bayesian `weighted_score` (`prior=600 min`), `personal_era`, `global_tier` |
+| `player_career_360.parquet` | `7,826 × 39` | `0.6561` | Consolidated player career profiles: `career_avg_score`, `peak_score`, `peak_season`, `prime_seasons_count`, `galactico_seasons_count`, and 6 normalized `0–100` radar percentiles (`radar_*`) |
+| `player_transfers_impact.parquet` | `3,120 × 25` | `0.1955` | Consecutive-season club transfers (`season_t-1 -> season_t`, `>= 270 min` each): `is_league_change`, `score_delta`, `goals90_delta`, `xg90_delta`, `minutes_delta` |
+| `player_shot_dna.parquet` | `6,413 × 17` | `0.2968` | Spatial Shot DNA aggregated from `405,363` Understat shots (`6,260` players + `153` Top-5 clubs): `pct_six_yard_box`, `pct_penalty_area`, `pct_outside_box`, `pct_right_foot/left_foot/head`, `avg_xg_per_shot`, `clinical_efficiency` |
+| `club_seasons_360.parquet` | `16,984 × 27` | `0.4961` | Reconstructed full standings across `38` leagues (`1993–2026`): `rank`, `points`, `ppg`, `elo_season_start/end/peak`, Top-5 `xg_for/xg_against/npxgd/ppda_avg`, and `club_era` (`Era Prime / Dinastia` .. `Crisis / Descenso`) |
+| `club_career_360.parquet` | `1,323 × 26` | `0.0910` | All-time club profiles (`1,323` clubs): `all_time_ppg`, `peak_elo`, `peak_elo_date`, `best_season`, `titles_or_first_place_count`, `top4_count`, `prime_seasons_count` |
+| `league_thresholds_360.parquet` | `907 × 19` | `0.0361` | Complete league-season competitiveness & cutoffs (`1993–2026`): `champion_points/wins/losses`, `runner_up_points`, `top4_cutoff_points`, `top6_cutoff_points`, `relegation_cutoff_points`, `competitiveness_index` |
 

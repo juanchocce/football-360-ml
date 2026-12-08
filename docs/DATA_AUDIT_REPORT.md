@@ -1,7 +1,7 @@
 # Data Audit Report — `football-360-ml` (Phase 0)
 
 > **Audit timestamp (UTC):** `2026-12-07T19:50:51Z`  
-> **Source script:** [audit_base_informativa.py](file:///c:/Users/usuario/Desktop/yo/proyecto/football-360-ml/src/ingestion/audit_base_informativa.py)  
+> **Source script:** [audit_base_informativa.py](../src/ingestion/audit_base_informativa.py)  
 > **Compact metadata artifact:** `data/interim/audit_summary.json`
 
 ---

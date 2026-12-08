@@ -1,9 +1,9 @@
 """football-360-ml — Interactive Predictive & Tactical Analytics Platform (Streamlit).
 
 Architecture Constraints Enforced:
-- Loads ONLY the 5 lightweight serving Parquets (2.50 MB total), poisson_global.joblib
-  (0.0017 MB), data/interim/*.json, and docs/*.md. Zero heavy ETL tables loaded at runtime.
-- Versioned cache contract (ASSET_CACHE_VERSION = "v1.0.0") on all cached loaders.
+- Loads ONLY lightweight serving Parquets (2.50 MB ML/Sim + 3.74 MB Analytics 360 = 6.24 MB),
+  poisson_global.joblib (0.0017 MB), data/interim/*.json, and docs/*.md. Zero heavy ETL tables loaded.
+- Versioned cache contract (ASSET_CACHE_VERSION = "v2.0.0") on all cached loaders.
 - Cloud-portable paths via Path(__file__).resolve().parents[1].
 - Executive Stadium (Dark) / Editorial Pitch (Light) dual theme with full BaseWeb contrast
   overrides and mandatory apply_stadium_plotly_layout(fig, theme, height=...) on all charts.
@@ -41,8 +41,9 @@ from app.ui_theme import (
     render_table_legend,
 )
 
-ASSET_CACHE_VERSION = "v1.0.0"
+ASSET_CACHE_VERSION = "v2.0.0"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+APP_ASSETS_DIR = PROJECT_ROOT / "app" / "assets"
 INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
 MODELS_DIR = PROJECT_ROOT / "models"
 DOCS_DIR = PROJECT_ROOT / "docs"
@@ -54,6 +55,9 @@ NAV_SECTIONS = [
     "4. Simulador Monte Carlo (10k)",
     "5. Mercado (CLV) y Riesgo Kelly",
     "6. Auditoría Forense y Docs",
+    "7. Scouting Jugadores 1v1 y Prime",
+    "8. Dinastías de Clubes (1993–2026) y 1v1",
+    "9. Exigencia de Ligas y Termómetro de Fichajes",
 ]
 
 LEAGUE_LABELS: dict[str, str] = {
@@ -91,16 +95,39 @@ def load_serving_tables(cache_version: str) -> dict[str, pd.DataFrame]:
 
 
 @st.cache_data(show_spinner=False)
+def load_analytics_360_tables(cache_version: str) -> dict[str, pd.DataFrame]:
+    """Load the 7 lightweight Phase 6 analytical Parquets (3.74 MB total) with safe fallbacks."""
+    _ = cache_version
+    specs = {
+        "player_seasons": "player_seasons_360.parquet",
+        "player_career": "player_career_360.parquet",
+        "player_transfers": "player_transfers_impact.parquet",
+        "player_shot_dna": "player_shot_dna.parquet",
+        "club_seasons": "club_seasons_360.parquet",
+        "club_career": "club_career_360.parquet",
+        "league_thresholds": "league_thresholds_360.parquet",
+    }
+    out: dict[str, pd.DataFrame] = {}
+    for key, fname in specs.items():
+        fpath = PROCESSED_DIR / fname
+        out[key] = pd.read_parquet(fpath) if fpath.exists() else pd.DataFrame()
+    return out
+
+
+@st.cache_data(show_spinner=False)
 def load_json_summaries(cache_version: str) -> dict[str, Any]:
     _ = cache_version
     out: dict[str, Any] = {}
     for key, fname in [
         ("p3", "phase3_metrics.json"),
         ("p4", "phase4_metrics.json"),
+        ("p6", "phase6_metrics.json"),
         ("shap", "shap_summary.json"),
         ("eda", "eda_hypotheses.json"),
     ]:
-        fpath = INTERIM_DIR / fname
+        fpath = APP_ASSETS_DIR / fname
+        if not fpath.exists():
+            fpath = INTERIM_DIR / fname
         out[key] = json.loads(fpath.read_text(encoding="utf-8")) if fpath.exists() else {}
     return out
 
@@ -211,9 +238,9 @@ def render_view_guide(summaries: dict[str, Any], theme: dict[str, str]) -> None:
         ),
         badges=[
             "301,794 Partidos · 38 Ligas",
+            "7,826 Jugadores · 1,323 Clubes",
             "Anti-Leakage shift(1) Verificado",
-            "Out-of-Time Test 2024–2026",
-            "Gate Automatizado AppTest",
+            "Huella Cloud 53.39 MB (< 65 MB)",
         ],
         theme=theme,
     )
@@ -224,9 +251,9 @@ def render_view_guide(summaries: dict[str, Any], theme: dict[str, str]) -> None:
     with c2:
         render_kpi_card("Error Monte Carlo", "5.35 pts", "9/14 campeones acertados", "home", "MAE de puntos proyectados vs. reales en 2024–2025", theme)
     with c3:
-        render_kpi_card("Señal de Mercado (CLV)", "+1.27%", "59.4% vence línea cierre", "model", "Closing Line Value medio en señales >= 4% sobre apertura", theme)
+        render_kpi_card("Cobertura 360", "7,826 / 1,323", "Jugadores Top-5 · Clubes 1993–2026", "model", "7,826 jugadores (405,363 tiros) y 1,323 clubes en 38 ligas", theme)
     with c4:
-        render_kpi_card("Presupuesto Cloud", "94.61 MB", "5 modelos = 1.65 MB", "away", "Peso combinado data/processed/ + models/ < 100 MB", theme)
+        render_kpi_card("Presupuesto Cloud", "53.39 MB", "UI servicio = 6.24 MB", "away", "Peso combinado data/processed/ + models/ < 65 MB", theme)
 
     col_chart, col_story = st.columns([1.85, 1.0])
     with col_chart:
@@ -1152,6 +1179,891 @@ def render_view_forensics_docs(
 
 
 # ---------------------------------------------------------------------------
+# View 7: Scouting Jugadores 1v1 y Prime (Top-5 EU 2017–2025)
+# ---------------------------------------------------------------------------
+def _build_player_label_maps(pc: pd.DataFrame) -> tuple[list[str], dict[str, int]]:
+    """Build deterministic A->Z player labels disambiguating homonyms cleanly."""
+    if pc.empty:
+        return [], {}
+    counts = pc["player"].value_counts()
+    dup_names = set(counts[counts > 1].index)
+    labels: list[str] = []
+    label_to_id: dict[str, int] = {}
+    for row in pc.itertuples(index=False):
+        name = str(row.player)
+        lbl = f"{name} ({row.last_team_name})" if name in dup_names else name
+        if lbl in label_to_id:
+            lbl = f"{name} ({row.last_team_name} · #{row.player_id})"
+        label_to_id[lbl] = int(row.player_id)
+        labels.append(lbl)
+    labels.sort(key=lambda s: s.casefold())
+    return labels, label_to_id
+
+
+def _find_player_label(labels: list[str], target_name: str) -> str:
+    for lbl in labels:
+        if lbl == target_name:
+            return lbl
+    for lbl in labels:
+        if target_name.lower() in lbl.lower():
+            return lbl
+    return labels[0] if labels else ""
+
+
+def render_view_player_scouting(analytics: dict[str, pd.DataFrame], theme: dict[str, str]) -> None:
+    render_hero_banner(
+        title="Scouting de Jugadores 1v1, Detección de Prime y ADN de Tiros",
+        subtitle=(
+            "Compara 7,826 jugadores de las 5 grandes ligas europeas (2017–2025) mediante puntaje ponderado "
+            "por exigencia de liga, suavizado bayesiano (prior = 600 min), doble segmentación de Prime "
+            "y análisis espacial sobre 405,363 disparos reales."
+        ),
+        badges=["7,826 Jugadores", "25,261 Temporadas-Club", "405,363 Tiros Understat", "Radar 6D 0–100"],
+        theme=theme,
+    )
+
+    pc = analytics.get("player_career", pd.DataFrame())
+    ps = analytics.get("player_seasons", pd.DataFrame())
+    dna = analytics.get("player_shot_dna", pd.DataFrame())
+    if pc.empty or ps.empty:
+        st.warning("Tablas analíticas de jugadores no disponibles.")
+        return
+
+    labels, label_to_id = _build_player_label_maps(pc)
+    none_option = "Ninguno (Modo Individual)"
+    p2_options = [none_option] + labels
+
+    default_p1 = _find_player_label(labels, "Lionel Messi")
+    default_p2 = _find_player_label(labels, "Cristiano Ronaldo")
+    if "scout_p1_label" not in st.session_state or st.session_state["scout_p1_label"] not in labels:
+        st.session_state["scout_p1_label"] = default_p1
+    if "scout_p2_label" not in st.session_state or st.session_state["scout_p2_label"] not in p2_options:
+        st.session_state["scout_p2_label"] = default_p2
+
+    st.markdown("**Duelos Rápidos en 1 Clic:**")
+    qb1, qb2, qb3 = st.columns(3)
+    with qb1:
+        if st.button("⚡ Messi vs. Cristiano Ronaldo", width="stretch", key="btn_duel_1"):
+            st.session_state["scout_p1_label"] = _find_player_label(labels, "Lionel Messi")
+            st.session_state["scout_p2_label"] = _find_player_label(labels, "Cristiano Ronaldo")
+    with qb2:
+        if st.button("⚡ Mbappé vs. Haaland", width="stretch", key="btn_duel_2"):
+            st.session_state["scout_p1_label"] = _find_player_label(labels, "Kylian Mbappe-Lottin")
+            st.session_state["scout_p2_label"] = _find_player_label(labels, "Erling Haaland")
+    with qb3:
+        if st.button("⚡ Salah vs. Harry Kane", width="stretch", key="btn_duel_3"):
+            st.session_state["scout_p1_label"] = _find_player_label(labels, "Mohamed Salah")
+            st.session_state["scout_p2_label"] = _find_player_label(labels, "Harry Kane")
+
+    s1, s2 = st.columns(2)
+    with s1:
+        sel_p1 = st.selectbox("Jugador A (A → Z):", labels, key="scout_p1_label")
+    with s2:
+        sel_p2 = st.selectbox("Comparar con Jugador B (Opcional):", p2_options, key="scout_p2_label")
+
+    pid1 = label_to_id[sel_p1]
+    row1 = pc[pc["player_id"] == pid1].iloc[0]
+    has_p2 = sel_p2 != none_option and sel_p2 in label_to_id
+    pid2 = label_to_id[sel_p2] if has_p2 else None
+    row2 = pc[pc["player_id"] == pid2].iloc[0] if has_p2 else None
+
+    name1 = str(row1["player"])
+    name2 = str(row2["player"]) if row2 is not None else ""
+
+    # Comparative KPI cards
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        d1 = f"vs. {name2}: {row2['career_avg_score']:.2f}" if row2 is not None else f"{row1['primary_position']} · {row1['last_team_name']}"
+        render_kpi_card("Career Avg Score", f"{row1['career_avg_score']:.2f}", d1, "home", "Puntaje ponderado bayesiano medio de carrera", theme)
+    with k2:
+        d2 = f"vs. {name2}: {row2['peak_score']:.2f} ({int(row2['peak_season'])})" if row2 is not None else f"Club pico: {row1['peak_club_name']}"
+        render_kpi_card("Pico Máximo y Año", f"{row1['peak_score']:.2f} ({int(row1['peak_season'])})", d2, "model", "Mejor campaña individual ponderada", theme)
+    with k3:
+        d3 = (
+            f"vs. {name2}: {int(row2['galactico_seasons_count'])} Gal. / {int(row2['prime_seasons_count'])} Prime"
+            if row2 is not None
+            else f"{int(row1['seasons_played'])} temporadas analizadas"
+        )
+        render_kpi_card(
+            "Galáctico / Prime Personal",
+            f"{int(row1['galactico_seasons_count'])} / {int(row1['prime_seasons_count'])}",
+            d3,
+            "primary",
+            "Temporadas Top-1% europeo (Galáctico) y picos propios (Z >= 1.0)",
+            theme,
+        )
+    with k4:
+        ga1 = int(row1["total_goals"]) + int(row1["total_assists"])
+        d4 = (
+            f"vs. {name2}: {int(row2['total_goals']) + int(row2['total_assists'])} ({int(row2['total_goals'])}G + {int(row2['total_assists'])}A)"
+            if row2 is not None
+            else f"{int(row1['total_goals'])} goles + {int(row1['total_assists'])} asistencias"
+        )
+        render_kpi_card("Goles + Asistencias", f"{ga1}", d4, "away", "Producción ofensiva acumulada Top-5 EU (2017–2025)", theme)
+
+    # Chart 1: Career Timeline & Prime Detection + Dual Explainer (65/35)
+    col_tl, col_exp = st.columns([1.85, 1.0])
+    ps1 = ps[ps["player_id"] == pid1].sort_values("season_start_year")
+    ps2 = ps[ps["player_id"] == pid2].sort_values("season_start_year") if has_p2 else pd.DataFrame()
+
+    era_symbols = {
+        "Prime Personal": "star",
+        "Nivel Alto": "circle",
+        "Regular": "square",
+        "Temporada Baja": "x",
+        "Muestra Insuficiente": "circle-open",
+    }
+    era_sizes = {
+        "Prime Personal": 15,
+        "Nivel Alto": 10,
+        "Regular": 9,
+        "Temporada Baja": 10,
+        "Muestra Insuficiente": 7,
+    }
+
+    with col_tl:
+        title_tl = (
+            f"{name1} alcanza pico {row1['peak_score']:.2f} ({int(row1['peak_season'])}) frente a {name2} ({row2['peak_score']:.2f})"
+            if row2 is not None
+            else f"Trayectoria de {name1}: pico {row1['peak_score']:.2f} en {int(row1['peak_season'])} ({int(row1['prime_seasons_count'])} campañas Prime)"
+        )
+        render_chart_header(
+            conclusion_title=title_tl,
+            subtitle="Estrellas grandes indican temporadas en Prime Personal (Z >= 1.0 respecto a su propia media histórica).",
+            kicker="GRÁFICO 1 · TIMELINE DE CARRERA Y PRIME",
+            theme=theme,
+        )
+        fig_tl = go.Figure()
+        fig_tl.add_trace(
+            go.Scatter(
+                x=ps1["season_start_year"],
+                y=ps1["weighted_score"],
+                mode="lines+markers",
+                name=name1,
+                line={"color": theme["home"], "width": 3},
+                marker={
+                    "size": [era_sizes.get(e, 9) for e in ps1["personal_era"]],
+                    "symbol": [era_symbols.get(e, "circle") for e in ps1["personal_era"]],
+                    "color": theme["home"],
+                    "line": {"color": theme["bg_main"], "width": 1.5},
+                },
+                customdata=np.stack(
+                    [ps1["team_name"], ps1["league_code"], ps1["goals"], ps1["assists"], ps1["personal_era"], ps1["global_tier"]],
+                    axis=-1,
+                ),
+                hovertemplate=(
+                    f"<b>{name1}</b> · Temp. %{{x}}<br>"
+                    "Club: %{customdata[0]} (%{customdata[1]})<br>"
+                    "Score: <b>%{y:.2f}</b> · G/A: %{customdata[2]}/%{customdata[3]}<br>"
+                    "Era Personal: %{customdata[4]} · Tier: %{customdata[5]}<extra></extra>"
+                ),
+            )
+        )
+        if not ps2.empty:
+            fig_tl.add_trace(
+                go.Scatter(
+                    x=ps2["season_start_year"],
+                    y=ps2["weighted_score"],
+                    mode="lines+markers",
+                    name=name2,
+                    line={"color": theme["away"], "width": 3, "dash": "dash"},
+                    marker={
+                        "size": [era_sizes.get(e, 9) for e in ps2["personal_era"]],
+                        "symbol": [era_symbols.get(e, "circle") for e in ps2["personal_era"]],
+                        "color": theme["away"],
+                        "line": {"color": theme["bg_main"], "width": 1.5},
+                    },
+                    customdata=np.stack(
+                        [ps2["team_name"], ps2["league_code"], ps2["goals"], ps2["assists"], ps2["personal_era"], ps2["global_tier"]],
+                        axis=-1,
+                    ),
+                    hovertemplate=(
+                        f"<b>{name2}</b> · Temp. %{{x}}<br>"
+                        "Club: %{customdata[0]} (%{customdata[1]})<br>"
+                        "Score: <b>%{y:.2f}</b> · G/A: %{customdata[2]}/%{customdata[3]}<br>"
+                        "Era Personal: %{customdata[4]} · Tier: %{customdata[5]}<extra></extra>"
+                    ),
+                )
+            )
+        fig_tl.update_xaxes(title_text="Temporada (Año de Inicio)", dtick=1)
+        fig_tl.update_yaxes(title_text="Football 360 Weighted Score")
+        apply_stadium_plotly_layout(fig_tl, theme, height=380)
+        st.plotly_chart(fig_tl, width="stretch")
+
+    with col_exp:
+        render_dual_explainer(
+            simple_md=(
+                "**No todos los goles ni todos los minutos valen lo mismo.** "
+                "Un suplente que marca 2 goles en 90 minutos tendría un promedio inflado si no se suavizara. "
+                "Por eso combinamos goles sin penal, asistencias y peligro generado (`npxG + xA`), ajustando "
+                "por la fuerza de cada liga y aplicando un freno estadístico (`prior = 600 min`) que premia "
+                "el rendimiento sostenido."
+            ),
+            tech_md=(
+                "Pesos ESM/Elo de exigencia por liga: `E0 = 2.0000`, `I1 = 1.8884`, `SP1 = 1.8668`, `F1 = 1.8609`, "
+                "`D1 = 1.8500`. Solo temporadas con `minutes >= 450` califican para **Prime Personal** ($Z \\ge 1.0$ "
+                "sobre la trayectoria propia) y **Tier Global** (`Galáctico >= P99`, `Estrella P95–P99`)."
+            ),
+            latex_formula=(
+                r"\text{Score}_{\text{bayes}} = \frac{m \cdot S_{90} + 600 \cdot \bar{S}_{\text{liga}}}{m + 600}, \quad "
+                r"S_{90} = \left(4\,\text{NPG}_{90} + 2.5\,\text{A}_{90} + 2(\text{npxG}_{90}+\text{xA}_{90}) + 0.8\,\text{Chain}^+ - 0.5\,\text{Cards}_{90}\right)\frac{w_{\text{liga}}}{2}"
+            ),
+            code_snippet=(
+                "weighted_score = (minutes * raw_score_90 + 600.0 * league_mean) / (minutes + 600.0)\n"
+                "z_personal = (weighted_score - player_mean) / player_std  # Z >= 1.0 -> Prime Personal"
+            ),
+        )
+
+    # Row 2: Radar 6D + Shot DNA
+    col_rad, col_dna = st.columns(2)
+    radar_axes = ["Goles (NPG)", "Asistencias", "Peligro (npxG)", "Creatividad (xA)", "Construcción", "Definición"]
+    radar_cols = [
+        "radar_goles",
+        "radar_asistencias",
+        "radar_peligro_npxg",
+        "radar_creatividad_xa",
+        "radar_construccion",
+        "radar_definicion",
+    ]
+    with col_rad:
+        render_chart_header(
+            conclusion_title=f"Perfil multidimensional 6D: percentiles 0–100 de {name1}" + (f" vs. {name2}" if row2 is not None else ""),
+            subtitle="Cada vértice representa el percentil histórico frente a todos los jugadores calificados (>= 450 min).",
+            kicker="GRÁFICO 2 · RADAR COMPARATIVO 6D",
+            theme=theme,
+        )
+        r1_vals = [float(row1[c]) for c in radar_cols]
+        fig_rad = go.Figure()
+        fig_rad.add_trace(
+            go.Scatterpolar(
+                r=r1_vals + [r1_vals[0]],
+                theta=radar_axes + [radar_axes[0]],
+                fill="toself",
+                fillcolor="rgba(16, 185, 129, 0.22)",
+                line={"color": theme["home"], "width": 2.5},
+                name=name1,
+            )
+        )
+        if row2 is not None:
+            r2_vals = [float(row2[c]) for c in radar_cols]
+            fig_rad.add_trace(
+                go.Scatterpolar(
+                    r=r2_vals + [r2_vals[0]],
+                    theta=radar_axes + [radar_axes[0]],
+                    fill="toself",
+                    fillcolor="rgba(59, 130, 246, 0.20)",
+                    line={"color": theme["away"], "width": 2.5},
+                    name=name2,
+                )
+            )
+        apply_stadium_plotly_layout(fig_rad, theme, height=390)
+        st.plotly_chart(fig_rad, width="stretch")
+
+    with col_dna:
+        dna_players = dna[dna["entity_type"] == "player"] if not dna.empty else pd.DataFrame()
+        d1_row = dna_players[dna_players["entity_id"] == str(pid1)]
+        d2_row = dna_players[dna_players["entity_id"] == str(pid2)] if has_p2 else pd.DataFrame()
+
+        eff_summary = ""
+        if not d1_row.empty:
+            r_d1 = d1_row.iloc[0]
+            eff_summary = (
+                f"{name1}: {int(r_d1['total_shots'])} tiros · xG/tiro {r_d1['avg_xg_per_shot']:.3f} · "
+                f"Eficacia clínica {r_d1['clinical_efficiency']:+.2f} goles"
+            )
+            if not d2_row.empty:
+                r_d2 = d2_row.iloc[0]
+                eff_summary += f" | {name2}: {r_d2['clinical_efficiency']:+.2f} goles"
+
+        render_chart_header(
+            conclusion_title="ADN Espacial de Tiros: dónde y con qué eficacia rematan",
+            subtitle=eff_summary or "Proporción de disparos en Área Chica, Área Penal y Fuera del Área.",
+            kicker="GRÁFICO 3 · ADN DE DISPAROS (405,363 TIROS)",
+            theme=theme,
+        )
+        zones = ["Área Chica (x >= 0.94)", "Área Penal (0.83–0.94)", "Fuera del Área (x < 0.83)"]
+        fig_dna = go.Figure()
+        if not d1_row.empty:
+            r_d1 = d1_row.iloc[0]
+            y1 = [float(r_d1["pct_six_yard_box"]) * 100, float(r_d1["pct_penalty_area"]) * 100, float(r_d1["pct_outside_box"]) * 100]
+            fig_dna.add_trace(
+                go.Bar(
+                    x=zones,
+                    y=y1,
+                    name=name1,
+                    marker_color=theme["home"],
+                    text=[f"{v:.1f}%" for v in y1],
+                    textposition="outside",
+                )
+            )
+        if not d2_row.empty:
+            r_d2 = d2_row.iloc[0]
+            y2 = [float(r_d2["pct_six_yard_box"]) * 100, float(r_d2["pct_penalty_area"]) * 100, float(r_d2["pct_outside_box"]) * 100]
+            fig_dna.add_trace(
+                go.Bar(
+                    x=zones,
+                    y=y2,
+                    name=name2,
+                    marker_color=theme["away"],
+                    text=[f"{v:.1f}%" for v in y2],
+                    textposition="outside",
+                )
+            )
+        fig_dna.update_layout(barmode="group")
+        fig_dna.update_yaxes(title_text="% del Total de Tiros", range=[0, 100])
+        apply_stadium_plotly_layout(fig_dna, theme, height=390)
+        st.plotly_chart(fig_dna, width="stretch")
+
+    st.markdown(f"### Historial Temporada a Temporada — {name1}")
+    tbl_ps = ps1.sort_values("season_start_year", ascending=False)[
+        [
+            "season_start_year",
+            "team_name",
+            "league_code",
+            "position",
+            "minutes",
+            "goals",
+            "assists",
+            "npxg",
+            "xa",
+            "weighted_score",
+            "personal_era",
+            "global_tier",
+        ]
+    ].copy()
+    tbl_ps.columns = [
+        "Temp.",
+        "Club",
+        "Liga",
+        "Pos.",
+        "Min.",
+        "Goles",
+        "Asist.",
+        "npxG",
+        "xA",
+        "Score 360",
+        "Prime Personal",
+        "Tier Global",
+    ]
+    for c_num in ("npxG", "xA", "Score 360"):
+        tbl_ps[c_num] = tbl_ps[c_num].map(lambda v: f"{float(v):.2f}")
+    render_centered_table(
+        tbl_ps,
+        max_chars=28,
+        download_filename="scouting_temporadas_jugador.csv",
+        download_key="dl_scout_seasons",
+        theme=theme,
+    )
+    render_table_legend(
+        [
+            ("Min.", "Minutos disputados en liga (>= 450 min requerido para clasificar Prime/Tier)"),
+            ("npxG / xA", "Goles esperados sin penales y asistencias esperadas (Understat)"),
+            ("Score 360", "Puntaje ponderado por exigencia de liga y suavizado bayesiano (prior 600 min)"),
+            ("Prime Personal", "Z-score vs. trayectoria propia del jugador (Prime >= +1.0σ)"),
+            ("Tier Global", "Percentil estacional en Top-5 EU (Galáctico >= P99, Estrella P95–P99)"),
+        ],
+        theme=theme,
+    )
+
+
+# ---------------------------------------------------------------------------
+# View 8: Dinastías de Clubes (1993–2026) y 1v1
+# ---------------------------------------------------------------------------
+def _build_club_label_maps(cc: pd.DataFrame) -> tuple[list[str], dict[str, str]]:
+    """Build deterministic A->Z club labels across all 1,323 clubs."""
+    if cc.empty:
+        return [], {}
+    labels: list[str] = []
+    label_to_id: dict[str, str] = {}
+    for row in cc.itertuples(index=False):
+        lbl = f"{row.team_name} ({row.primary_league})"
+        if lbl in label_to_id:
+            lbl = f"{row.team_name} ({row.primary_league} · {row.country_code})"
+        label_to_id[lbl] = str(row.team_id)
+        labels.append(lbl)
+    labels.sort(key=lambda s: s.casefold())
+    return labels, label_to_id
+
+
+def _find_club_label(labels: list[str], label_to_id: dict[str, str], target_id: str) -> str:
+    for lbl, tid in label_to_id.items():
+        if tid == target_id:
+            return lbl
+    return labels[0] if labels else ""
+
+
+def render_view_club_dynasties(analytics: dict[str, pd.DataFrame], theme: dict[str, str]) -> None:
+    render_hero_banner(
+        title="Dinastías Históricas de Clubes (1993–2026) y Comparador 1v1",
+        subtitle=(
+            "Explora 34 años de fútbol en 1,323 clubes de 38 ligas: curvas de Elo histórico, puntos por partido, "
+            "títulos y detección automática de ciclos de 'Era Prime / Dinastía' frente a crisis o descensos."
+        ),
+        badges=["1,323 Clubes · 38 Ligas", "16,984 Club-Temporadas", "Elo Dinámico 1993–2026", "Clasificador de Eras"],
+        theme=theme,
+    )
+
+    cc = analytics.get("club_career", pd.DataFrame())
+    cs = analytics.get("club_seasons", pd.DataFrame())
+    if cc.empty or cs.empty:
+        st.warning("Tablas históricas de clubes no disponibles.")
+        return
+
+    labels, label_to_id = _build_club_label_maps(cc)
+    none_option = "Ninguno (Modo Individual)"
+    c2_options = [none_option] + labels
+
+    def_c1 = _find_club_label(labels, label_to_id, "ENG_liverpool")
+    def_c2 = _find_club_label(labels, label_to_id, "ENG_manchester_city")
+    if "club_a_label" not in st.session_state or st.session_state["club_a_label"] not in labels:
+        st.session_state["club_a_label"] = def_c1
+    if "club_b_label" not in st.session_state or st.session_state["club_b_label"] not in c2_options:
+        st.session_state["club_b_label"] = def_c2
+
+    st.markdown("**Clásicos Rápidos en 1 Clic:**")
+    cb1, cb2, cb3 = st.columns(3)
+    with cb1:
+        if st.button("🏟️ Liverpool vs. Man City", width="stretch", key="btn_club_1"):
+            st.session_state["club_a_label"] = _find_club_label(labels, label_to_id, "ENG_liverpool")
+            st.session_state["club_b_label"] = _find_club_label(labels, label_to_id, "ENG_manchester_city")
+    with cb2:
+        if st.button("🏟️ Real Madrid vs. Barcelona", width="stretch", key="btn_club_2"):
+            st.session_state["club_a_label"] = _find_club_label(labels, label_to_id, "ESP_real_madrid")
+            st.session_state["club_b_label"] = _find_club_label(labels, label_to_id, "ESP_barcelona")
+    with cb3:
+        if st.button("🏟️ Boca Juniors vs. River Plate", width="stretch", key="btn_club_3"):
+            st.session_state["club_a_label"] = _find_club_label(labels, label_to_id, "ARG_boca_juniors")
+            st.session_state["club_b_label"] = _find_club_label(labels, label_to_id, "ARG_river_plate")
+
+    sc1, sc2, sc3 = st.columns([1.2, 1.2, 0.9])
+    with sc1:
+        sel_c1 = st.selectbox("Club A (A → Z):", labels, key="club_a_label")
+    with sc2:
+        sel_c2 = st.selectbox("Comparar con Club B (Opcional):", c2_options, key="club_b_label")
+    with sc3:
+        metric_mode = st.selectbox(
+            "Métrica del gráfico:",
+            ["Elo Cierre de Temporada", "Puntos por Partido (PPG)"],
+            key="club_metric_sel",
+        )
+
+    tid1 = label_to_id[sel_c1]
+    row1 = cc[cc["team_id"] == tid1].iloc[0]
+    has_c2 = sel_c2 != none_option and sel_c2 in label_to_id
+    tid2 = label_to_id[sel_c2] if has_c2 else None
+    row2 = cc[cc["team_id"] == tid2].iloc[0] if has_c2 else None
+
+    cname1 = str(row1["team_name"])
+    cname2 = str(row2["team_name"]) if row2 is not None else ""
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        d1 = f"vs. {cname2}: {row2['peak_elo']:.1f} ({row2['peak_elo_date']})" if row2 is not None else f"Fecha pico: {row1['peak_elo_date']}"
+        render_kpi_card("Peak Elo Histórico", f"{row1['peak_elo']:.1f}", d1, "home", "Máximo rating Elo pre-partido alcanzado (1993–2026)", theme)
+    with k2:
+        d2 = f"vs. {cname2}: {row2['all_time_ppg']:.2f} PPG" if row2 is not None else f"{int(row1['total_matches']):,} partidos totales"
+        render_kpi_card("All-Time PPG", f"{row1['all_time_ppg']:.2f}", d2, "primary", "Puntos por partido acumulados en toda la base histórica", theme)
+    with k3:
+        d3 = f"vs. {cname2}: {int(row2['titles_or_first_place_count'])} títulos" if row2 is not None else f"Top-4 en {int(row1['top4_count'])} temporadas"
+        render_kpi_card("Títulos / 1er Puesto", f"{int(row1['titles_or_first_place_count'])}", d3, "model", "Campañas completas finalizadas en posición #1 de su liga", theme)
+    with k4:
+        d4 = f"vs. {cname2}: {int(row2['prime_seasons_count'])} eras Prime" if row2 is not None else f"Mejor campaña: {int(row1['best_season'])} ({row1['best_season_ppg']:.2f} PPG)"
+        render_kpi_card("Temporadas Era Prime", f"{int(row1['prime_seasons_count'])}", d4, "away", "Campañas clasificadas como 'Era Prime / Dinastia'", theme)
+
+    col_ch, col_st = st.columns([1.85, 1.0])
+    cs1 = cs[cs["team_id"] == tid1].sort_values("season_start_year")
+    cs2 = cs[cs["team_id"] == tid2].sort_values("season_start_year") if has_c2 else pd.DataFrame()
+    y_col = "elo_season_end" if metric_mode == "Elo Cierre de Temporada" else "ppg"
+    y_label = "Elo Cierre de Temporada" if y_col == "elo_season_end" else "Puntos por Partido (PPG)"
+
+    with col_ch:
+        ch_title = (
+            f"{cname1} (pico {row1['peak_elo']:.0f} Elo) vs. {cname2} (pico {row2['peak_elo']:.0f} Elo) en perspectiva 1993–2026"
+            if row2 is not None
+            else f"Ciclos competitivos de {cname1}: {int(row1['prime_seasons_count'])} campañas en Era Prime / Dinastía"
+        )
+        render_chart_header(
+            conclusion_title=ch_title,
+            subtitle="Las estrellas doradas destacan temporadas clasificadas como 'Era Prime / Dinastía' según Elo, tabla y percentil propio.",
+            kicker="CURVA HISTÓRICA DE DINASTÍAS (1993–2026)",
+            theme=theme,
+        )
+        fig_c = go.Figure()
+        fig_c.add_trace(
+            go.Scatter(
+                x=cs1["season_start_year"],
+                y=cs1[y_col],
+                mode="lines+markers",
+                name=cname1,
+                line={"color": theme["home"], "width": 3},
+                marker={
+                    "size": [14 if e == "Era Prime / Dinastia" else 7 for e in cs1["club_era"]],
+                    "symbol": ["star" if e == "Era Prime / Dinastia" else "circle" for e in cs1["club_era"]],
+                    "color": [theme["model"] if e == "Era Prime / Dinastia" else theme["home"] for e in cs1["club_era"]],
+                    "line": {"color": theme["bg_main"], "width": 1},
+                },
+                customdata=np.stack([cs1["league_code"], cs1["rank"], cs1["points"], cs1["ppg"], cs1["club_era"]], axis=-1),
+                hovertemplate=(
+                    f"<b>{cname1}</b> · Temp. %{{x}} (%{{customdata[0]}})<br>"
+                    f"{y_label}: <b>%{{y:.2f}}</b><br>"
+                    "Posición: #%{customdata[1]} · Puntos: %{customdata[2]} (PPG %{customdata[3]:.2f})<br>"
+                    "Era: %{customdata[4]}<extra></extra>"
+                ),
+            )
+        )
+        if not cs2.empty:
+            fig_c.add_trace(
+                go.Scatter(
+                    x=cs2["season_start_year"],
+                    y=cs2[y_col],
+                    mode="lines+markers",
+                    name=cname2,
+                    line={"color": theme["away"], "width": 3, "dash": "dash"},
+                    marker={
+                        "size": [14 if e == "Era Prime / Dinastia" else 7 for e in cs2["club_era"]],
+                        "symbol": ["star" if e == "Era Prime / Dinastia" else "circle" for e in cs2["club_era"]],
+                        "color": [theme["model"] if e == "Era Prime / Dinastia" else theme["away"] for e in cs2["club_era"]],
+                        "line": {"color": theme["bg_main"], "width": 1},
+                    },
+                    customdata=np.stack([cs2["league_code"], cs2["rank"], cs2["points"], cs2["ppg"], cs2["club_era"]], axis=-1),
+                    hovertemplate=(
+                        f"<b>{cname2}</b> · Temp. %{{x}} (%{{customdata[0]}})<br>"
+                        f"{y_label}: <b>%{{y:.2f}}</b><br>"
+                        "Posición: #%{customdata[1]} · Puntos: %{customdata[2]} (PPG %{customdata[3]:.2f})<br>"
+                        "Era: %{customdata[4]}<extra></extra>"
+                    ),
+                )
+            )
+        fig_c.update_xaxes(title_text="Temporada (Año de Inicio)")
+        fig_c.update_yaxes(title_text=y_label)
+        apply_stadium_plotly_layout(fig_c, theme, height=400)
+        st.plotly_chart(fig_c, width="stretch")
+
+    with col_st:
+        render_dual_explainer(
+            simple_md=(
+                "**Los grandes clubes viven ciclos de dominio y reconstrucción.** "
+                "El puntaje **Elo** permite comparar la fuerza real de un equipo a través de décadas, "
+                "mientras que el clasificador de **Era del Club** identifica cuándo una campaña estuvo en la cima "
+                "tanto de su propia historia como de su liga (estrellas doradas)."
+            ),
+            tech_md=(
+                "Cada temporada se evalúa mediante un índice compuesto $C = 0.5\\,P_{\\text{propio}}(\\text{PPG}) + "
+                "0.5\\,P_{\\text{liga}}(\\text{rank})$. Una campaña es **Era Prime / Dinastia** si termina `#1`, "
+                "o cumple $P_{\\text{liga}} \\ge 0.80 \\land P_{\\text{propio}} \\ge 0.70$, o $C \\ge 0.82$. "
+                "Los 10 mayores picos Elo verificados incluyen Liverpool (`1979.1`, feb-2020), Bayern (`1959.1`, mar-2014) "
+                "y Man City (`1946.8`, may-2019)."
+            ),
+            latex_formula=r"C_{c,t} = 0.5 \cdot \text{Pct}_{\text{hist}}(\text{PPG}_{c,t}) + 0.5 \cdot \left(1 - \frac{\text{rank}_{c,t} - 1}{N_{\text{liga}} - 1}\right)",
+            code_snippet=(
+                "is_prime = (rank == 1) | ((league_rank_pct >= 0.80) & (own_ppg_pct >= 0.70)) | (comp >= 0.82)"
+            ),
+        )
+
+    st.markdown(f"### Historial de Temporadas — {cname1}")
+    tbl_cs = cs1.sort_values("season_start_year", ascending=False)[
+        [
+            "season_start_year",
+            "league_code",
+            "rank",
+            "matches_played",
+            "wins",
+            "draws",
+            "losses",
+            "gd",
+            "points",
+            "ppg",
+            "elo_season_end",
+            "club_era",
+        ]
+    ].copy()
+    tbl_cs.columns = ["Temp.", "Liga", "Pos.", "PJ", "G", "E", "P", "DG", "Pts", "PPG", "Elo Cierre", "Era del Club"]
+    tbl_cs["PPG"] = tbl_cs["PPG"].map(lambda v: f"{float(v):.2f}")
+    tbl_cs["Elo Cierre"] = tbl_cs["Elo Cierre"].map(lambda v: f"{float(v):.1f}")
+    render_centered_table(
+        tbl_cs,
+        max_chars=26,
+        download_filename="historial_club_360.csv",
+        download_key="dl_club_seasons",
+        theme=theme,
+    )
+    render_table_legend(
+        [
+            ("Pos.", "Posición final reconstruida por puntos, diferencia de goles y goles a favor"),
+            ("PJ / G / E / P", "Partidos jugados, ganados, empatados y perdidos"),
+            ("DG / Pts / PPG", "Diferencia de goles, puntos totales y puntos por partido"),
+            ("Elo Cierre", "Rating Elo dinámico al cierre de esa campaña"),
+            ("Era del Club", "Segmentación automática: Era Prime / Dinastia, Competitivo / Copas, Media Tabla o Crisis / Descenso"),
+        ],
+        theme=theme,
+    )
+
+
+# ---------------------------------------------------------------------------
+# View 9: Exigencia de Ligas (1993–2026) y Termómetro de Fichajes
+# ---------------------------------------------------------------------------
+def render_view_leagues_transfers(analytics: dict[str, pd.DataFrame], theme: dict[str, str]) -> None:
+    render_hero_banner(
+        title="Exigencia Histórica de Ligas y Termómetro de Fichajes",
+        subtitle=(
+            "Dos radares estratégicos en una sola vista: (A) cuántos puntos exige ser campeón, clasificar a Champions "
+            "o salvarse del descenso en 38 ligas desde 1993; y (B) qué fichajes dispararon o desplomaron el rendimiento "
+            "al cambiar de club o de liga."
+        ),
+        badges=["907 Temporadas Completas", "38 Ligas Globales", "3,120 Traspasos Auditados", "Delta Score + xG"],
+        theme=theme,
+    )
+
+    lt = analytics.get("league_thresholds", pd.DataFrame())
+    tr = analytics.get("player_transfers", pd.DataFrame())
+
+    # ---- BLOCK A: League Thresholds ----
+    st.markdown("### A. Exigencia Histórica por Liga (1993–2026)")
+    if not lt.empty:
+        avail_leagues = sorted(lt["league_code"].unique().tolist())
+        preferred = [lg for lg in ["E0", "SP1", "D1", "I1", "F1", "ARG", "BRA", "N1", "P1"] if lg in avail_leagues]
+        ordered_leagues = preferred + [lg for lg in avail_leagues if lg not in preferred]
+
+        sel_lg = st.selectbox(
+            "Selecciona liga para auditar sus umbrales históricos:",
+            ordered_leagues,
+            index=0,
+            format_func=lambda c: LEAGUE_LABELS.get(c, c),
+            key="th_league_sel",
+        )
+        sub_lt = lt[lt["league_code"] == sel_lg].sort_values("season_start_year")
+        lg_name = LEAGUE_LABELS.get(sel_lg, sel_lg)
+        peak_row = sub_lt.sort_values(["champion_points", "champion_ppg"], ascending=[False, False]).iloc[0]
+
+        lk1, lk2, lk3, lk4 = st.columns(4)
+        with lk1:
+            render_kpi_card(
+                "Récord Campeón",
+                f"{int(peak_row['champion_points'])} pts",
+                f"{peak_row['champion_team_name']} ({int(peak_row['season_start_year'])}, {int(peak_row['champion_losses'])}P)",
+                "model",
+                "Campaña con mayor puntaje histórico de campeón en esta liga",
+                theme,
+            )
+        with lk2:
+            render_kpi_card(
+                "Media Campeón",
+                f"{sub_lt['champion_points'].mean():.1f} pts",
+                f"Derrotas prom.: {sub_lt['champion_losses'].mean():.1f}",
+                "home",
+                "Promedio de puntos y derrotas del campeón en temporadas completas",
+                theme,
+            )
+        with lk3:
+            render_kpi_card(
+                "Corte Top-4 Promedio",
+                f"{sub_lt['top4_cutoff_points'].mean():.1f} pts",
+                f"Corte Top-6: {sub_lt['top6_cutoff_points'].mean():.1f} pts",
+                "away",
+                "Umbral histórico medio para zona Champions / copas internacionales",
+                theme,
+            )
+        with lk4:
+            render_kpi_card(
+                "Salvación Promedio",
+                f"{sub_lt['relegation_cutoff_points'].mean():.1f} pts",
+                f"Dispersion σ: {sub_lt['competitiveness_index'].mean():.1f} pts",
+                "danger",
+                "Puntaje medio del último club salvado del descenso y desviación estándar de la tabla",
+                theme,
+            )
+
+        col_lch, col_lexp = st.columns([1.85, 1.0])
+        with col_lch:
+            render_chart_header(
+                conclusion_title=(
+                    f"{lg_name}: el campeón promedia {sub_lt['champion_points'].mean():.1f} pts "
+                    f"con récord de {int(peak_row['champion_points'])} pts ({peak_row['champion_team_name']} {int(peak_row['season_start_year'])})"
+                ),
+                subtitle="Evolución real de los cortes de Campeón, Top-4 y Salvación en cada campaña completa.",
+                kicker="UMBRALES REALES DE LIGA (1993–2026)",
+                theme=theme,
+            )
+            fig_lt = go.Figure()
+            fig_lt.add_trace(
+                go.Scatter(
+                    x=sub_lt["season_start_year"],
+                    y=sub_lt["champion_points"],
+                    mode="lines+markers",
+                    name="Puntos Campeón",
+                    line={"color": theme["model"], "width": 3},
+                    customdata=np.stack([sub_lt["champion_team_name"], sub_lt["champion_wins"], sub_lt["champion_losses"]], axis=-1),
+                    hovertemplate=(
+                        "Temp. %{x} · <b>%{customdata[0]}</b><br>"
+                        "Campeón: <b>%{y} pts</b> (%{customdata[1]}G / %{customdata[2]}P)<extra></extra>"
+                    ),
+                )
+            )
+            fig_lt.add_trace(
+                go.Scatter(
+                    x=sub_lt["season_start_year"],
+                    y=sub_lt["top4_cutoff_points"],
+                    mode="lines+markers",
+                    name="Corte Top-4 (Champions)",
+                    line={"color": theme["home"], "width": 2.5},
+                    hovertemplate="Temp. %{x} · Corte Top-4: <b>%{y} pts</b><extra></extra>",
+                )
+            )
+            fig_lt.add_trace(
+                go.Scatter(
+                    x=sub_lt["season_start_year"],
+                    y=sub_lt["relegation_cutoff_points"],
+                    mode="lines+markers",
+                    name="Corte Salvación Descenso",
+                    line={"color": theme["danger"], "width": 2.5, "dash": "dot"},
+                    hovertemplate="Temp. %{x} · Corte Salvación: <b>%{y} pts</b><extra></extra>",
+                )
+            )
+            fig_lt.add_annotation(
+                x=int(peak_row["season_start_year"]),
+                y=int(peak_row["champion_points"]),
+                text=f"Récord: {int(peak_row['champion_points'])} pts ({int(peak_row['champion_losses'])} derrotas)",
+                showarrow=True,
+                arrowhead=2,
+                ay=-30,
+            )
+            fig_lt.update_xaxes(title_text="Temporada (Año de Inicio)")
+            fig_lt.update_yaxes(title_text="Puntos Acumulados")
+            apply_stadium_plotly_layout(fig_lt, theme, height=390)
+            st.plotly_chart(fig_lt, width="stretch")
+
+        with col_lexp:
+            render_dual_explainer(
+                simple_md=(
+                    "**Ganar una liga hoy exige un margen de error mínimo.** "
+                    "En torneos como Premier League, La Liga o Serie A se registraron campeones de **98 a 102 puntos** "
+                    "con solo `1` o `2` derrotas en toda la temporada, elevando la brecha entre la élite y la zona "
+                    "de descenso."
+                ),
+                tech_md=(
+                    "Se incluyen únicamente campañas completas (`teams >= 8`, `median_matches >= 18`, `907` registros). "
+                    "El **Índice de Competitividad** mide la desviación estándar poblacional $\\sigma_{\\text{pts}}$ de la tabla: "
+                    "valores altos indican ligas polarizadas (súper-clubes vs. cola); valores bajos reflejan tablas comprimidas."
+                ),
+                latex_formula=r"\sigma_{\text{liga}, t} = \sqrt{\frac{1}{N} \sum_{i=1}^{N} (P_{i,t} - \bar{P}_t)^2}",
+            )
+
+    st.markdown("---")
+    # ---- BLOCK B: Transfers Thermometer ----
+    st.markdown("### B. Termómetro de Fichajes y Adaptación entre Ligas (Top-5 EU 2017–2025)")
+    if not tr.empty:
+        tr_filter = st.selectbox(
+            "Filtrar tipo de traspaso:",
+            ["Todos los Fichajes", "Solo Cambio de Liga", "Misma Liga"],
+            key="tr_filter_sel",
+        )
+        sub_tr = tr[(tr["minutes_before"] >= 600) & (tr["minutes_after"] >= 600)].copy()
+        if tr_filter == "Solo Cambio de Liga":
+            sub_tr = sub_tr[sub_tr["is_league_change"] == True]
+        elif tr_filter == "Misma Liga":
+            sub_tr = sub_tr[sub_tr["is_league_change"] == False]
+        if len(sub_tr) < 10:
+            sub_tr = tr.copy()
+
+        top_up = sub_tr.sort_values("score_delta", ascending=False).head(10)
+        top_dn = sub_tr.sort_values("score_delta", ascending=True).head(10)
+        div_df = pd.concat([top_dn, top_up], ignore_index=True).sort_values("score_delta", ascending=True)
+        div_df["tr_label"] = (
+            div_df["player"].astype(str)
+            + " ("
+            + div_df["from_team_name"].astype(str)
+            + " → "
+            + div_df["to_team_name"].astype(str)
+            + ", "
+            + div_df["to_season"].astype(str)
+            + ")"
+        )
+
+        best_tr = top_up.iloc[0]
+        worst_tr = top_dn.iloc[0]
+        render_chart_header(
+            conclusion_title=(
+                f"Mayor salto: {best_tr['player']} ({best_tr['score_delta']:+.2f}) · "
+                f"Mayor caída: {worst_tr['player']} ({worst_tr['score_delta']:+.2f})"
+            ),
+            subtitle="Top-10 mayores mejoras (verde) vs. Top-10 mayores caídas (rojo) en Weighted Score tras cambiar de club (>= 600 min antes y después).",
+            kicker="TERMÓMETRO DE FICHAJES · DELTA SCORE 360",
+            theme=theme,
+        )
+        bar_colors = [theme["home"] if float(v) >= 0 else theme["danger"] for v in div_df["score_delta"]]
+        fig_tr = go.Figure(
+            go.Bar(
+                y=div_df["tr_label"],
+                x=div_df["score_delta"],
+                orientation="h",
+                marker_color=bar_colors,
+                text=[f"{float(v):+.2f}" for v in div_df["score_delta"]],
+                textposition="outside",
+                customdata=np.stack([div_df["score_before"], div_df["score_after"], div_df["from_league"], div_df["to_league"]], axis=-1),
+                hovertemplate=(
+                    "<b>%{y}</b><br>"
+                    "Ligas: %{customdata[2]} → %{customdata[3]}<br>"
+                    "Score antes: %{customdata[0]:.2f} → después: %{customdata[1]:.2f}<br>"
+                    "Delta: <b>%{x:+.2f}</b><extra></extra>"
+                ),
+            )
+        )
+        fig_tr.update_xaxes(title_text="Cambio en Football 360 Score (Después − Antes)")
+        fig_tr.update_yaxes(title_text="")
+        apply_stadium_plotly_layout(fig_tr, theme, height=540, show_legend=False)
+        st.plotly_chart(fig_tr, width="stretch")
+
+        tbl_tr = div_df.sort_values("score_delta", ascending=False)[
+            [
+                "player",
+                "from_team_name",
+                "to_team_name",
+                "from_league",
+                "to_league",
+                "to_season",
+                "score_before",
+                "score_after",
+                "score_delta",
+                "goals90_delta",
+                "xg90_delta",
+            ]
+        ].copy()
+        tbl_tr.columns = [
+            "Jugador",
+            "Origen",
+            "Destino",
+            "Liga Orig.",
+            "Liga Dest.",
+            "Temp.",
+            "Score Antes",
+            "Score Desp.",
+            "Delta Score",
+            "Delta G/90",
+            "Delta xG/90",
+        ]
+        for c_num in ("Score Antes", "Score Desp."):
+            tbl_tr[c_num] = tbl_tr[c_num].map(lambda v: f"{float(v):.2f}")
+        for c_num in ("Delta Score", "Delta G/90", "Delta xG/90"):
+            tbl_tr[c_num] = tbl_tr[c_num].map(lambda v: f"{float(v):+.2f}")
+
+        render_centered_table(
+            tbl_tr,
+            max_chars=26,
+            download_filename="impacto_fichajes_360.csv",
+            download_key="dl_transfers_360",
+            theme=theme,
+        )
+        render_table_legend(
+            [
+                ("Score Antes / Desp.", "Football 360 Weighted Score en la temporada previa y posterior al fichaje"),
+                ("Delta Score", "Variación neta de rendimiento ponderado (positivo = adaptación exitosa)"),
+                ("Delta G/90 / Delta xG/90", "Cambio en goles reales y goles esperados por cada 90 minutos"),
+            ],
+            theme=theme,
+        )
+
+
+# ---------------------------------------------------------------------------
 # Main App Shell
 # ---------------------------------------------------------------------------
 def main() -> None:
@@ -1182,13 +2094,14 @@ def main() -> None:
         st.markdown("---")
         st.caption(
             f"Tema: `{'Executive Stadium' if st.session_state['dark_mode'] else 'Editorial Pitch'}` · "
-            f"Caché: `{ASSET_CACHE_VERSION}` · Servicio: `2.50 MB`"
+            f"Caché: `{ASSET_CACHE_VERSION}` · Servicio: `6.24 MB`"
         )
 
     theme = get_theme(bool(st.session_state["dark_mode"]))
     inject_blueprint_css(theme)
 
     tables = load_serving_tables(ASSET_CACHE_VERSION)
+    analytics = load_analytics_360_tables(ASSET_CACHE_VERSION)
     summaries = load_json_summaries(ASSET_CACHE_VERSION)
     poisson_art = load_poisson_model(ASSET_CACHE_VERSION)
 
@@ -1204,6 +2117,12 @@ def main() -> None:
         render_view_clv_kelly(tables, summaries, theme)
     elif selected_section == NAV_SECTIONS[5]:
         render_view_forensics_docs(tables, summaries, theme)
+    elif selected_section == NAV_SECTIONS[6]:
+        render_view_player_scouting(analytics, theme)
+    elif selected_section == NAV_SECTIONS[7]:
+        render_view_club_dynasties(analytics, theme)
+    elif selected_section == NAV_SECTIONS[8]:
+        render_view_leagues_transfers(analytics, theme)
 
     render_footer_author(theme)
 

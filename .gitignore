@@ -6,9 +6,10 @@ docs/APP_BLUEPRINT_ESTRUCTURA.md
 docs/*PHASE*_REPORT.md
 .agents/
 
-# Raw & immutable data sources
+# Raw, interim & immutable data sources
 base_informativa/
 data/raw/
+data/interim/
 
 # Secrets & environment
 .env
