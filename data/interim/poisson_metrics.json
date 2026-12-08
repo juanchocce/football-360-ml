@@ -1,0 +1,46 @@
+{
+  "model": "poisson_dixon_coles_global",
+  "features": [
+    "elo_diff_pre",
+    "H_gf_ewm5",
+    "H_ga_ewm5",
+    "A_gf_ewm5",
+    "A_ga_ewm5",
+    "H_venue_ppg_ewm5",
+    "A_venue_ppg_ewm5",
+    "H_season_ppg_pre",
+    "A_season_ppg_pre"
+  ],
+  "dixon_coles_rho": -0.0886,
+  "artifact_mb": 0.0017,
+  "elapsed_seconds": 2.77,
+  "splits": {
+    "train": {
+      "n": 258272,
+      "log_loss": 1.02171,
+      "brier": 0.61281,
+      "accuracy": 0.4885,
+      "ece": 0.0059,
+      "over25_log_loss": 0.68773,
+      "over25_brier": 0.24731
+    },
+    "val": {
+      "n": 12488,
+      "log_loss": 1.02062,
+      "brier": 0.61189,
+      "accuracy": 0.48495,
+      "ece": 0.01588,
+      "over25_log_loss": 0.68555,
+      "over25_brier": 0.24625
+    },
+    "test": {
+      "n": 31034,
+      "log_loss": 1.02309,
+      "brier": 0.61338,
+      "accuracy": 0.48933,
+      "ece": 0.00456,
+      "over25_log_loss": 0.68637,
+      "over25_brier": 0.24665
+    }
+  }
+}

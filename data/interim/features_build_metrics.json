@@ -1,0 +1,24 @@
+{
+  "elapsed_seconds": 37.57,
+  "long_panel_rows": 603588,
+  "features_global_360_rows": 301794,
+  "features_global_360_cols": 90,
+  "features_global_360_mb": 38.7,
+  "features_top5_xg_360_rows": 16111,
+  "features_top5_xg_360_cols": 128,
+  "features_top5_xg_360_mb": 6.26,
+  "total_processed_mb": 90.47,
+  "global_null_rates_sample_pct": {
+    "H_gf_ewm5": 0.22,
+    "H_sot_ewm5": 50.36,
+    "H_rest_days": 0.22,
+    "referee_cards_avg_pre": 75.64
+  },
+  "top5_null_rates_sample_pct": {
+    "H_xg_ewm5": 0.42,
+    "H_ppda_ewm5": 0.42,
+    "H_luck_index_5": 0.42,
+    "H_squad_minutes_hhi_5": 0.42,
+    "H_starters_retention_prev": 1.37
+  }
+}

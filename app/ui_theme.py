@@ -1,0 +1,649 @@
+"""Executive Stadium (Dark) & Editorial Pitch (Light) Dual Theme System for football-360-ml.
+
+Enforces:
+- Full BaseWeb + Streamlit widget contrast overrides in BOTH Light and Dark mode.
+- Anti-indentation _flat_html() sanitizer preventing CommonMark <pre><code> escaping.
+- Mandatory apply_stadium_plotly_layout(fig, theme, height=...) helper with template="none"
+  and explicit font/tickfont/legend/annotation/colorbar colors from the active theme.
+- 100% centered HTML tables with full hover tooltips (<span title="...">) + CSV utf-8-sig download.
+"""
+
+from __future__ import annotations
+
+import html
+from typing import Any
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+
+SHARED_CHART_COLORS: dict[str, str] = {
+    "home": "#10B981",
+    "away": "#3B82F6",
+    "model": "#F59E0B",
+    "benchmark": "#64748B",
+    "danger": "#E11D48",
+}
+
+DARK_THEME: dict[str, str] = {
+    "name": "Executive Stadium (Dark)",
+    "mode": "dark",
+    "bg_main": "#090D16",
+    "bg_card": "#131B2E",
+    "border": "#23304D",
+    "primary": "#10B981",
+    "accent": "#F59E0B",
+    "text_primary": "#F1F5F9",
+    "text_secondary": "#94A3B8",
+    "grid_bg": "rgba(59, 130, 246, 0.06)",
+    "grid_line": "rgba(148, 163, 184, 0.16)",
+    "table_hover": "#1B2640",
+    "badge_bg": "#1B2640",
+    **SHARED_CHART_COLORS,
+}
+
+LIGHT_THEME: dict[str, str] = {
+    "name": "Editorial Pitch (Light)",
+    "mode": "light",
+    "bg_main": "#F8FAFC",
+    "bg_card": "#EFF3F8",
+    "border": "#CBD5E1",
+    "primary": "#047857",
+    "accent": "#2563EB",
+    "text_primary": "#0F172A",
+    "text_secondary": "#475569",
+    "grid_bg": "rgba(15, 23, 42, 0.045)",
+    "grid_line": "rgba(15, 23, 42, 0.10)",
+    "table_hover": "#E2E8F0",
+    "badge_bg": "#E2E8F0",
+    **SHARED_CHART_COLORS,
+}
+
+
+def _flat_html(raw: str) -> str:
+    """Strip leading indentation from every line so CommonMark never escapes HTML as code."""
+    lines = [line.strip() for line in raw.splitlines() if line.strip()]
+    return "\n".join(lines)
+
+
+def render_html(raw: str) -> None:
+    st.markdown(_flat_html(raw), unsafe_allow_html=True)
+
+
+def get_theme(dark_mode: bool) -> dict[str, str]:
+    return dict(DARK_THEME if dark_mode else LIGHT_THEME)
+
+
+def get_palette(dark_mode: bool) -> dict[str, str]:
+    """Alias for get_theme()."""
+    return get_theme(dark_mode)
+
+
+def apply_stadium_plotly_layout(
+    fig: go.Figure,
+    theme: dict[str, str],
+    height: int = 400,
+    show_legend: bool = True,
+) -> go.Figure:
+    """Enforce zero-template contrast-safe styling on EVERY Plotly figure for Light/Dark modes."""
+    fig.update_layout(
+        template="none",
+        height=height,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={
+            "family": "Inter, Segoe UI, system-ui, sans-serif",
+            "color": theme["text_primary"],
+            "size": 12,
+        },
+        margin={"l": 48, "r": 28, "t": 22, "b": 48},
+        showlegend=show_legend,
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.02,
+            "xanchor": "left",
+            "x": 0.0,
+            "bgcolor": "rgba(0,0,0,0)",
+            "font": {"color": theme["text_primary"], "size": 12},
+        },
+        hoverlabel={
+            "bgcolor": theme["bg_card"],
+            "bordercolor": theme["border"],
+            "font": {"color": theme["text_primary"], "size": 12},
+        },
+        coloraxis_colorbar={
+            "tickfont": {"color": theme["text_secondary"]},
+            "title": {"font": {"color": theme["text_primary"]}},
+        },
+    )
+    fig.update_xaxes(
+        tickfont={"color": theme["text_secondary"]},
+        title_font={"color": theme["text_primary"]},
+        gridcolor=theme["grid_line"],
+        linecolor=theme["border"],
+        zerolinecolor=theme["border"],
+    )
+    fig.update_yaxes(
+        tickfont={"color": theme["text_secondary"]},
+        title_font={"color": theme["text_primary"]},
+        gridcolor=theme["grid_line"],
+        linecolor=theme["border"],
+        zerolinecolor=theme["border"],
+    )
+
+    # Enforce active theme font color on all annotations
+    if fig.layout.annotations:
+        for ann in fig.layout.annotations:
+            ann.font = {
+                "color": theme["text_primary"],
+                "size": ann.font.size if ann.font and ann.font.size else 11,
+            }
+
+    # Enforce active theme colors on bar labels and heatmap colorbars
+    for tr in fig.data:
+        if tr.type == "bar":
+            tr.textfont = {"color": theme["text_primary"], "size": 11}
+        elif tr.type == "heatmap":
+            tr.colorbar = {
+                **(tr.colorbar.to_plotly_json() if tr.colorbar else {}),
+                "tickfont": {"color": theme["text_secondary"]},
+                "title": {
+                    "text": (tr.colorbar.title.text if tr.colorbar and tr.colorbar.title and tr.colorbar.title.text else "Prob. (%)"),
+                    "font": {"color": theme["text_primary"]},
+                },
+            }
+    return fig
+
+
+def build_blueprint_css(theme: dict[str, str]) -> str:
+    """Generate complete flat CSS string for the active Executive Stadium / Editorial Pitch theme."""
+    bg_main = theme["bg_main"]
+    bg_card = theme["bg_card"]
+    border = theme["border"]
+    primary = theme["primary"]
+    accent = theme["accent"]
+    text_primary = theme["text_primary"]
+    text_secondary = theme["text_secondary"]
+    grid_bg = theme["grid_bg"]
+    table_hover = theme["table_hover"]
+    badge_bg = theme["badge_bg"]
+
+    raw_css = f"""
+    <style>
+    .stApp {{
+        background-color: {bg_main} !important;
+        background-image:
+            linear-gradient({grid_bg} 1px, transparent 1px),
+            linear-gradient(90deg, {grid_bg} 1px, transparent 1px);
+        background-size: 28px 28px;
+        color: {text_primary} !important;
+    }}
+    [data-testid="stHeader"] {{
+        background-color: {bg_main} !important;
+        border-bottom: 1px solid {border};
+    }}
+    [data-testid="stHeader"] button,
+    [data-testid="stHeader"] svg,
+    [data-testid="stToolbar"] button,
+    [data-testid="stToolbar"] svg {{
+        color: {text_primary} !important;
+        fill: {text_primary} !important;
+    }}
+    [data-testid="stSidebar"] {{
+        background-color: {bg_card} !important;
+        border-right: 1px solid {border} !important;
+    }}
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] span,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] div {{
+        color: {text_primary};
+    }}
+    .stMarkdown,
+    .stMarkdown p,
+    .stMarkdown li,
+    .stMarkdown h1,
+    .stMarkdown h2,
+    .stMarkdown h3,
+    .stMarkdown h4,
+    .stMarkdown strong {{
+        color: {text_primary};
+    }}
+    [data-testid="stCaptionContainer"] p {{
+        color: {text_secondary} !important;
+    }}
+    [data-testid="stSidebar"] button {{
+        background-color: {bg_main} !important;
+        border: 1.5px solid {border} !important;
+        color: {text_primary} !important;
+        font-weight: 600 !important;
+    }}
+    .stButton > button,
+    [data-testid="stDownloadButton"] button {{
+        background-color: {bg_card} !important;
+        border: 1.5px solid {border} !important;
+        color: {text_primary} !important;
+        font-weight: 600 !important;
+    }}
+    [data-testid="stSidebar"] button:hover,
+    .stButton > button:hover,
+    [data-testid="stDownloadButton"] button:hover {{
+        border-color: {primary} !important;
+        color: {primary} !important;
+    }}
+    [data-testid="stWidgetLabel"] label,
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stRadio"] label,
+    [data-testid="stRadio"] p {{
+        color: {text_primary} !important;
+    }}
+    [data-baseweb="select"] > div {{
+        background-color: {bg_card} !important;
+        border-color: {border} !important;
+        color: {text_primary} !important;
+    }}
+    [data-baseweb="select"] span,
+    [data-baseweb="select"] svg {{
+        color: {text_primary} !important;
+        fill: {text_primary} !important;
+    }}
+    [data-baseweb="popover"],
+    [data-baseweb="popover"] > div,
+    [role="listbox"],
+    [role="listbox"] ul {{
+        background-color: {bg_main} !important;
+        color: {text_primary} !important;
+        border: 1px solid {border} !important;
+    }}
+    [role="option"] {{
+        background-color: {bg_main} !important;
+        color: {text_primary} !important;
+    }}
+    [role="option"]:hover,
+    [role="option"][aria-selected="true"] {{
+        background-color: {bg_card} !important;
+        color: {primary} !important;
+    }}
+    [data-baseweb="tab-list"] {{
+        border-bottom: 1px solid {border} !important;
+        background-color: transparent !important;
+    }}
+    [data-baseweb="tab-list"] button[role="tab"] {{
+        color: {text_secondary} !important;
+        background-color: transparent !important;
+        border-bottom: 2px solid transparent !important;
+    }}
+    [data-baseweb="tab-list"] button[role="tab"][aria-selected="true"] {{
+        color: {accent} !important;
+        border-bottom: 2.5px solid {accent} !important;
+        font-weight: 700 !important;
+    }}
+    code,
+    .stMarkdown code,
+    [data-testid="stCaptionContainer"] code {{
+        background-color: {bg_card} !important;
+        border: 1px solid {border} !important;
+        color: {primary} !important;
+        padding: 0.1rem 0.35rem;
+        border-radius: 5px;
+    }}
+    [data-testid="stExpander"] {{
+        background-color: {bg_card} !important;
+        border: 1px solid {border} !important;
+        border-radius: 10px;
+    }}
+    [data-testid="stExpander"] summary,
+    [data-testid="stExpander"] summary p,
+    [data-testid="stExpander"] summary svg {{
+        color: {text_primary} !important;
+        fill: {text_primary} !important;
+    }}
+    .bp-hero {{
+        background: {bg_card};
+        border: 1px solid {border};
+        border-left: 5px solid {primary};
+        border-radius: 12px;
+        padding: 1.25rem 1.5rem;
+        margin-bottom: 1.15rem;
+    }}
+    .bp-hero-title {{
+        font-size: 1.52rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: {text_primary};
+        margin: 0 0 0.35rem 0;
+    }}
+    .bp-hero-sub {{
+        font-size: 0.95rem;
+        color: {text_secondary};
+        margin: 0 0 0.7rem 0;
+        line-height: 1.48;
+    }}
+    .bp-badge-row {{
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+    }}
+    .bp-badge {{
+        display: inline-block;
+        padding: 0.2rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 600;
+        background: {badge_bg};
+        border: 1px solid {border};
+        color: {text_primary};
+    }}
+    .bp-kpi {{
+        background: {bg_card};
+        border: 1px solid {border};
+        border-top: 3px solid {primary};
+        border-radius: 10px;
+        padding: 0.9rem 1rem;
+        margin-bottom: 0.6rem;
+        text-align: center;
+    }}
+    .bp-kpi-label {{
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: {text_secondary};
+        font-weight: 700;
+        margin-bottom: 0.25rem;
+    }}
+    .bp-kpi-val {{
+        font-size: 1.52rem;
+        font-weight: 800;
+        color: {text_primary};
+        line-height: 1.15;
+    }}
+    .bp-kpi-delta {{
+        font-size: 0.8rem;
+        color: {text_secondary};
+        margin-top: 0.25rem;
+    }}
+    .bp-chart-header {{
+        margin: 0.35rem 0 0.45rem 0;
+        padding-bottom: 0.35rem;
+        border-bottom: 1px solid {border};
+    }}
+    .bp-chart-kicker {{
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: {primary};
+        margin-bottom: 0.15rem;
+    }}
+    .bp-chart-title {{
+        font-size: 1.12rem;
+        font-weight: 800;
+        color: {text_primary};
+        margin: 0;
+        line-height: 1.3;
+    }}
+    .bp-chart-sub {{
+        font-size: 0.86rem;
+        color: {text_secondary};
+        margin: 0.2rem 0 0 0;
+    }}
+    .bp-table-wrap {{
+        width: 100%;
+        overflow-x: auto;
+        background: {bg_card};
+        border: 1px solid {border};
+        border-radius: 10px;
+        margin: 0.4rem 0 0.35rem 0;
+    }}
+    table.bp-table {{
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85rem;
+        color: {text_primary};
+    }}
+    table.bp-table thead th {{
+        background: {bg_main};
+        color: {text_primary};
+        font-weight: 700;
+        text-align: center !important;
+        padding: 0.6rem 0.65rem;
+        border-bottom: 2px solid {border};
+        white-space: nowrap;
+    }}
+    table.bp-table tbody td {{
+        text-align: center !important;
+        padding: 0.5rem 0.65rem;
+        border-bottom: 1px solid {border};
+        color: {text_primary};
+    }}
+    table.bp-table tbody tr:hover {{
+        background: {table_hover};
+    }}
+    .bp-legend {{
+        background: {bg_card};
+        border: 1px dashed {border};
+        border-radius: 8px;
+        padding: 0.65rem 0.9rem;
+        margin: 0.25rem 0 1rem 0;
+        font-size: 0.82rem;
+        color: {text_secondary};
+        line-height: 1.5;
+    }}
+    .bp-legend strong {{
+        color: {text_primary};
+    }}
+    .bp-callout {{
+        background: {bg_card};
+        border: 1px solid {border};
+        border-left: 4px solid {primary};
+        border-radius: 10px;
+        padding: 0.9rem 1.1rem;
+        margin: 0.6rem 0 1rem 0;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        color: {text_primary};
+    }}
+    .bp-footer {{
+        background: {bg_card};
+        border: 1px solid {border};
+        border-radius: 10px;
+        padding: 0.9rem 1.2rem;
+        margin-top: 1.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        font-size: 0.84rem;
+        color: {text_secondary};
+    }}
+    .bp-footer strong {{
+        color: {text_primary};
+    }}
+    </style>
+    """
+    return _flat_html(raw_css)
+
+
+def inject_blueprint_css(theme: dict[str, str] | bool) -> str:
+    """Inject dual-theme CSS and return the flat CSS string for automated inspection."""
+    resolved = get_theme(theme) if isinstance(theme, bool) else theme
+    css = build_blueprint_css(resolved)
+    st.markdown(css, unsafe_allow_html=True)
+    return css
+
+
+def render_hero_banner(title: str, subtitle: str, badges: list[str], theme: dict[str, str]) -> None:
+    _ = theme
+    badges_html = "".join(f'<span class="bp-badge">{html.escape(b)}</span>' for b in badges)
+    block = f"""
+    <div class="bp-hero">
+    <div class="bp-hero-title">{html.escape(title)}</div>
+    <div class="bp-hero-sub">{html.escape(subtitle)}</div>
+    <div class="bp-badge-row">{badges_html}</div>
+    </div>
+    """
+    render_html(block)
+
+
+def render_kpi_card(
+    label: str,
+    value: str,
+    delta: str | None = None,
+    accent: str = "primary",
+    tooltip: str = "",
+    theme: dict[str, str] | None = None,
+) -> None:
+    th = theme or DARK_THEME
+    accent_color = th.get(accent, th["primary"])
+    title_attr = f' title="{html.escape(tooltip)}"' if tooltip else ""
+    delta_html = f'<div class="bp-kpi-delta">{html.escape(delta)}</div>' if delta else ""
+    block = f"""
+    <div class="bp-kpi" style="border-top-color: {accent_color};"{title_attr}>
+    <div class="bp-kpi-label">{html.escape(label)}</div>
+    <div class="bp-kpi-val">{html.escape(value)}</div>
+    {delta_html}
+    </div>
+    """
+    render_html(block)
+
+
+def render_chart_header(
+    conclusion_title: str,
+    subtitle: str = "",
+    kicker: str = "",
+    theme: dict[str, str] | None = None,
+) -> None:
+    _ = theme
+    kicker_html = f'<div class="bp-chart-kicker">{html.escape(kicker)}</div>' if kicker else ""
+    sub_html = f'<div class="bp-chart-sub">{html.escape(subtitle)}</div>' if subtitle else ""
+    block = f"""
+    <div class="bp-chart-header">
+    {kicker_html}
+    <div class="bp-chart-title">{html.escape(conclusion_title)}</div>
+    {sub_html}
+    </div>
+    """
+    render_html(block)
+
+
+def render_callout_box(
+    title: str,
+    body: str,
+    tone: str = "primary",
+    theme: dict[str, str] | None = None,
+) -> None:
+    th = theme or DARK_THEME
+    color = th.get(tone, th["primary"])
+    block = f"""
+    <div class="bp-callout" style="border-left-color: {color};">
+    <strong>{html.escape(title)}</strong><br/>
+    {html.escape(body)}
+    </div>
+    """
+    render_html(block)
+
+
+def render_dual_explainer(
+    simple_md: str,
+    tech_md: str,
+    latex_formula: str | None = None,
+    code_snippet: str | None = None,
+) -> None:
+    """35% story panel with Simple vs. Technical tabs + collapsed math/code accordion."""
+    tab_simple, tab_tech = st.tabs(["💡 ¿Qué significa en simple?", "📐 Lógica Matemática y Técnica"])
+    with tab_simple:
+        st.markdown(simple_md)
+    with tab_tech:
+        st.markdown(tech_md)
+
+    if latex_formula or code_snippet:
+        with st.expander("📐 Ver formulación matemática y código Python", expanded=False):
+            if latex_formula:
+                st.latex(latex_formula)
+            if code_snippet:
+                st.code(code_snippet, language="python")
+
+
+def render_centered_table(
+    df: pd.DataFrame,
+    max_chars: int = 38,
+    download_filename: str | None = None,
+    download_key: str | None = None,
+    theme: dict[str, str] | None = None,
+) -> None:
+    """Render a 100% centered HTML table preserving full strings on hover + utf-8-sig CSV download."""
+    _ = theme
+    if df.empty:
+        st.info("No hay registros disponibles para los filtros seleccionados.")
+        return
+
+    ths = "".join(f"<th>{html.escape(str(col))}</th>" for col in df.columns)
+    row_chunks: list[str] = []
+    for row in df.itertuples(index=False, name=None):
+        tds = []
+        for val in row:
+            if pd.isna(val):
+                cell = "—"
+            else:
+                text = str(val)
+                if len(text) > max_chars:
+                    short = text[: max_chars - 1].rstrip() + "…"
+                    cell = f'<span title="{html.escape(text)}">{html.escape(short)}</span>'
+                else:
+                    cell = html.escape(text)
+            tds.append(f"<td>{cell}</td>")
+        row_chunks.append("<tr>" + "".join(tds) + "</tr>")
+
+    table_html = (
+        '<div class="bp-table-wrap">'
+        '<table class="bp-table">'
+        f"<thead><tr>{ths}</tr></thead>"
+        f"<tbody>{''.join(row_chunks)}</tbody>"
+        "</table></div>"
+    )
+    render_html(table_html)
+
+    if download_filename:
+        csv_bytes = df.to_csv(index=False).encode("utf-8-sig")
+        st.download_button(
+            label=f"⬇️ Descargar CSV ({download_filename})",
+            data=csv_bytes,
+            file_name=download_filename,
+            mime="text/csv",
+            key=download_key or f"dl_{download_filename}",
+        )
+
+
+def render_table_legend(items: list[tuple[str, str]], theme: dict[str, str] | None = None) -> None:
+    """Plain-Spanish glossary below every table explaining each column and its unit."""
+    _ = theme
+    parts = [f"<strong>{html.escape(col)}:</strong> {html.escape(desc)}" for col, desc in items]
+    block = '<div class="bp-legend"><strong>Leyenda de columnas:</strong> ' + " · ".join(parts) + "</div>"
+    render_html(block)
+
+
+def render_footer_author(theme: dict[str, str]) -> None:
+    render_callout_box(
+        title="Recomendación Ejecutiva — Siguiente Paso Sugerido",
+        body=(
+            "Utiliza este motor como sistema de soporte táctico, calibración probabilística y simulación de escenarios "
+            "de temporada (Monte Carlo + SHAP). Si se busca desplegarlo en producción en vivo para la temporada 2026/27, "
+            "el siguiente salto de valor es integrar alineaciones confirmadas 60 minutos antes del inicio y partes médicos "
+            "en tiempo real para cerrar la brecha restante de 0.012 Log-Loss frente al cierre de Pinnacle."
+        ),
+        tone="primary",
+        theme=theme,
+    )
+    footer = """
+    <div class="bp-footer">
+    <div><strong>Juan Miguel Chocce Puma</strong> — Systems Engineer &amp; BI/DS Analyst</div>
+    <div>football-360-ml · Executive Stadium / Editorial Pitch Blueprint · Strict Anti-Leakage Architecture</div>
+    </div>
+    """
+    render_html(footer)

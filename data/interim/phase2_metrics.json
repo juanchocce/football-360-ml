@@ -1,0 +1,480 @@
+{
+  "features_build": {
+    "elapsed_seconds": 37.57,
+    "long_panel_rows": 603588,
+    "features_global_360_rows": 301794,
+    "features_global_360_cols": 90,
+    "features_global_360_mb": 38.7,
+    "features_top5_xg_360_rows": 16111,
+    "features_top5_xg_360_cols": 128,
+    "features_top5_xg_360_mb": 6.26,
+    "total_processed_mb": 90.47,
+    "global_null_rates_sample_pct": {
+      "H_gf_ewm5": 0.22,
+      "H_sot_ewm5": 50.36,
+      "H_rest_days": 0.22,
+      "referee_cards_avg_pre": 75.64
+    },
+    "top5_null_rates_sample_pct": {
+      "H_xg_ewm5": 0.42,
+      "H_ppda_ewm5": 0.42,
+      "H_luck_index_5": 0.42,
+      "H_squad_minutes_hhi_5": 0.42,
+      "H_starters_retention_prev": 1.37
+    }
+  },
+  "eda_hypotheses": {
+    "h1_fatigue_rest_diff": {
+      "n_total": 300790,
+      "rest_adv_home_ge3": {
+        "n": 14281,
+        "home_win_rate_pct": 44.33,
+        "mean_goal_diff": 0.3225
+      },
+      "balanced_rest_lt3": {
+        "n": 272305,
+        "home_win_rate_pct": 44.99,
+        "mean_goal_diff": 0.3583
+      },
+      "rest_disadv_home_le_neg3": {
+        "n": 14204,
+        "home_win_rate_pct": 45.06,
+        "mean_goal_diff": 0.3412
+      },
+      "mann_whitney_u_adv_vs_dis": {
+        "u_stat": 100854660.5,
+        "p_value": 0.40350444304710553
+      },
+      "chi2_home_win_adv_vs_dis": {
+        "chi2": 1.4896558588542503,
+        "p_value": 0.22226986295887868
+      },
+      "spearman_rest_diff_vs_gd": {
+        "rho": -0.01024,
+        "p_value": 1.926918329568387e-08
+      },
+      "elo_balanced_control": {
+        "n_adv": 7662,
+        "n_dis": 7561,
+        "adv_home_win_pct": 44.0,
+        "dis_home_win_pct": 44.41,
+        "adv_mean_gd": 0.3423,
+        "dis_mean_gd": 0.319,
+        "mann_whitney_p": 0.7802961482047346
+      }
+    },
+    "h2_xg_mean_reversion_luck": {
+      "n_team_matches": 32061,
+      "unlucky_xg_minus_gf_ge_040": {
+        "n": 6313,
+        "prev_gf_ewm5_mean": 0.9584,
+        "prev_xg_ewm5_mean": 1.5954,
+        "next_actual_gf_mean": 1.3936,
+        "next_actual_xg_mean": 1.4656,
+        "next_finishing_delta_mean": -0.0719,
+        "next_pts_mean": 1.3873
+      },
+      "neutral": {
+        "n": 20601,
+        "next_actual_gf_mean": 1.3637,
+        "next_finishing_delta_mean": -0.0409,
+        "next_pts_mean": 1.3434
+      },
+      "lucky_xg_minus_gf_le_neg040": {
+        "n": 5147,
+        "prev_gf_ewm5_mean": 2.1906,
+        "prev_xg_ewm5_mean": 1.5049,
+        "next_actual_gf_mean": 1.5242,
+        "next_actual_xg_mean": 1.5191,
+        "next_finishing_delta_mean": 0.0051,
+        "next_pts_mean": 1.4859
+      },
+      "mann_whitney_next_finishing_delta": {
+        "u_stat": 15582069.0,
+        "p_value": 0.00016213685232436946
+      },
+      "mann_whitney_next_scoring_vs_prev5": {
+        "u_stat": 24101473.0,
+        "p_value": 0.0
+      },
+      "spearman_underperf_vs_next_finishing_delta": {
+        "rho": -0.02258,
+        "p_value": 5.287338529203241e-05
+      },
+      "spearman_underperf_vs_scoring_step": {
+        "rho": 0.29359,
+        "p_value": 0.0
+      }
+    },
+    "h3_market_inefficiency_public_vs_sharp": {
+      "n_with_open_close_bias": 100585,
+      "popular_favorites_high_public_bias_ge_015": {
+        "n": 31,
+        "actual_home_win_pct": 58.06,
+        "avg_bookie_implied_pct": 63.54,
+        "pinnacle_open_implied_pct": 61.47,
+        "calibration_gap_vs_avg_pct": -5.47,
+        "sim_roi_open_pin_pct": -10.28
+      },
+      "favorites_low_or_neg_public_bias": {
+        "n": 23077,
+        "actual_home_win_pct": 63.02,
+        "pinnacle_open_implied_pct": 61.8,
+        "sim_roi_open_pin_pct": -0.71
+      },
+      "chi2_high_vs_low_public_bias": {
+        "chi2": 0.14777777019615237,
+        "p_value": 0.7006681106576809
+      },
+      "sharp_move_up_ge_03": {
+        "n": 14727,
+        "actual_home_win_pct": 49.72,
+        "pinnacle_open_implied_pct": 44.82,
+        "pinnacle_close_implied_pct": 49.72,
+        "sim_roi_at_open_pct": 9.54,
+        "sim_roi_at_close_pct": -2.38
+      },
+      "sharp_move_down_le_neg03": {
+        "n": 15049,
+        "actual_home_win_pct": 39.6,
+        "pinnacle_open_implied_pct": 44.99,
+        "pinnacle_close_implied_pct": 40.11,
+        "sim_roi_at_open_pct": -15.92
+      },
+      "chi2_sharp_up_vs_down": {
+        "chi2": 307.74330211844926,
+        "p_value": 6.773869753153969e-69
+      },
+      "mann_whitney_roi_sharp_up_vs_down": {
+        "u_stat": 123044976.0,
+        "p_value": 0.0
+      },
+      "spearman_sharp_move_vs_residual": {
+        "rho": 0.05776,
+        "p_value": 4.513109532693222e-75
+      }
+    },
+    "h4_covid19_structural_home_advantage": {
+      "global_2015_2026": {
+        "pre_covid": {
+          "n": 56727,
+          "home_win_rate_pct": 44.72,
+          "draw_rate_pct": 26.0,
+          "away_win_rate_pct": 29.28,
+          "mean_goal_diff": 0.3321
+        },
+        "covid_ghost_games_2020_05_to_2021_05": {
+          "n": 13487,
+          "home_win_rate_pct": 41.36,
+          "draw_rate_pct": 26.15,
+          "away_win_rate_pct": 32.49,
+          "mean_goal_diff": 0.2
+        },
+        "post_covid_2021_08_onwards": {
+          "n": 66997,
+          "home_win_rate_pct": 43.73,
+          "draw_rate_pct": 26.19,
+          "away_win_rate_pct": 30.07,
+          "mean_goal_diff": 0.3012
+        },
+        "chi2_home_win_pre_vs_covid": {
+          "chi2": 49.699853147934675,
+          "p_value": 1.7915932784161835e-12
+        },
+        "mann_whitney_gd_pre_vs_covid": {
+          "u_stat": 399698154.5,
+          "p_value": 1.4462482690445593e-16
+        }
+      },
+      "top5_eu_2015_2026": {
+        "pre_covid": {
+          "n": 8621,
+          "home_win_rate_pct": 45.64,
+          "draw_rate_pct": 24.79,
+          "away_win_rate_pct": 29.57,
+          "mean_goal_diff": 0.3609
+        },
+        "covid_ghost_games": {
+          "n": 2234,
+          "home_win_rate_pct": 40.15,
+          "draw_rate_pct": 25.11,
+          "away_win_rate_pct": 34.74,
+          "mean_goal_diff": 0.1562
+        },
+        "post_covid": {
+          "n": 9516,
+          "home_win_rate_pct": 43.62,
+          "draw_rate_pct": 25.24,
+          "away_win_rate_pct": 31.14,
+          "mean_goal_diff": 0.2871
+        },
+        "chi2_home_win_pre_vs_covid": {
+          "chi2": 21.446153685892572,
+          "p_value": 3.639052612167144e-06
+        }
+      }
+    },
+    "h5_end_of_season_effect": {
+      "n_completed_seasons": 295539,
+      "late_season_progress_ge_085": {
+        "n": 44220,
+        "draw_rate_pct": 25.06,
+        "mean_total_goals": 2.7508,
+        "over25_rate_pct": 51.85
+      },
+      "regular_season_progress_lt_085": {
+        "n": 251319,
+        "draw_rate_pct": 26.91,
+        "mean_total_goals": 2.6213,
+        "over25_rate_pct": 48.63
+      },
+      "chi2_draw_rate": {
+        "chi2": 66.00142502987053,
+        "p_value": 4.505970780918523e-16
+      },
+      "chi2_over25_rate": {
+        "chi2": 155.3115914612482,
+        "p_value": 1.1970214080131709e-35
+      },
+      "mann_whitney_total_goals": {
+        "u_stat": 5790209742.5,
+        "p_value": 7.984656779294535e-47
+      }
+    }
+  },
+  "pytest_passed": 9,
+  "parquet_schemas": {
+    "features_global_360.parquet": {
+      "rows": 301794,
+      "cols": 90,
+      "size_mb": 38.7,
+      "columns": {
+        "match_id": "large_string",
+        "match_date": "timestamp[us, tz=UTC]",
+        "league_code": "large_string",
+        "season_start_year": "int16",
+        "is_top5_eu": "bool",
+        "home_team_id": "large_string",
+        "away_team_id": "large_string",
+        "home_goals": "int16",
+        "away_goals": "int16",
+        "ftr": "large_string",
+        "elo_home_pre": "float",
+        "elo_away_pre": "float",
+        "elo_diff_pre": "float",
+        "elo_prob_H": "float",
+        "elo_prob_D": "float",
+        "elo_prob_A": "float",
+        "prob_close_H": "float",
+        "prob_close_D": "float",
+        "prob_close_A": "float",
+        "prob_open_H": "float",
+        "prob_open_D": "float",
+        "prob_open_A": "float",
+        "sharp_move_H": "float",
+        "sharp_move_D": "float",
+        "sharp_move_A": "float",
+        "prob_avg_open_H": "float",
+        "public_bias_H": "float",
+        "public_bias_D": "float",
+        "public_bias_A": "float",
+        "prob_over25_close": "float",
+        "prob_under25_close": "float",
+        "H_rest_days": "float",
+        "H_matches_last_14d": "int16",
+        "H_season_matches_pre": "int16",
+        "H_season_pts_pre": "float",
+        "H_season_gd_pre": "float",
+        "H_season_ppg_pre": "float",
+        "H_season_progress": "float",
+        "H_gf_ewm5": "float",
+        "H_ga_ewm5": "float",
+        "H_gf_ewm10": "float",
+        "H_ga_ewm10": "float",
+        "H_ppg_ewm5": "float",
+        "H_ppg_ewm10": "float",
+        "H_shots_ewm5": "float",
+        "H_sot_ewm5": "float",
+        "H_shots_ewm10": "float",
+        "H_sot_ewm10": "float",
+        "H_conv_ratio_ewm5": "float",
+        "H_corners_ewm5": "float",
+        "H_corners_ewm10": "float",
+        "H_cards_ewm5": "float",
+        "H_cards_ewm10": "float",
+        "H_venue_gf_ewm5": "float",
+        "H_venue_ga_ewm5": "float",
+        "H_venue_ppg_ewm5": "float",
+        "A_rest_days": "float",
+        "A_matches_last_14d": "int16",
+        "A_season_matches_pre": "int16",
+        "A_season_pts_pre": "float",
+        "A_season_gd_pre": "float",
+        "A_season_ppg_pre": "float",
+        "A_season_progress": "float",
+        "A_gf_ewm5": "float",
+        "A_ga_ewm5": "float",
+        "A_gf_ewm10": "float",
+        "A_ga_ewm10": "float",
+        "A_ppg_ewm5": "float",
+        "A_ppg_ewm10": "float",
+        "A_shots_ewm5": "float",
+        "A_sot_ewm5": "float",
+        "A_shots_ewm10": "float",
+        "A_sot_ewm10": "float",
+        "A_conv_ratio_ewm5": "float",
+        "A_corners_ewm5": "float",
+        "A_corners_ewm10": "float",
+        "A_cards_ewm5": "float",
+        "A_cards_ewm10": "float",
+        "A_venue_gf_ewm5": "float",
+        "A_venue_ga_ewm5": "float",
+        "A_venue_ppg_ewm5": "float",
+        "referee_cards_avg_pre": "float",
+        "referee_home_win_rate_pre": "float",
+        "rest_days_diff": "float",
+        "congestion_diff_14d": "int16",
+        "ppg_diff_pre": "float",
+        "sot_ewm5_diff": "float",
+        "venue_ppg_diff": "float",
+        "gf_ewm5_diff": "float",
+        "ga_ewm5_diff": "float"
+      }
+    },
+    "features_top5_xg_360.parquet": {
+      "rows": 16111,
+      "cols": 128,
+      "size_mb": 6.26,
+      "columns": {
+        "match_id": "large_string",
+        "match_date": "timestamp[us, tz=UTC]",
+        "league_code": "large_string",
+        "season_start_year": "int16",
+        "is_top5_eu": "bool",
+        "home_team_id": "large_string",
+        "away_team_id": "large_string",
+        "home_goals": "int16",
+        "away_goals": "int16",
+        "ftr": "large_string",
+        "elo_home_pre": "float",
+        "elo_away_pre": "float",
+        "elo_diff_pre": "float",
+        "elo_prob_H": "float",
+        "elo_prob_D": "float",
+        "elo_prob_A": "float",
+        "prob_close_H": "float",
+        "prob_close_D": "float",
+        "prob_close_A": "float",
+        "prob_open_H": "float",
+        "prob_open_D": "float",
+        "prob_open_A": "float",
+        "sharp_move_H": "float",
+        "sharp_move_D": "float",
+        "sharp_move_A": "float",
+        "prob_avg_open_H": "float",
+        "public_bias_H": "float",
+        "public_bias_D": "float",
+        "public_bias_A": "float",
+        "prob_over25_close": "float",
+        "prob_under25_close": "float",
+        "H_rest_days": "float",
+        "H_matches_last_14d": "int16",
+        "H_season_matches_pre": "int16",
+        "H_season_pts_pre": "float",
+        "H_season_gd_pre": "float",
+        "H_season_ppg_pre": "float",
+        "H_season_progress": "float",
+        "H_gf_ewm5": "float",
+        "H_ga_ewm5": "float",
+        "H_gf_ewm10": "float",
+        "H_ga_ewm10": "float",
+        "H_ppg_ewm5": "float",
+        "H_ppg_ewm10": "float",
+        "H_shots_ewm5": "float",
+        "H_sot_ewm5": "float",
+        "H_shots_ewm10": "float",
+        "H_sot_ewm10": "float",
+        "H_conv_ratio_ewm5": "float",
+        "H_corners_ewm5": "float",
+        "H_corners_ewm10": "float",
+        "H_cards_ewm5": "float",
+        "H_cards_ewm10": "float",
+        "H_venue_gf_ewm5": "float",
+        "H_venue_ga_ewm5": "float",
+        "H_venue_ppg_ewm5": "float",
+        "A_rest_days": "float",
+        "A_matches_last_14d": "int16",
+        "A_season_matches_pre": "int16",
+        "A_season_pts_pre": "float",
+        "A_season_gd_pre": "float",
+        "A_season_ppg_pre": "float",
+        "A_season_progress": "float",
+        "A_gf_ewm5": "float",
+        "A_ga_ewm5": "float",
+        "A_gf_ewm10": "float",
+        "A_ga_ewm10": "float",
+        "A_ppg_ewm5": "float",
+        "A_ppg_ewm10": "float",
+        "A_shots_ewm5": "float",
+        "A_sot_ewm5": "float",
+        "A_shots_ewm10": "float",
+        "A_sot_ewm10": "float",
+        "A_conv_ratio_ewm5": "float",
+        "A_corners_ewm5": "float",
+        "A_corners_ewm10": "float",
+        "A_cards_ewm5": "float",
+        "A_cards_ewm10": "float",
+        "A_venue_gf_ewm5": "float",
+        "A_venue_ga_ewm5": "float",
+        "A_venue_ppg_ewm5": "float",
+        "referee_cards_avg_pre": "float",
+        "referee_home_win_rate_pre": "float",
+        "rest_days_diff": "float",
+        "congestion_diff_14d": "int16",
+        "ppg_diff_pre": "float",
+        "sot_ewm5_diff": "float",
+        "venue_ppg_diff": "float",
+        "gf_ewm5_diff": "float",
+        "ga_ewm5_diff": "float",
+        "home_xg": "float",
+        "away_xg": "float",
+        "home_npxg": "float",
+        "away_npxg": "float",
+        "H_xg_ewm5": "float",
+        "H_xga_ewm5": "float",
+        "H_xg_ewm10": "float",
+        "H_xga_ewm10": "float",
+        "H_npxg_ewm5": "float",
+        "H_npxga_ewm5": "float",
+        "H_npxgd_ewm5": "float",
+        "H_ppda_ewm5": "float",
+        "H_ppda_ewm10": "float",
+        "H_deep_ewm5": "float",
+        "H_deep_allowed_ewm5": "float",
+        "H_luck_index_5": "float",
+        "H_squad_minutes_hhi_5": "float",
+        "H_top2_players_xg_share_5": "float",
+        "H_starters_retention_prev": "float",
+        "A_xg_ewm5": "float",
+        "A_xga_ewm5": "float",
+        "A_xg_ewm10": "float",
+        "A_xga_ewm10": "float",
+        "A_npxg_ewm5": "float",
+        "A_npxga_ewm5": "float",
+        "A_npxgd_ewm5": "float",
+        "A_ppda_ewm5": "float",
+        "A_ppda_ewm10": "float",
+        "A_deep_ewm5": "float",
+        "A_deep_allowed_ewm5": "float",
+        "A_luck_index_5": "float",
+        "A_squad_minutes_hhi_5": "float",
+        "A_top2_players_xg_share_5": "float",
+        "A_starters_retention_prev": "float",
+        "xg_ewm5_diff": "float",
+        "npxgd_ewm5_diff": "float",
+        "ppda_ewm5_diff": "float",
+        "luck_index_5_diff": "float"
+      }
+    }
+  }
+}

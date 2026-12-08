@@ -1,0 +1,527 @@
+{
+  "elapsed_seconds_diagnostics": 0.33,
+  "storage_audit_mb": {
+    "phase4_new_parquets_mb": 0.0688,
+    "data_processed_total_mb": 92.96,
+    "models_total_mb": 1.6493,
+    "combined_total_mb": 94.61,
+    "data_processed_files": {
+      "error_diagnostics.parquet": 0.0204,
+      "features_global_360.parquet": 38.703,
+      "features_top5_xg_360.parquet": 6.2619,
+      "matches_canonical.parquet": 34.6254,
+      "mc_season_simulations.parquet": 0.0253,
+      "player_appearances_top5.parquet": 8.573,
+      "prescriptive_backtest.parquet": 0.0231,
+      "team_elo_current.parquet": 0.0299,
+      "team_xg_logs.parquet": 2.2749,
+      "test_predictions_2024_2026.parquet": 2.4266
+    }
+  },
+  "monte_carlo_summary": {
+    "n_sims_per_season": 10000,
+    "league_seasons_simulated": 14,
+    "total_team_season_rows": 290,
+    "overall_points_mae": 5.346,
+    "top5_eu_points_mae": 5.386,
+    "parquet_size_mb": 0.0253,
+    "elapsed_seconds": 4.28,
+    "by_league_season": [
+      {
+        "league_code": "E0",
+        "season_start_year": 2024,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 7.222,
+        "actual_champion": "Liverpool",
+        "actual_champ_prob_title": 0.4518,
+        "predicted_favorite": "Liverpool",
+        "predicted_favorite_prob_title": 0.4518
+      },
+      {
+        "league_code": "E0",
+        "season_start_year": 2025,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 6.377,
+        "actual_champion": "Arsenal",
+        "actual_champ_prob_title": 0.4907,
+        "predicted_favorite": "Arsenal",
+        "predicted_favorite_prob_title": 0.4907
+      },
+      {
+        "league_code": "SP1",
+        "season_start_year": 2024,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 5.67,
+        "actual_champion": "Barcelona",
+        "actual_champ_prob_title": 0.4444,
+        "predicted_favorite": "Real Madrid",
+        "predicted_favorite_prob_title": 0.4643
+      },
+      {
+        "league_code": "SP1",
+        "season_start_year": 2025,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 3.513,
+        "actual_champion": "Barcelona",
+        "actual_champ_prob_title": 0.6455,
+        "predicted_favorite": "Barcelona",
+        "predicted_favorite_prob_title": 0.6455
+      },
+      {
+        "league_code": "D1",
+        "season_start_year": 2024,
+        "n_teams": 18,
+        "n_matches": 306,
+        "mae_points": 5.248,
+        "actual_champion": "Bayern Munich",
+        "actual_champ_prob_title": 0.4217,
+        "predicted_favorite": "Leverkusen",
+        "predicted_favorite_prob_title": 0.5177
+      },
+      {
+        "league_code": "D1",
+        "season_start_year": 2025,
+        "n_teams": 18,
+        "n_matches": 306,
+        "mae_points": 5.499,
+        "actual_champion": "Bayern Munich",
+        "actual_champ_prob_title": 0.9216,
+        "predicted_favorite": "Bayern Munich",
+        "predicted_favorite_prob_title": 0.9216
+      },
+      {
+        "league_code": "I1",
+        "season_start_year": 2024,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 5.356,
+        "actual_champion": "Napoli",
+        "actual_champ_prob_title": 0.0506,
+        "predicted_favorite": "Inter",
+        "predicted_favorite_prob_title": 0.6881
+      },
+      {
+        "league_code": "I1",
+        "season_start_year": 2025,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 5.382,
+        "actual_champion": "Inter",
+        "actual_champ_prob_title": 0.6112,
+        "predicted_favorite": "Inter",
+        "predicted_favorite_prob_title": 0.6112
+      },
+      {
+        "league_code": "F1",
+        "season_start_year": 2024,
+        "n_teams": 18,
+        "n_matches": 306,
+        "mae_points": 4.387,
+        "actual_champion": "Paris SG",
+        "actual_champ_prob_title": 0.8727,
+        "predicted_favorite": "Paris SG",
+        "predicted_favorite_prob_title": 0.8727
+      },
+      {
+        "league_code": "F1",
+        "season_start_year": 2025,
+        "n_teams": 18,
+        "n_matches": 306,
+        "mae_points": 5.068,
+        "actual_champion": "Paris SG",
+        "actual_champ_prob_title": 0.8574,
+        "predicted_favorite": "Paris SG",
+        "predicted_favorite_prob_title": 0.8574
+      },
+      {
+        "league_code": "ARG",
+        "season_start_year": 2024,
+        "n_teams": 28,
+        "n_matches": 581,
+        "mae_points": 4.447,
+        "actual_champion": "Velez Sarsfield",
+        "actual_champ_prob_title": 0.091,
+        "predicted_favorite": "River Plate",
+        "predicted_favorite_prob_title": 0.4265
+      },
+      {
+        "league_code": "ARG",
+        "season_start_year": 2025,
+        "n_teams": 30,
+        "n_matches": 510,
+        "mae_points": 4.722,
+        "actual_champion": "Boca Juniors",
+        "actual_champ_prob_title": 0.3235,
+        "predicted_favorite": "Boca Juniors",
+        "predicted_favorite_prob_title": 0.3235
+      },
+      {
+        "league_code": "BRA",
+        "season_start_year": 2024,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 6.701,
+        "actual_champion": "Botafogo RJ",
+        "actual_champ_prob_title": 0.1339,
+        "predicted_favorite": "Palmeiras",
+        "predicted_favorite_prob_title": 0.4001
+      },
+      {
+        "league_code": "BRA",
+        "season_start_year": 2025,
+        "n_teams": 20,
+        "n_matches": 380,
+        "mae_points": 5.802,
+        "actual_champion": "Flamengo RJ",
+        "actual_champ_prob_title": 0.445,
+        "predicted_favorite": "Flamengo RJ",
+        "predicted_favorite_prob_title": 0.445
+      }
+    ]
+  },
+  "prescriptive_clv_kelly": {
+    "n_matches_open_and_close": 10601,
+    "clv_analysis": [
+      {
+        "model": "lgbm_global_hybrid",
+        "threshold": 0.02,
+        "n_signals": 6899,
+        "beat_close_rate_pct": 58.14,
+        "mean_clv_pct": 1.111,
+        "open_hit_rate_pct": 39.4,
+        "open_roi_pct": -3.0
+      },
+      {
+        "model": "lgbm_global_hybrid",
+        "threshold": 0.04,
+        "n_signals": 2150,
+        "beat_close_rate_pct": 59.4,
+        "mean_clv_pct": 1.269,
+        "open_hit_rate_pct": 49.44,
+        "open_roi_pct": -3.99
+      },
+      {
+        "model": "lgbm_global_hybrid",
+        "threshold": 0.06,
+        "n_signals": 844,
+        "beat_close_rate_pct": 59.6,
+        "mean_clv_pct": 1.142,
+        "open_hit_rate_pct": 58.06,
+        "open_roi_pct": -4.79
+      },
+      {
+        "model": "lgbm_global_stats",
+        "threshold": 0.02,
+        "n_signals": 10834,
+        "beat_close_rate_pct": 52.63,
+        "mean_clv_pct": 0.449,
+        "open_hit_rate_pct": 30.77,
+        "open_roi_pct": -8.49
+      },
+      {
+        "model": "lgbm_global_stats",
+        "threshold": 0.04,
+        "n_signals": 6190,
+        "beat_close_rate_pct": 52.1,
+        "mean_clv_pct": 0.549,
+        "open_hit_rate_pct": 31.91,
+        "open_roi_pct": -8.45
+      },
+      {
+        "model": "lgbm_global_stats",
+        "threshold": 0.06,
+        "n_signals": 3346,
+        "beat_close_rate_pct": 51.02,
+        "mean_clv_pct": 0.522,
+        "open_hit_rate_pct": 33.26,
+        "open_roi_pct": -8.9
+      },
+      {
+        "model": "lgbm_top5_xg",
+        "threshold": 0.02,
+        "n_signals": 2970,
+        "beat_close_rate_pct": 59.87,
+        "mean_clv_pct": 1.241,
+        "open_hit_rate_pct": 38.79,
+        "open_roi_pct": -2.76
+      },
+      {
+        "model": "lgbm_top5_xg",
+        "threshold": 0.04,
+        "n_signals": 1947,
+        "beat_close_rate_pct": 60.76,
+        "mean_clv_pct": 1.21,
+        "open_hit_rate_pct": 41.29,
+        "open_roi_pct": -2.67
+      },
+      {
+        "model": "lgbm_top5_xg",
+        "threshold": 0.06,
+        "n_signals": 1140,
+        "beat_close_rate_pct": 61.05,
+        "mean_clv_pct": 1.259,
+        "open_hit_rate_pct": 45.44,
+        "open_roi_pct": -0.44
+      }
+    ],
+    "capital_strategies": [
+      {
+        "strategy": "Flat Stake (1%)",
+        "n_bets": 5759,
+        "initial_bankroll": 100.0,
+        "final_bankroll": 2.83,
+        "total_return_pct": -97.17,
+        "max_drawdown_pct": 98.69,
+        "sharpe_ratio": -0.524,
+        "hit_rate_pct": 33.37,
+        "mean_clv_pct": 1.005
+      },
+      {
+        "strategy": "Full Kelly (1.0x)",
+        "n_bets": 2719,
+        "initial_bankroll": 100.0,
+        "final_bankroll": 0.01,
+        "total_return_pct": -99.99,
+        "max_drawdown_pct": 99.99,
+        "sharpe_ratio": -0.338,
+        "hit_rate_pct": 32.62,
+        "mean_clv_pct": 1.118
+      },
+      {
+        "strategy": "Fractional Kelly (0.25x, cap 2%) + Public Bias>0",
+        "n_bets": 2777,
+        "initial_bankroll": 100.0,
+        "final_bankroll": 30.28,
+        "total_return_pct": -69.72,
+        "max_drawdown_pct": 76.97,
+        "sharpe_ratio": -0.431,
+        "hit_rate_pct": 27.66,
+        "mean_clv_pct": 1.378
+      }
+    ],
+    "backtest_daily_rows": 880,
+    "parquet_size_mb": 0.0231,
+    "elapsed_seconds": 0.98
+  },
+  "error_diagnostics_summary": {
+    "top25_upsets_mean_log_loss": 4.1442,
+    "top25_upsets_max_log_loss": 9.2821,
+    "top5_upsets_preview": [
+      {
+        "match_date": "2026-01-24",
+        "league_code": "D1",
+        "home_team_name": "Bayern Munich",
+        "away_team_name": "Augsburg",
+        "home_goals": 1,
+        "away_goals": 2,
+        "ftr": "A",
+        "fav_prob": 0.930899977684021,
+        "individual_log_loss": 9.282099723815918,
+        "xg_diff": 1.0621999502182007,
+        "top3_shap_drivers": "prob_avg_open_H:+0.421 | prob_open_A:+0.101 | elo_diff_pre:+0.044"
+      },
+      {
+        "match_date": "2025-04-06",
+        "league_code": "SC0",
+        "home_team_name": "St Johnstone",
+        "away_team_name": "Celtic",
+        "home_goals": 1,
+        "away_goals": 0,
+        "ftr": "H",
+        "fav_prob": 0.8662999868392944,
+        "individual_log_loss": 9.184000015258789,
+        "xg_diff": NaN,
+        "top3_shap_drivers": "prob_avg_open_H:+0.546 | elo_diff_pre:+0.265 | elo_prob_H:+0.219"
+      },
+      {
+        "match_date": "2025-05-26",
+        "league_code": "T1",
+        "home_team_name": "Hatayspor",
+        "away_team_name": "Fenerbahce",
+        "home_goals": 4,
+        "away_goals": 2,
+        "ftr": "H",
+        "fav_prob": 0.8662999868392944,
+        "individual_log_loss": 9.184000015258789,
+        "xg_diff": NaN,
+        "top3_shap_drivers": "prob_avg_open_H:+0.522 | elo_diff_pre:+0.269 | elo_prob_H:+0.230"
+      },
+      {
+        "match_date": "2024-11-30",
+        "league_code": "P1",
+        "home_team_name": "Sp Lisbon",
+        "away_team_name": "Santa Clara",
+        "home_goals": 0,
+        "away_goals": 1,
+        "ftr": "A",
+        "fav_prob": 0.8536999821662903,
+        "individual_log_loss": 3.893699884414673,
+        "xg_diff": NaN,
+        "top3_shap_drivers": "prob_avg_open_H:+0.516 | elo_prob_H:+0.208 | elo_prob_A:+0.169"
+      },
+      {
+        "match_date": "2024-12-15",
+        "league_code": "SP1",
+        "home_team_name": "Barcelona",
+        "away_team_name": "Leganes",
+        "home_goals": 0,
+        "away_goals": 1,
+        "ftr": "A",
+        "fav_prob": 0.8449000120162964,
+        "individual_log_loss": 3.835099935531616,
+        "xg_diff": 1.3935999870300293,
+        "top3_shap_drivers": "prob_avg_open_H:+0.323 | prob_open_A:+0.287 | prob_open_H:+0.192"
+      }
+    ],
+    "team_residuals": {
+      "n_teams_ge20_matches": 800,
+      "top5_underestimated": [
+        {
+          "team_name": "York",
+          "league_code": "EC",
+          "matches": 92,
+          "actual_pts": 204,
+          "exp_pts": 172.97000122070312,
+          "pts_diff": 31.030000686645508
+        },
+        {
+          "team_name": "GAIS",
+          "league_code": "SWE",
+          "matches": 90,
+          "actual_pts": 144,
+          "exp_pts": 113.33999633789062,
+          "pts_diff": 30.65999984741211
+        },
+        {
+          "team_name": "Viking",
+          "league_code": "NOR",
+          "matches": 88,
+          "actual_pts": 193,
+          "exp_pts": 162.9499969482422,
+          "pts_diff": 30.049999237060547
+        },
+        {
+          "team_name": "Boreham Wood",
+          "league_code": "EC",
+          "matches": 66,
+          "actual_pts": 144,
+          "exp_pts": 114.94999694824219,
+          "pts_diff": 29.049999237060547
+        },
+        {
+          "team_name": "Cruzeiro",
+          "league_code": "BRA",
+          "matches": 114,
+          "actual_pts": 194,
+          "exp_pts": 167.83999633789062,
+          "pts_diff": 26.15999984741211
+        }
+      ],
+      "top5_overestimated": [
+        {
+          "team_name": "Sporting Kansas City",
+          "league_code": "USA",
+          "matches": 102,
+          "actual_pts": 85,
+          "exp_pts": 113.79000091552734,
+          "pts_diff": -28.790000915527344
+        },
+        {
+          "team_name": "Zaragoza",
+          "league_code": "SP2",
+          "matches": 84,
+          "actual_pts": 87,
+          "exp_pts": 115.3499984741211,
+          "pts_diff": -28.350000381469727
+        },
+        {
+          "team_name": "Tottenham",
+          "league_code": "E0",
+          "matches": 89,
+          "actual_pts": 98,
+          "exp_pts": 124.23999786376953,
+          "pts_diff": -26.239999771118164
+        },
+        {
+          "team_name": "Sampdoria",
+          "league_code": "I2",
+          "matches": 90,
+          "actual_pts": 102,
+          "exp_pts": 125.87999725341797,
+          "pts_diff": -23.8799991607666
+        },
+        {
+          "team_name": "Caen",
+          "league_code": "F2",
+          "matches": 34,
+          "actual_pts": 22,
+          "exp_pts": 45.2400016784668,
+          "pts_diff": -23.239999771118164
+        }
+      ]
+    },
+    "cold_start_unk_audit": {
+      "n_top5_test_total": 3504,
+      "n_matches_with_cold_start_team": 488,
+      "n_matches_established_teams_only": 3016,
+      "models": {
+        "lgbm_global_hybrid": {
+          "cold_start_unk": {
+            "n": 488,
+            "log_loss": 0.96383,
+            "brier": 0.57584,
+            "accuracy": 0.53893,
+            "ece": 0.05483
+          },
+          "established_teams": {
+            "n": 3016,
+            "log_loss": 0.97579,
+            "brier": 0.57908,
+            "accuracy": 0.53382,
+            "ece": 0.01732
+          },
+          "log_loss_gap_cold_minus_est": -0.01196
+        },
+        "lgbm_top5_xg": {
+          "cold_start_unk": {
+            "n": 488,
+            "log_loss": 0.98349,
+            "brier": 0.58517,
+            "accuracy": 0.53279,
+            "ece": 0.03609
+          },
+          "established_teams": {
+            "n": 3016,
+            "log_loss": 0.98986,
+            "brier": 0.58553,
+            "accuracy": 0.5315,
+            "ece": 0.01849
+          },
+          "log_loss_gap_cold_minus_est": -0.00637
+        },
+        "nn_top5_embeddings": {
+          "cold_start_unk": {
+            "n": 488,
+            "log_loss": 0.98292,
+            "brier": 0.58586,
+            "accuracy": 0.53279,
+            "ece": 0.05286
+          },
+          "established_teams": {
+            "n": 3016,
+            "log_loss": 0.99158,
+            "brier": 0.59098,
+            "accuracy": 0.52885,
+            "ece": 0.03618
+          },
+          "log_loss_gap_cold_minus_est": -0.00866
+        }
+      }
+    },
+    "parquet_size_mb": 0.0204
+  }
+}

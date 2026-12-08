@@ -1,0 +1,165 @@
+{
+  "n_sims_per_season": 10000,
+  "league_seasons_simulated": 14,
+  "total_team_season_rows": 290,
+  "overall_points_mae": 5.346,
+  "top5_eu_points_mae": 5.386,
+  "parquet_size_mb": 0.0253,
+  "elapsed_seconds": 4.28,
+  "by_league_season": [
+    {
+      "league_code": "E0",
+      "season_start_year": 2024,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 7.222,
+      "actual_champion": "Liverpool",
+      "actual_champ_prob_title": 0.4518,
+      "predicted_favorite": "Liverpool",
+      "predicted_favorite_prob_title": 0.4518
+    },
+    {
+      "league_code": "E0",
+      "season_start_year": 2025,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 6.377,
+      "actual_champion": "Arsenal",
+      "actual_champ_prob_title": 0.4907,
+      "predicted_favorite": "Arsenal",
+      "predicted_favorite_prob_title": 0.4907
+    },
+    {
+      "league_code": "SP1",
+      "season_start_year": 2024,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 5.67,
+      "actual_champion": "Barcelona",
+      "actual_champ_prob_title": 0.4444,
+      "predicted_favorite": "Real Madrid",
+      "predicted_favorite_prob_title": 0.4643
+    },
+    {
+      "league_code": "SP1",
+      "season_start_year": 2025,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 3.513,
+      "actual_champion": "Barcelona",
+      "actual_champ_prob_title": 0.6455,
+      "predicted_favorite": "Barcelona",
+      "predicted_favorite_prob_title": 0.6455
+    },
+    {
+      "league_code": "D1",
+      "season_start_year": 2024,
+      "n_teams": 18,
+      "n_matches": 306,
+      "mae_points": 5.248,
+      "actual_champion": "Bayern Munich",
+      "actual_champ_prob_title": 0.4217,
+      "predicted_favorite": "Leverkusen",
+      "predicted_favorite_prob_title": 0.5177
+    },
+    {
+      "league_code": "D1",
+      "season_start_year": 2025,
+      "n_teams": 18,
+      "n_matches": 306,
+      "mae_points": 5.499,
+      "actual_champion": "Bayern Munich",
+      "actual_champ_prob_title": 0.9216,
+      "predicted_favorite": "Bayern Munich",
+      "predicted_favorite_prob_title": 0.9216
+    },
+    {
+      "league_code": "I1",
+      "season_start_year": 2024,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 5.356,
+      "actual_champion": "Napoli",
+      "actual_champ_prob_title": 0.0506,
+      "predicted_favorite": "Inter",
+      "predicted_favorite_prob_title": 0.6881
+    },
+    {
+      "league_code": "I1",
+      "season_start_year": 2025,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 5.382,
+      "actual_champion": "Inter",
+      "actual_champ_prob_title": 0.6112,
+      "predicted_favorite": "Inter",
+      "predicted_favorite_prob_title": 0.6112
+    },
+    {
+      "league_code": "F1",
+      "season_start_year": 2024,
+      "n_teams": 18,
+      "n_matches": 306,
+      "mae_points": 4.387,
+      "actual_champion": "Paris SG",
+      "actual_champ_prob_title": 0.8727,
+      "predicted_favorite": "Paris SG",
+      "predicted_favorite_prob_title": 0.8727
+    },
+    {
+      "league_code": "F1",
+      "season_start_year": 2025,
+      "n_teams": 18,
+      "n_matches": 306,
+      "mae_points": 5.068,
+      "actual_champion": "Paris SG",
+      "actual_champ_prob_title": 0.8574,
+      "predicted_favorite": "Paris SG",
+      "predicted_favorite_prob_title": 0.8574
+    },
+    {
+      "league_code": "ARG",
+      "season_start_year": 2024,
+      "n_teams": 28,
+      "n_matches": 581,
+      "mae_points": 4.447,
+      "actual_champion": "Velez Sarsfield",
+      "actual_champ_prob_title": 0.091,
+      "predicted_favorite": "River Plate",
+      "predicted_favorite_prob_title": 0.4265
+    },
+    {
+      "league_code": "ARG",
+      "season_start_year": 2025,
+      "n_teams": 30,
+      "n_matches": 510,
+      "mae_points": 4.722,
+      "actual_champion": "Boca Juniors",
+      "actual_champ_prob_title": 0.3235,
+      "predicted_favorite": "Boca Juniors",
+      "predicted_favorite_prob_title": 0.3235
+    },
+    {
+      "league_code": "BRA",
+      "season_start_year": 2024,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 6.701,
+      "actual_champion": "Botafogo RJ",
+      "actual_champ_prob_title": 0.1339,
+      "predicted_favorite": "Palmeiras",
+      "predicted_favorite_prob_title": 0.4001
+    },
+    {
+      "league_code": "BRA",
+      "season_start_year": 2025,
+      "n_teams": 20,
+      "n_matches": 380,
+      "mae_points": 5.802,
+      "actual_champion": "Flamengo RJ",
+      "actual_champ_prob_title": 0.445,
+      "predicted_favorite": "Flamengo RJ",
+      "predicted_favorite_prob_title": 0.445
+    }
+  ]
+}

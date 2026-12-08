@@ -1,0 +1,15 @@
+{
+  "total_canonical_teams": 2362,
+  "teams_in_football_data": 1323,
+  "teams_in_xg_tables": 153,
+  "teams_in_clubelo": 1719,
+  "clubelo_snapshot_matched": 716,
+  "clubelo_snapshot_total": 1757,
+  "top5_fd_rows_2017_2025": 16111,
+  "top5_xg_rows_2017_2025": 16111,
+  "top5_fd_to_xg_match_rate_pct": 100.0,
+  "top5_xg_to_fd_match_rate_pct": 100.0,
+  "learned_aliases_count": 0,
+  "learned_aliases": {},
+  "unmatched_sample": []
+}

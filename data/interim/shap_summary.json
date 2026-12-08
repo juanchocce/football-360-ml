@@ -1,0 +1,568 @@
+{
+  "lgbm_global_hybrid": {
+    "model": "lgbm_global_hybrid",
+    "n_explained": 3500,
+    "top20_global_features": [
+      {
+        "feature": "prob_avg_open_H",
+        "mean_abs_shap": 0.07302
+      },
+      {
+        "feature": "elo_prob_H",
+        "mean_abs_shap": 0.05518
+      },
+      {
+        "feature": "elo_diff_pre",
+        "mean_abs_shap": 0.0503
+      },
+      {
+        "feature": "elo_prob_A",
+        "mean_abs_shap": 0.03948
+      },
+      {
+        "feature": "elo_prob_D",
+        "mean_abs_shap": 0.03115
+      },
+      {
+        "feature": "league_id_cat",
+        "mean_abs_shap": 0.01974
+      },
+      {
+        "feature": "congestion_diff_14d",
+        "mean_abs_shap": 0.01311
+      },
+      {
+        "feature": "elo_home_pre",
+        "mean_abs_shap": 0.01148
+      },
+      {
+        "feature": "prob_open_D",
+        "mean_abs_shap": 0.00894
+      },
+      {
+        "feature": "H_venue_ga_ewm5",
+        "mean_abs_shap": 0.0069
+      },
+      {
+        "feature": "prob_open_A",
+        "mean_abs_shap": 0.00671
+      },
+      {
+        "feature": "A_season_ppg_pre",
+        "mean_abs_shap": 0.00663
+      },
+      {
+        "feature": "H_ppg_ewm5",
+        "mean_abs_shap": 0.00643
+      },
+      {
+        "feature": "A_season_gd_pre",
+        "mean_abs_shap": 0.00631
+      },
+      {
+        "feature": "H_ga_ewm10",
+        "mean_abs_shap": 0.00597
+      },
+      {
+        "feature": "H_season_gd_pre",
+        "mean_abs_shap": 0.0059
+      },
+      {
+        "feature": "H_ppg_ewm10",
+        "mean_abs_shap": 0.0056
+      },
+      {
+        "feature": "H_shots_ewm5",
+        "mean_abs_shap": 0.0052
+      },
+      {
+        "feature": "A_matches_last_14d",
+        "mean_abs_shap": 0.00516
+      },
+      {
+        "feature": "A_ga_ewm10",
+        "mean_abs_shap": 0.00509
+      }
+    ],
+    "witness_cases": [
+      {
+        "match_id": "G1_20260201_GRE_paok_GRE_panserraikos",
+        "league_code": "G1",
+        "match_date": "2026-02-01",
+        "actual_score": "4-1 (H)",
+        "pred_probs_H_D_A": [
+          0.9998,
+          0.0001,
+          0.0001
+        ],
+        "predicted_class": "H",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_avg_open_H",
+            "value": 0.8773,
+            "shap_value": 0.5527
+          },
+          {
+            "feature": "elo_prob_H",
+            "value": 0.7863,
+            "shap_value": 0.213
+          },
+          {
+            "feature": "elo_prob_A",
+            "value": 0.0588,
+            "shap_value": 0.1804
+          },
+          {
+            "feature": "elo_diff_pre",
+            "value": 450.3513,
+            "shap_value": 0.1415
+          },
+          {
+            "feature": "elo_prob_D",
+            "value": 0.1549,
+            "shap_value": 0.071
+          }
+        ]
+      },
+      {
+        "match_id": "SP1_20250503_ESP_real_valladolid_ESP_barcelona",
+        "league_code": "SP1",
+        "match_date": "2025-05-03",
+        "actual_score": "1-2 (A)",
+        "pred_probs_H_D_A": [
+          0.0001,
+          0.0807,
+          0.9192
+        ],
+        "predicted_class": "A",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_avg_open_H",
+            "value": 0.0644,
+            "shap_value": 0.4881
+          },
+          {
+            "feature": "elo_diff_pre",
+            "value": -414.3312,
+            "shap_value": 0.2742
+          },
+          {
+            "feature": "elo_prob_H",
+            "value": 0.0703,
+            "shap_value": 0.2326
+          },
+          {
+            "feature": "elo_prob_A",
+            "value": 0.763,
+            "shap_value": 0.2072
+          },
+          {
+            "feature": "elo_prob_D",
+            "value": 0.1667,
+            "shap_value": 0.0972
+          }
+        ]
+      },
+      {
+        "match_id": "G1_20241102_GRE_athens_kallithea_GRE_panetolikos",
+        "league_code": "G1",
+        "match_date": "2024-11-02",
+        "actual_score": "1-1 (D)",
+        "pred_probs_H_D_A": [
+          0.2606,
+          0.5448,
+          0.1945
+        ],
+        "predicted_class": "D",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "A_cards_ewm10",
+            "value": 3.8378,
+            "shap_value": 0.2111
+          },
+          {
+            "feature": "prob_open_D",
+            "value": 0.3051,
+            "shap_value": 0.1349
+          },
+          {
+            "feature": "elo_prob_D",
+            "value": 0.2593,
+            "shap_value": 0.0275
+          },
+          {
+            "feature": "H_ppg_ewm5",
+            "value": 0.2575,
+            "shap_value": -0.0263
+          },
+          {
+            "feature": "A_ga_ewm10",
+            "value": 0.6177,
+            "shap_value": 0.0239
+          }
+        ]
+      },
+      {
+        "match_id": "CHN_20240406_CHN_zhejiang_professional_CHN_qingdao_west_coast",
+        "league_code": "CHN",
+        "match_date": "2024-04-06",
+        "actual_score": "1-2 (A)",
+        "pred_probs_H_D_A": [
+          0.6946,
+          0.2204,
+          0.0851
+        ],
+        "predicted_class": "H",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "elo_prob_H",
+            "value": 0.596,
+            "shap_value": 0.1652
+          },
+          {
+            "feature": "elo_diff_pre",
+            "value": 214.9948,
+            "shap_value": 0.1424
+          },
+          {
+            "feature": "elo_prob_A",
+            "value": 0.1729,
+            "shap_value": 0.1105
+          },
+          {
+            "feature": "A_matches_last_14d",
+            "value": 3.0,
+            "shap_value": 0.0969
+          },
+          {
+            "feature": "prob_avg_open_H",
+            "value": null,
+            "shap_value": 0.0474
+          }
+        ]
+      },
+      {
+        "match_id": "I2_20241221_ITA_modena_ITA_pisa",
+        "league_code": "I2",
+        "match_date": "2024-12-21",
+        "actual_score": "1-0 (H)",
+        "pred_probs_H_D_A": [
+          0.3067,
+          0.3879,
+          0.3054
+        ],
+        "predicted_class": "D",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_open_D",
+            "value": 0.3412,
+            "shap_value": 0.1725
+          },
+          {
+            "feature": "league_id_cat",
+            "value": 18.0,
+            "shap_value": 0.0348
+          },
+          {
+            "feature": "elo_prob_D",
+            "value": 0.2644,
+            "shap_value": 0.0266
+          },
+          {
+            "feature": "A_season_ppg_pre",
+            "value": 2.0588,
+            "shap_value": -0.0237
+          },
+          {
+            "feature": "H_ppg_ewm5",
+            "value": 1.7368,
+            "shap_value": 0.019
+          }
+        ]
+      }
+    ]
+  },
+  "lgbm_top5_xg": {
+    "model": "lgbm_top5_xg",
+    "n_explained": 3504,
+    "top20_global_features": [
+      {
+        "feature": "prob_avg_open_H",
+        "mean_abs_shap": 0.11149
+      },
+      {
+        "feature": "prob_open_A",
+        "mean_abs_shap": 0.08943
+      },
+      {
+        "feature": "prob_open_H",
+        "mean_abs_shap": 0.06205
+      },
+      {
+        "feature": "prob_open_D",
+        "mean_abs_shap": 0.0388
+      },
+      {
+        "feature": "public_bias_A",
+        "mean_abs_shap": 0.01377
+      },
+      {
+        "feature": "elo_away_pre",
+        "mean_abs_shap": 0.01299
+      },
+      {
+        "feature": "H_ga_ewm5",
+        "mean_abs_shap": 0.0128
+      },
+      {
+        "feature": "A_top2_players_xg_share_5",
+        "mean_abs_shap": 0.01231
+      },
+      {
+        "feature": "npxgd_ewm5_diff",
+        "mean_abs_shap": 0.01152
+      },
+      {
+        "feature": "H_corners_ewm5",
+        "mean_abs_shap": 0.0108
+      },
+      {
+        "feature": "A_deep_allowed_ewm5",
+        "mean_abs_shap": 0.00969
+      },
+      {
+        "feature": "H_venue_gf_ewm5",
+        "mean_abs_shap": 0.00925
+      },
+      {
+        "feature": "elo_prob_D",
+        "mean_abs_shap": 0.0085
+      },
+      {
+        "feature": "ppg_diff_pre",
+        "mean_abs_shap": 0.00806
+      },
+      {
+        "feature": "H_shots_ewm10",
+        "mean_abs_shap": 0.00759
+      },
+      {
+        "feature": "A_corners_ewm10",
+        "mean_abs_shap": 0.0075
+      },
+      {
+        "feature": "H_season_ppg_pre",
+        "mean_abs_shap": 0.00742
+      },
+      {
+        "feature": "A_squad_minutes_hhi_5",
+        "mean_abs_shap": 0.0074
+      },
+      {
+        "feature": "H_corners_ewm10",
+        "mean_abs_shap": 0.00732
+      },
+      {
+        "feature": "A_conv_ratio_ewm5",
+        "mean_abs_shap": 0.00673
+      }
+    ],
+    "witness_cases": [
+      {
+        "match_id": "E0_20240824_ENG_manchester_city_ENG_ipswich",
+        "league_code": "E0",
+        "match_date": "2024-08-24",
+        "actual_score": "4-1 (H)",
+        "pred_probs_H_D_A": [
+          0.9073,
+          0.0926,
+          0.0001
+        ],
+        "predicted_class": "H",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_avg_open_H",
+            "value": 0.885,
+            "shap_value": 0.3722
+          },
+          {
+            "feature": "prob_open_A",
+            "value": 0.0374,
+            "shap_value": 0.2602
+          },
+          {
+            "feature": "prob_open_H",
+            "value": 0.8899,
+            "shap_value": 0.2194
+          },
+          {
+            "feature": "npxgd_ewm5_diff",
+            "value": 4.5951,
+            "shap_value": 0.0682
+          },
+          {
+            "feature": "H_venue_gf_ewm5",
+            "value": 3.5204,
+            "shap_value": 0.0514
+          }
+        ]
+      },
+      {
+        "match_id": "D1_20241109_GER_st_pauli_GER_bayern_munich",
+        "league_code": "D1",
+        "match_date": "2024-11-09",
+        "actual_score": "0-1 (A)",
+        "pred_probs_H_D_A": [
+          0.0001,
+          0.0861,
+          0.9138
+        ],
+        "predicted_class": "A",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_open_A",
+            "value": 0.7881,
+            "shap_value": 0.4412
+          },
+          {
+            "feature": "prob_avg_open_H",
+            "value": 0.0838,
+            "shap_value": 0.3605
+          },
+          {
+            "feature": "prob_open_H",
+            "value": 0.0772,
+            "shap_value": 0.3104
+          },
+          {
+            "feature": "prob_open_D",
+            "value": 0.1347,
+            "shap_value": 0.0748
+          },
+          {
+            "feature": "A_xga_ewm5",
+            "value": 0.488,
+            "shap_value": 0.048
+          }
+        ]
+      },
+      {
+        "match_id": "I1_20250216_ITA_monza_ITA_lecce",
+        "league_code": "I1",
+        "match_date": "2025-02-16",
+        "actual_score": "0-0 (D)",
+        "pred_probs_H_D_A": [
+          0.2108,
+          0.5238,
+          0.2654
+        ],
+        "predicted_class": "D",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_open_D",
+            "value": 0.3084,
+            "shap_value": 0.0952
+          },
+          {
+            "feature": "A_top2_players_xg_share_5",
+            "value": 0.7789,
+            "shap_value": 0.0626
+          },
+          {
+            "feature": "ga_ewm5_diff",
+            "value": 1.3588,
+            "shap_value": 0.056
+          },
+          {
+            "feature": "H_ga_ewm5",
+            "value": 2.7952,
+            "shap_value": 0.0473
+          },
+          {
+            "feature": "H_shots_ewm10",
+            "value": 7.6852,
+            "shap_value": 0.0453
+          }
+        ]
+      },
+      {
+        "match_id": "I1_20240825_ITA_roma_ITA_empoli",
+        "league_code": "I1",
+        "match_date": "2024-08-25",
+        "actual_score": "1-2 (A)",
+        "pred_probs_H_D_A": [
+          0.6794,
+          0.2187,
+          0.1019
+        ],
+        "predicted_class": "H",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_avg_open_H",
+            "value": 0.6347,
+            "shap_value": 0.2602
+          },
+          {
+            "feature": "prob_open_A",
+            "value": 0.1416,
+            "shap_value": 0.1712
+          },
+          {
+            "feature": "prob_open_H",
+            "value": 0.642,
+            "shap_value": 0.0817
+          },
+          {
+            "feature": "H_venue_gf_ewm5",
+            "value": 1.2056,
+            "shap_value": -0.0244
+          },
+          {
+            "feature": "public_bias_A",
+            "value": 0.0049,
+            "shap_value": 0.0212
+          }
+        ]
+      },
+      {
+        "match_id": "E0_20260504_ENG_chelsea_ENG_nottingham_forest",
+        "league_code": "E0",
+        "match_date": "2026-05-04",
+        "actual_score": "1-3 (A)",
+        "pred_probs_H_D_A": [
+          0.5071,
+          0.251,
+          0.2418
+        ],
+        "predicted_class": "H",
+        "top5_shap_drivers_for_pred_class": [
+          {
+            "feature": "prob_avg_open_H",
+            "value": 0.559,
+            "shap_value": 0.1915
+          },
+          {
+            "feature": "prob_open_A",
+            "value": null,
+            "shap_value": 0.084
+          },
+          {
+            "feature": "prob_open_H",
+            "value": null,
+            "shap_value": -0.0306
+          },
+          {
+            "feature": "rest_days_diff",
+            "value": 3.0,
+            "shap_value": 0.0178
+          },
+          {
+            "feature": "public_bias_A",
+            "value": null,
+            "shap_value": -0.0172
+          }
+        ]
+      }
+    ]
+  }
+}
