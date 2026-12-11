@@ -1,8 +1,8 @@
-# Documentación Técnica Completa — `football-360-ml` (v3.0)
+# Documentación Técnica Completa — `football-360-ml` (v4.0.0)
 
 > **Autor:** Juan Miguel Chocce Puma — Systems Engineer & BI/DS Analyst  
-> **Stack:** Python 3.12 · Pandas / PyArrow · LightGBM · PyTorch · SHAP · SciPy · Plotly · Streamlit  
-> **Estado:** Producción v3.0 verificada (`46/46` tests en fases 1–12, presupuesto rastreado `data/processed/ + models/` = `57.24 MB <= 62.0 MB`, runtime UI `8.86 MB`).
+> **Stack:** Python 3.12 · Pandas / PyArrow · LightGBM · PyTorch · UMAP / Scikit-Learn · SHAP · SciPy · Plotly · Streamlit  
+> **Estado:** Producción v4.0.0 verificada (`60/60` tests en fases 1–17, presupuesto rastreado `data/processed/ + models/` = `59.06 MB <= 62.0 MB`, archivo máximo `33.94 MB < 40 MB`, runtime UI `10.57 MB < 14 MB`).
 
 ---
 
@@ -74,8 +74,21 @@ Cinco invariantes rigen todo el repositorio:
 
 ### Fase 12 — Plataforma Streamlit Dual de 12 Vistas (`v3.0.0`) y Gate `AppTest`
 - **Contrato `ASSET_CACHE_VERSION = "v3.0.0"`:** Carga exclusiva de `17` Parquets ligeros (`8.86 MB` totales con `poisson_global.joblib`) + `app/assets/*.json` (`0.10 MB`).
-- **12 Vistas Pedagógicas:** (1) Guía Ejecutiva y Arquitectura v3.0, (2) Simulador de Partido en Vivo, (3) Laboratorio de Modelos y SHAP, (4) Monte Carlo 10k, (5) Mercado CLV y Kelly, (6) Auditoría Forense y Docs (incluyendo Metodología v3.0 y Conflictos `C1..C12`), (7) Scouting Jugadores 1v1, Prime y Top-50 (`2014–2025`), (8) Dinastías de Clubes `1993–2026`, (9) Exigencia de Ligas y Termómetro de Fichajes, (10) Radar de Promesas Sub-23 (`ML + SHAP`), (11) Compatibilidad de Fichajes y ADN de Ligas y (12) Laboratorio GOAT y Leyendas de Club (`2,630` goles).
-- **Gate Automatizado (`tests/test_phase12_ui_v3.py`):** **`46/46` tests en verde** recorriendo las `12` vistas en Modo Oscuro y Modo Claro, verificando **`20/20`** paridad AST entre `st.plotly_chart()` y `apply_stadium_plotly_layout()`, `0` colores claros hardcodeados, `0` bloques HTML escapados y `0` warnings/errores.
+- **Gate Automatizado (`tests/test_phase12_ui_v3.py`):** `46/46` tests en verde recorriendo las `12` vistas en Modo Oscuro y Modo Claro, verificando `20/20` paridad AST.
+
+### Fase 14 — Enriquecimiento Longitudinal v4.0, Granularidad Dual y Embeddings 2D/3D Offline
+- **Edad Exacta y Granularidad Dual (`src/analytics/enrich_v4_temporal_age.py`):** Cruce de `birth_date` exacto en `dim_players.parquet` (`91.84%` cobertura = `50,100` Transfermarkt + `503` ESD), auditoría y reparación de `9` colisiones de homónimos juveniles (`2` reparadas, `7` nulificadas), cálculo de `age_at_season_start` (`01-Ago`) y `age_at_season_peak` (`01-Feb`) en `player_seasons_360.parquet` (`94.19%` calificadas, rango `[15.20, 43.61]`) y `season_leaderboards_360.parquet` (`95.23%`), `5` bandas explícitas (`Galáctico`, `Estrella`, `Titular Top`, `Nivel Medio`, `Nivel Bajo`), `season_label = "YYYY/YYYY+1"` estricto en las `7` tablas estacionales y reserva exclusiva de `calendar_year = YYYY` (`1 ene – 31 dic`) en `goat_all_goals_360.parquet`.
+- **Club Seasons 360 (`club_seasons_360.parquet`):** `16,984` club-temporadas (`1993/1994–2026/2027`) con backfill de `290` filas Top-5 `2014–2016` (`1,166` club-temporadas totales con `xG`/`xGA`/`PPDA`/`deep`/`xPts`, preservando estrictamente `0` no-nulos antes de `2014`), diferenciales Local vs Visitante, trayectoria Elo, jugadores destacados e `is_prime_dynasty` (`3,300` filas).
+- **Clustering 2D/3D Offline y Curvas de Cohorte (`src/analytics/build_embeddings_clustering.py`):** `StandardScaler` estricto intra-posición (`FW=3,030`, `MF=7,831`, `DF=6,943`, `GK=1,440`) y en `1,166` club-temporadas tácticas antes de `PCA (2D)`, `UMAP (2D/3D)` y `K-Means`, obteniendo `15` arquetipos de jugadores + `4` estilos de club (`Silhouette = 0.2181–0.2990`, `Calinski-Harabasz = 592–2,767`, `PCA var = 61.6%–81.5%`). Curvas de percentiles (`17–38` años, `P10–P90`) y regresiones lineales (`npxG+xA` vs `npG+A`, `R² = 0.8152` per-90 / `0.8667` totales) y log-lineales de edad (`pico MF/DF = 25.2`, `GK = 28.5`) serializadas en `app/assets/v4_cohort_curves.json` (`65.24 KB`).
+
+### Fase 15 — Desarrollo Juvenil (*Youth-to-Prime*), *Development Lift* y Longevidad GOAT
+- **Trayectorias Sub-21 sin Sesgo de Supervivencia (`src/analytics/build_youth_development_360.py`):** `youth_development_360.parquet` (`5,142` filas, `889` jugadores con debut `<= 21`, `811` en `2014/15–2024/25`) preservando `1,415` filas `< 900 min` y `216` salidas de Top-5 (`26.63%`) en 4 arquetipos (*Estancamiento / Declive* `53.4%`, *Crecimiento Progresivo* `18.7%`, *Chispazo* `15.8%`, *Consolidado Élite* `12.1%`).
+- **Índice *Development Lift* (`club_league_development_lift_360.parquet`):** Modelo residual `Ridge(age, age², pos, initial_z, age·initial_z)` sobre `1,166` jugador-temporadas Sub-21 (penalizando salidas con piso `P10` posicional; retención `80.36%`) para `57` clubes (`n >= 8`) y `5` ligas (`D1 +0.1001`, `SP1 +0.0741`). Ordenamiento táctico monótono: *Posesión Dominante* (`+0.4935`) > *Gegenpressing Vertical* (`+0.1046`) > *Bloque Bajo* (`-0.0635`) > *Juego Directo* (`-0.1293`); correlación `avg_deep r = +0.5524`, `avg_ppda r = -0.3222`.
+- **Benchmark GOAT Dual (`src/analytics/build_goat_longevity_360.py`):** `goat_era_benchmark_360.parquet` (`386` filas, `15` leyendas `2002–2026`) con conservación exacta `Temporada` vs `Año Calendario` (`CR7=824`, `Messi=800`, `Lewandowski=629`, `Neymar=377`, `diff=0`), *Dominance Streak* (`14–15` años consecutivos) e inflación anual del umbral `P99` (`+17.0%` en `weighted_score` `2014/15–2024/25`).
+
+### Fases 16–17 — Rediseño UI/UX `v4.0.0` (14 Vistas) y Gate QA `60/60`
+- **Embudo Pedagógico de 14 Vistas (`app/streamlit_app.py` + `app/views_v4_explore.py`):** Reorganización *Simple → Complejo* (**I. Descriptivo V1–V4**, **II. Diagnóstico V5–V8**, **III. Predictivo V9–V12**, **IV. Prescriptivo y Auditoría V13–V14**) con `ASSET_CACHE_VERSION = "v4.0.0"`, carga runtime ligera de **`10.57 MB`** (`20` Parquets + `poisson_global.joblib`) y **`34/34` (`100%`)** paridad AST en `apply_stadium_plotly_layout()` cubriendo 2D, 3D (`go.Scatter3d`, `go.Surface`), Polar Pizza (`go.Barpolar`/`go.Scatterpolar`), Ternary (`go.Scatterternary`), Ridgeline y Bland-Altman.
+- **Suite Integral (`tests/test_phase16_ui_v4.py` + Fases 1–15):** **`60/60` tests en verde**, verificando las `14` vistas en Modo Oscuro y Modo Claro, `0` HTML escapado, `0` archivos prohibidos rastreados por Git, `0` rutas absolutas del SO, archivo máximo `33.94 MB < 40 MB` y peso combinado `59.06 MB <= 62.0 MB`.
 
 ---
 
@@ -85,9 +98,9 @@ Cinco invariantes rigen todo el repositorio:
 # Instalar dependencias
 pip install -r requirements.txt
 
-# Ejecutar suite completa de verificación (Fases 1 a 12 -> 46/46 PASSED)
+# Ejecutar suite completa de verificación (Fases 1 a 17 -> 60/60 PASSED)
 python -m pytest -v
 
-# Iniciar aplicación web interactiva Streamlit (12 vistas Dual Light/Dark)
+# Iniciar aplicación web interactiva Streamlit (14 vistas Dual Light/Dark)
 streamlit run app/streamlit_app.py
 ```

@@ -8,6 +8,7 @@ import re
 import plotly.graph_objects as go
 from streamlit.testing.v1 import AppTest
 
+from app.streamlit_app import NAV_SECTIONS as APP_NAV_SECTIONS
 from app.ui_theme import (
     DARK_THEME,
     LIGHT_THEME,
@@ -20,12 +21,11 @@ from src.models.common import MODELS_DIR, PROCESSED_DIR, PROJECT_ROOT
 APP_PATH = str(PROJECT_ROOT / "app" / "streamlit_app.py")
 
 NAV_SECTIONS = [
-    "1. Guía Ejecutiva y Arquitectura",
-    "2. Simulador de Partido en Vivo",
-    "3. Laboratorio de Modelos y SHAP",
-    "4. Simulador Monte Carlo (10k)",
-    "5. Mercado (CLV) y Riesgo Kelly",
-    "6. Auditoría Forense y Docs",
+    APP_NAV_SECTIONS[0],   # 1. Guía Ejecutiva y Arquitectura
+    APP_NAV_SECTIONS[10],  # 11. Simulador de Partido en Vivo
+    APP_NAV_SECTIONS[11],  # 12. Laboratorio de Modelos ML y SHAP
+    APP_NAV_SECTIONS[12],  # 13. Simulador Monte Carlo (10k)
+    APP_NAV_SECTIONS[13],  # 14. Mercado (CLV), Riesgo Kelly y Auditoría Forense
 ]
 
 HTML_TAGS_RE = re.compile(r"<(?:div|table|span|tr|td|th|style)\b", re.IGNORECASE)

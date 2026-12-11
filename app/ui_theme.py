@@ -13,6 +13,7 @@ from __future__ import annotations
 import html
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -141,19 +142,42 @@ def apply_stadium_plotly_layout(
                 "size": ann.font.size if ann.font and ann.font.size else 11,
             }
 
-    # Enforce active theme colors on bar labels, heatmap colorbars, and polar radar charts
+    # Enforce active theme colors on bar labels, colorbars, polar, 3D scene, and ternary charts
     has_polar = False
+    has_scene = False
+    has_ternary = False
     for tr in fig.data:
         if tr.type == "bar":
             tr.textfont = {"color": theme["text_primary"], "size": 11}
-        elif tr.type == "scatterpolar":
+        elif tr.type in ("scatterpolar", "barpolar"):
             has_polar = True
-        elif tr.type == "heatmap":
+        elif tr.type in ("scatter3d", "surface"):
+            has_scene = True
+            if tr.type == "surface":
+                tr.colorbar = {
+                    **(tr.colorbar.to_plotly_json() if tr.colorbar else {}),
+                    "tickfont": {"color": theme["text_secondary"]},
+                    "title": {
+                        "text": (
+                            tr.colorbar.title.text
+                            if tr.colorbar and tr.colorbar.title and tr.colorbar.title.text
+                            else "xG"
+                        ),
+                        "font": {"color": theme["text_primary"]},
+                    },
+                }
+        elif tr.type == "scatterternary":
+            has_ternary = True
+        elif tr.type in ("heatmap", "histogram2dcontour"):
             tr.colorbar = {
                 **(tr.colorbar.to_plotly_json() if tr.colorbar else {}),
                 "tickfont": {"color": theme["text_secondary"]},
                 "title": {
-                    "text": (tr.colorbar.title.text if tr.colorbar and tr.colorbar.title and tr.colorbar.title.text else "Prob. (%)"),
+                    "text": (
+                        tr.colorbar.title.text
+                        if tr.colorbar and tr.colorbar.title and tr.colorbar.title.text
+                        else "Prob. (%)"
+                    ),
                     "font": {"color": theme["text_primary"]},
                 },
             }
@@ -176,6 +200,50 @@ def apply_stadium_plotly_layout(
                 },
             }
         )
+
+    if has_scene:
+        existing_scene = fig.layout.scene.to_plotly_json() if fig.layout.scene else {}
+        scene_axis_base = {
+            "backgroundcolor": theme["bg_card"],
+            "gridcolor": theme["grid_line"],
+            "linecolor": theme["border"],
+            "zerolinecolor": theme["border"],
+            "showbackground": True,
+            "tickfont": {"color": theme["text_secondary"], "size": 10},
+        }
+        updated_scene: dict[str, Any] = {**existing_scene, "bgcolor": "rgba(0,0,0,0)"}
+        for ax_name in ("xaxis", "yaxis", "zaxis"):
+            prev_ax = existing_scene.get(ax_name, {}) if isinstance(existing_scene.get(ax_name), dict) else {}
+            prev_title = prev_ax.get("title", {})
+            if isinstance(prev_title, str):
+                title_obj: dict[str, Any] = {"text": prev_title, "font": {"color": theme["text_primary"], "size": 11}}
+            elif isinstance(prev_title, dict):
+                title_obj = {**prev_title, "font": {"color": theme["text_primary"], "size": 11}}
+            else:
+                title_obj = {"font": {"color": theme["text_primary"], "size": 11}}
+            updated_scene[ax_name] = {**prev_ax, **scene_axis_base, "title": title_obj}
+        fig.update_layout(scene=updated_scene)
+
+    if has_ternary:
+        existing_tern = fig.layout.ternary.to_plotly_json() if fig.layout.ternary else {}
+        tern_base = {
+            "gridcolor": theme["grid_line"],
+            "linecolor": theme["border"],
+            "tickfont": {"color": theme["text_secondary"], "size": 10},
+        }
+        updated_tern: dict[str, Any] = {**existing_tern, "bgcolor": "rgba(0,0,0,0)"}
+        for ax_name in ("aaxis", "baxis", "caxis"):
+            prev_ax = existing_tern.get(ax_name, {}) if isinstance(existing_tern.get(ax_name), dict) else {}
+            prev_title = prev_ax.get("title", {})
+            if isinstance(prev_title, str):
+                title_obj = {"text": prev_title, "font": {"color": theme["text_primary"], "size": 11}}
+            elif isinstance(prev_title, dict):
+                title_obj = {**prev_title, "font": {"color": theme["text_primary"], "size": 11}}
+            else:
+                title_obj = {"font": {"color": theme["text_primary"], "size": 11}}
+            updated_tern[ax_name] = {**prev_ax, **tern_base, "title": title_obj}
+        fig.update_layout(ternary=updated_tern)
+
     return fig
 
 
@@ -290,6 +358,16 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
     [role="option"][aria-selected="true"] {{
         background-color: {bg_card} !important;
         color: {primary} !important;
+    }}
+    [data-baseweb="tag"] {{
+        background-color: {badge_bg} !important;
+        border: 1px solid {border} !important;
+        color: {text_primary} !important;
+    }}
+    [data-baseweb="tag"] span,
+    [data-baseweb="tag"] svg {{
+        color: {text_primary} !important;
+        fill: {text_primary} !important;
     }}
     [data-baseweb="tab-list"] {{
         border-bottom: 1px solid {border} !important;
@@ -648,6 +726,45 @@ def render_table_legend(items: list[tuple[str, str]], theme: dict[str, str] | No
     parts = [f"<strong>{html.escape(col)}:</strong> {html.escape(desc)}" for col, desc in items]
     block = '<div class="bp-legend"><strong>Leyenda de columnas:</strong> ' + " · ".join(parts) + "</div>"
     render_html(block)
+
+
+def add_top5_outlier_labels(
+    fig: go.Figure,
+    df: pd.DataFrame,
+    x_col: str,
+    y_col: str,
+    label_col: str,
+    theme: dict[str, str],
+    max_labels: int = 5,
+) -> go.Figure:
+    """Annotate strictly the top-N statistical outliers on dense scatter clouds (> 1,000 pts)."""
+    sub = df[[x_col, y_col, label_col]].dropna().copy()
+    if len(sub) == 0:
+        return fig
+    xv = sub[x_col].astype(float)
+    yv = sub[y_col].astype(float)
+    zx = (xv - xv.mean()) / max(float(xv.std()), 1e-6)
+    zy = (yv - yv.mean()) / max(float(yv.std()), 1e-6)
+    sub["_dist"] = np.hypot(zx, zy)
+    outliers = sub.sort_values("_dist", ascending=False).drop_duplicates(subset=[label_col]).head(max_labels)
+    for row in outliers.itertuples(index=False):
+        fig.add_annotation(
+            x=float(getattr(row, x_col)),
+            y=float(getattr(row, y_col)),
+            text=str(getattr(row, label_col)),
+            showarrow=True,
+            arrowhead=1,
+            arrowsize=0.8,
+            arrowcolor=theme["text_secondary"],
+            ax=14,
+            ay=-18,
+            font={"color": theme["text_primary"], "size": 10},
+            bgcolor=theme["bg_card"],
+            bordercolor=theme["border"],
+            borderwidth=1,
+            borderpad=2,
+        )
+    return fig
 
 
 def render_footer_author(theme: dict[str, str]) -> None:

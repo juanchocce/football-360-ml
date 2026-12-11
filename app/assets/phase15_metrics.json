@@ -1,0 +1,745 @@
+{
+  "phase": "Phase 15 — Youth-to-Prime Longitudinal Engine, Club/League Development Lift & GOAT Longevity Benchmark",
+  "step2_elapsed_seconds": 3.91,
+  "storage_audit": {
+    "processed_mb": 57.29,
+    "models_mb": 1.76,
+    "total_combined_mb": 59.05,
+    "phase15_new_artifacts_mb": 0.3097,
+    "budget_limit_mb": 62.0,
+    "remaining_headroom_mb": 2.95,
+    "under_62mb_limit": true,
+    "phase15_parquets_mb": {
+      "youth_development_360.parquet": 0.2442,
+      "club_league_development_lift_360.parquet": 0.0224,
+      "goat_era_benchmark_360.parquet": 0.0431
+    }
+  },
+  "step1_youth_and_lift": {
+    "step": "Phase 15 Step 1 — Youth-to-Prime Trajectories & Club/League Development Lift",
+    "elapsed_seconds": 5.19,
+    "youth_development_360": {
+      "file": "youth_development_360.parquet",
+      "rows": 5142,
+      "cols": 38,
+      "size_mb": 0.2442,
+      "unique_u21_players_total": 889,
+      "unique_u21_players_2014_2024_with_followup": 811,
+      "unqualified_low_minute_rows_preserved": 1415,
+      "dropped_from_top5_players_2014_2024": 216,
+      "dropped_from_top5_pct": 26.63,
+      "archetype_counts_all_players": {
+        "Estancamiento / Declive": 489,
+        "Crecimiento Progresivo": 174,
+        "Chispazo (One-Season Wonder)": 128,
+        "Consolidado Élite (Sustained Prime)": 98
+      },
+      "archetype_counts_2014_2024": {
+        "Estancamiento / Declive": 433,
+        "Crecimiento Progresivo": 152,
+        "Chispazo (One-Season Wonder)": 128,
+        "Consolidado Élite (Sustained Prime)": 98
+      },
+      "archetype_exemplars": {
+        "Consolidado Élite (Sustained Prime)": [
+          "Raphael Guerreiro (debut 2014/2015, peak Z=4.50, elite=8y)",
+          "Achraf Hakimi (debut 2018/2019, peak Z=4.47, elite=4y)",
+          "Bruno Fernandes (debut 2014/2015, peak Z=4.43, elite=8y)",
+          "Michael Olise (debut 2021/2022, peak Z=4.04, elite=5y)"
+        ],
+        "Crecimiento Progresivo": [
+          "Tom Bischof (debut 2024/2025, peak Z=2.55, elite=1y)",
+          "Amine Gouiri (debut 2020/2021, peak Z=2.31, elite=2y)",
+          "Jeremie Frimpong (debut 2021/2022, peak Z=1.90, elite=2y)",
+          "Marcus Thuram (debut 2017/2018, peak Z=1.86, elite=2y)"
+        ],
+        "Chispazo (One-Season Wonder)": [
+          "Colin Dagba (debut 2018/2019, peak Z=3.02, elite=2y)",
+          "Paco Alcácer (debut 2014/2015, peak Z=3.00, elite=2y)",
+          "Warren Zaïre-Emery (debut 2023/2024, peak Z=2.68, elite=1y)",
+          "Rayan Ait Nouri (debut 2019/2020, peak Z=2.65, elite=1y)"
+        ],
+        "Estancamiento / Declive": [
+          "Harvey Elliott (debut 2022/2023, peak Z=2.20, elite=1y)",
+          "Adama Traoré (debut 2014/2015, peak Z=2.07, elite=1y)",
+          "Ismail Jakobs (debut 2019/2020, peak Z=1.79, elite=2y)",
+          "Cengiz Ünder (debut 2017/2018, peak Z=1.76, elite=2y)"
+        ]
+      }
+    },
+    "club_league_development_lift_360": {
+      "file": "club_league_development_lift_360.parquet",
+      "rows": 62,
+      "cols": 25,
+      "size_mb": 0.0224,
+      "u21_observations_modeled": 1166,
+      "overall_retention_rate_pct": 80.36,
+      "baseline_model_r2": 0.0441,
+      "baseline_model_coefficients": {
+        "pos_DF": -0.10551,
+        "pos_FW": 0.04932,
+        "pos_GK": 0.05256,
+        "pos_MF": 0.00363,
+        "age": -0.19415,
+        "age_sq": 0.00494,
+        "initial_z": 0.19733,
+        "age_x_z": -0.0194
+      },
+      "clubs_qualified_count": 57,
+      "leagues_qualified_count": 5,
+      "top10_clubs": [
+        {
+          "entity_name": "Bayern Munich",
+          "league_code": "D1",
+          "n_u21_seasons": 12,
+          "development_lift_z": 0.8334,
+          "development_lift_eb_z": 0.5883,
+          "retention_rate_pct": 100.0,
+          "dominant_club_archetype": "Posesión Dominante"
+        },
+        {
+          "entity_name": "Real Madrid",
+          "league_code": "SP1",
+          "n_u21_seasons": 12,
+          "development_lift_z": 0.5485,
+          "development_lift_eb_z": 0.3872,
+          "retention_rate_pct": 100.0,
+          "dominant_club_archetype": "Posesión Dominante"
+        },
+        {
+          "entity_name": "Paris Saint Germain",
+          "league_code": "F1",
+          "n_u21_seasons": 20,
+          "development_lift_z": 0.5351,
+          "development_lift_eb_z": 0.4281,
+          "retention_rate_pct": 100.0,
+          "dominant_club_archetype": "Posesión Dominante"
+        },
+        {
+          "entity_name": "Sassuolo",
+          "league_code": "I1",
+          "n_u21_seasons": 16,
+          "development_lift_z": 0.5034,
+          "development_lift_eb_z": 0.3835,
+          "retention_rate_pct": 93.75,
+          "dominant_club_archetype": "Bloque Bajo Contragolpeador"
+        },
+        {
+          "entity_name": "Hoffenheim",
+          "league_code": "D1",
+          "n_u21_seasons": 18,
+          "development_lift_z": 0.4103,
+          "development_lift_eb_z": 0.3211,
+          "retention_rate_pct": 88.8889,
+          "dominant_club_archetype": "Gegenpressing Vertical"
+        },
+        {
+          "entity_name": "Arsenal",
+          "league_code": "E0",
+          "n_u21_seasons": 16,
+          "development_lift_z": 0.3758,
+          "development_lift_eb_z": 0.2863,
+          "retention_rate_pct": 93.75,
+          "dominant_club_archetype": "Gegenpressing Vertical"
+        },
+        {
+          "entity_name": "Schalke 04",
+          "league_code": "D1",
+          "n_u21_seasons": 19,
+          "development_lift_z": 0.3685,
+          "development_lift_eb_z": 0.2917,
+          "retention_rate_pct": 84.2105,
+          "dominant_club_archetype": "Bloque Bajo Contragolpeador"
+        },
+        {
+          "entity_name": "Fiorentina",
+          "league_code": "I1",
+          "n_u21_seasons": 11,
+          "development_lift_z": 0.3439,
+          "development_lift_eb_z": 0.2364,
+          "retention_rate_pct": 100.0,
+          "dominant_club_archetype": "Gegenpressing Vertical"
+        },
+        {
+          "entity_name": "Valencia",
+          "league_code": "SP1",
+          "n_u21_seasons": 20,
+          "development_lift_z": 0.3419,
+          "development_lift_eb_z": 0.2735,
+          "retention_rate_pct": 90.0,
+          "dominant_club_archetype": "Bloque Bajo Contragolpeador"
+        },
+        {
+          "entity_name": "Borussia Dortmund",
+          "league_code": "D1",
+          "n_u21_seasons": 22,
+          "development_lift_z": 0.3105,
+          "development_lift_eb_z": 0.253,
+          "retention_rate_pct": 86.3636,
+          "dominant_club_archetype": "Gegenpressing Vertical"
+        }
+      ],
+      "bottom5_clubs": [
+        {
+          "entity_name": "Marseille",
+          "league_code": "F1",
+          "n_u21_seasons": 12,
+          "development_lift_z": -0.3983,
+          "retention_rate_pct": 91.6667
+        },
+        {
+          "entity_name": "Bologna",
+          "league_code": "I1",
+          "n_u21_seasons": 14,
+          "development_lift_z": -0.4167,
+          "retention_rate_pct": 78.5714
+        },
+        {
+          "entity_name": "Saint-Etienne",
+          "league_code": "F1",
+          "n_u21_seasons": 14,
+          "development_lift_z": -0.43,
+          "retention_rate_pct": 57.1429
+        },
+        {
+          "entity_name": "Bordeaux",
+          "league_code": "F1",
+          "n_u21_seasons": 23,
+          "development_lift_z": -0.4794,
+          "retention_rate_pct": 60.8696
+        },
+        {
+          "entity_name": "Southampton",
+          "league_code": "E0",
+          "n_u21_seasons": 13,
+          "development_lift_z": -0.7514,
+          "retention_rate_pct": 38.4615
+        }
+      ],
+      "leagues_ranking": [
+        {
+          "entity_name": "Bundesliga",
+          "league_code": "D1",
+          "n_u21_seasons": 242,
+          "development_lift_z": 0.1001,
+          "retention_rate_pct": 79.7521,
+          "pace_intensity_index": 66.779,
+          "technical_possession_index": 44.9897
+        },
+        {
+          "entity_name": "La Liga",
+          "league_code": "SP1",
+          "n_u21_seasons": 188,
+          "development_lift_z": 0.0741,
+          "retention_rate_pct": 81.9149,
+          "pace_intensity_index": 51.4913,
+          "technical_possession_index": 37.5639
+        },
+        {
+          "entity_name": "Serie A",
+          "league_code": "I1",
+          "n_u21_seasons": 199,
+          "development_lift_z": 0.0169,
+          "retention_rate_pct": 80.402,
+          "pace_intensity_index": 53.945,
+          "technical_possession_index": 37.491
+        },
+        {
+          "entity_name": "Premier League",
+          "league_code": "E0",
+          "n_u21_seasons": 187,
+          "development_lift_z": -0.0033,
+          "retention_rate_pct": 80.2139,
+          "pace_intensity_index": 54.7843,
+          "technical_possession_index": 53.1529
+        },
+        {
+          "entity_name": "Ligue 1",
+          "league_code": "F1",
+          "n_u21_seasons": 350,
+          "development_lift_z": -0.1169,
+          "retention_rate_pct": 80.0,
+          "pace_intensity_index": 50.3081,
+          "technical_possession_index": 71.209
+        }
+      ],
+      "tactical_correlations_with_club_lift": {
+        "pace_intensity_index": 0.1437,
+        "technical_possession_index": -0.2854,
+        "avg_ppda": -0.3222,
+        "avg_deep": 0.5524,
+        "avg_xg_diff_pg": 0.5246
+      },
+      "club_lift_by_tactical_archetype": {
+        "Bloque Bajo Contragolpeador": {
+          "count": 25,
+          "mean": -0.0635
+        },
+        "Gegenpressing Vertical": {
+          "count": 18,
+          "mean": 0.1046
+        },
+        "Juego Directo Físico": {
+          "count": 9,
+          "mean": -0.1293
+        },
+        "Posesión Dominante": {
+          "count": 5,
+          "mean": 0.4935
+        }
+      }
+    }
+  },
+  "step2_goat_longevity_benchmark": {
+    "file": "goat_era_benchmark_360.parquet",
+    "rows": 386,
+    "cols": 48,
+    "size_mb": 0.0431,
+    "granularity_counts": {
+      "season": 198,
+      "calendar_year": 176,
+      "cohort_p99_season": 12
+    },
+    "pantheon_players_count": 15,
+    "goat_goal_conservation_season_vs_calendar": {
+      "Cristiano Ronaldo": {
+        "season_total": 824,
+        "calendar_year_total": 824,
+        "diff": 0
+      },
+      "Lionel Messi": {
+        "season_total": 800,
+        "calendar_year_total": 800,
+        "diff": 0
+      },
+      "Robert Lewandowski": {
+        "season_total": 629,
+        "calendar_year_total": 629,
+        "diff": 0
+      },
+      "Neymar": {
+        "season_total": 377,
+        "calendar_year_total": 377,
+        "diff": 0
+      }
+    },
+    "pantheon_longevity_ranking": [
+      {
+        "player_id": 2097,
+        "player": "Lionel Messi",
+        "is_core_goat": true,
+        "consecutive_galactic_seasons": 14,
+        "consecutive_galactic_seasons_top5": 7,
+        "consecutive_top_tier_seasons": 9,
+        "longevity_elite_years": 19,
+        "peak_1yr_zscore": 4.6613,
+        "peak_3yr_intensity": 4.1811,
+        "prime_intensity_vs_longevity": 1.1003,
+        "longevity_dominance_score": 97.17,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 69,
+        "peak_season_label": "2011/2012",
+        "peak_calendar_year_goals": 79,
+        "peak_calendar_year_label": "2012"
+      },
+      {
+        "player_id": 2371,
+        "player": "Cristiano Ronaldo",
+        "is_core_goat": true,
+        "consecutive_galactic_seasons": 15,
+        "consecutive_galactic_seasons_top5": 4,
+        "consecutive_top_tier_seasons": 8,
+        "longevity_elite_years": 19,
+        "peak_1yr_zscore": 3.8167,
+        "peak_3yr_intensity": 2.7971,
+        "prime_intensity_vs_longevity": 0.7361,
+        "longevity_dominance_score": 84.86,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 63,
+        "peak_season_label": "2011/2012",
+        "peak_calendar_year_goals": 59,
+        "peak_calendar_year_label": "2013"
+      },
+      {
+        "player_id": 227,
+        "player": "Robert Lewandowski",
+        "is_core_goat": true,
+        "consecutive_galactic_seasons": 12,
+        "consecutive_galactic_seasons_top5": 9,
+        "consecutive_top_tier_seasons": 12,
+        "longevity_elite_years": 16,
+        "peak_1yr_zscore": 3.2241,
+        "peak_3yr_intensity": 3.0106,
+        "prime_intensity_vs_longevity": 0.9408,
+        "longevity_dominance_score": 80.95,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 54,
+        "peak_season_label": "2019/2020",
+        "peak_calendar_year_goals": 58,
+        "peak_calendar_year_label": "2021"
+      },
+      {
+        "player_id": 3423,
+        "player": "Kylian Mbappé",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 10,
+        "consecutive_galactic_seasons_top5": 10,
+        "consecutive_top_tier_seasons": 10,
+        "longevity_elite_years": 10,
+        "peak_1yr_zscore": 3.6824,
+        "peak_3yr_intensity": 3.3907,
+        "prime_intensity_vs_longevity": 1.6953,
+        "longevity_dominance_score": 68.81,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 33,
+        "peak_season_label": "2018/2019",
+        "peak_calendar_year_goals": 39,
+        "peak_calendar_year_label": "2025"
+      },
+      {
+        "player_id": 2099,
+        "player": "Neymar",
+        "is_core_goat": true,
+        "consecutive_galactic_seasons": 4,
+        "consecutive_galactic_seasons_top5": 3,
+        "consecutive_top_tier_seasons": 9,
+        "longevity_elite_years": 13,
+        "peak_1yr_zscore": 4.0723,
+        "peak_3yr_intensity": 3.8343,
+        "prime_intensity_vs_longevity": 1.4747,
+        "longevity_dominance_score": 67.05,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 40,
+        "peak_season_label": "2011/2012",
+        "peak_calendar_year_goals": 43,
+        "peak_calendar_year_label": "2012"
+      },
+      {
+        "player_id": 447,
+        "player": "Kevin De Bruyne",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 3,
+        "consecutive_galactic_seasons_top5": 3,
+        "consecutive_top_tier_seasons": 6,
+        "longevity_elite_years": 10,
+        "peak_1yr_zscore": 4.6695,
+        "peak_3yr_intensity": 4.3164,
+        "prime_intensity_vs_longevity": 2.1582,
+        "longevity_dominance_score": 63.58,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 15,
+        "peak_season_label": "2021/2022",
+        "peak_calendar_year_goals": 13,
+        "peak_calendar_year_label": "2022"
+      },
+      {
+        "player_id": 1250,
+        "player": "Mohamed Salah",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 4,
+        "consecutive_galactic_seasons_top5": 4,
+        "consecutive_top_tier_seasons": 12,
+        "longevity_elite_years": 12,
+        "peak_1yr_zscore": 2.7568,
+        "peak_3yr_intensity": 2.5977,
+        "prime_intensity_vs_longevity": 1.0824,
+        "longevity_dominance_score": 54.12,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 32,
+        "peak_season_label": "2017/2018",
+        "peak_calendar_year_goals": 28,
+        "peak_calendar_year_label": "2018"
+      },
+      {
+        "player_id": 647,
+        "player": "Harry Kane",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 4,
+        "consecutive_galactic_seasons_top5": 4,
+        "consecutive_top_tier_seasons": 12,
+        "longevity_elite_years": 12,
+        "peak_1yr_zscore": 2.8403,
+        "peak_3yr_intensity": 2.5768,
+        "prime_intensity_vs_longevity": 1.0737,
+        "longevity_dominance_score": 53.93,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 36,
+        "peak_season_label": "2023/2024",
+        "peak_calendar_year_goals": 38,
+        "peak_calendar_year_label": "2023"
+      },
+      {
+        "player_id": 224,
+        "player": "Thomas Müller",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 4,
+        "consecutive_galactic_seasons_top5": 4,
+        "consecutive_top_tier_seasons": 10,
+        "longevity_elite_years": 10,
+        "peak_1yr_zscore": 3.3038,
+        "peak_3yr_intensity": 3.0052,
+        "prime_intensity_vs_longevity": 1.5026,
+        "longevity_dominance_score": 53.85,
+        "dominance_archetype": "Dinastía Sostenida (10+ años)",
+        "peak_season_goals": 20,
+        "peak_season_label": "2015/2016",
+        "peak_calendar_year_goals": 12,
+        "peak_calendar_year_label": "2020"
+      },
+      {
+        "player_id": 2098,
+        "player": "Luis Suárez",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 6,
+        "consecutive_galactic_seasons_top5": 6,
+        "consecutive_top_tier_seasons": 7,
+        "longevity_elite_years": 7,
+        "peak_1yr_zscore": 3.2115,
+        "peak_3yr_intensity": 3.004,
+        "prime_intensity_vs_longevity": 2.1457,
+        "longevity_dominance_score": 51.85,
+        "dominance_archetype": "Élite Prolongada (6–9 años)",
+        "peak_season_goals": 40,
+        "peak_season_label": "2015/2016",
+        "peak_calendar_year_goals": 26,
+        "peak_calendar_year_label": "2018"
+      },
+      {
+        "player_id": 2370,
+        "player": "Karim Benzema",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 3,
+        "consecutive_galactic_seasons_top5": 3,
+        "consecutive_top_tier_seasons": 9,
+        "longevity_elite_years": 9,
+        "peak_1yr_zscore": 3.1657,
+        "peak_3yr_intensity": 2.8273,
+        "prime_intensity_vs_longevity": 1.5707,
+        "longevity_dominance_score": 48.4,
+        "dominance_archetype": "Élite Prolongada (6–9 años)",
+        "peak_season_goals": 27,
+        "peak_season_label": "2021/2022",
+        "peak_calendar_year_goals": 30,
+        "peak_calendar_year_label": "2021"
+      },
+      {
+        "player_id": 8260,
+        "player": "Erling Haaland",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 7,
+        "consecutive_galactic_seasons_top5": 7,
+        "consecutive_top_tier_seasons": 7,
+        "longevity_elite_years": 7,
+        "peak_1yr_zscore": 2.5492,
+        "peak_3yr_intensity": 2.3911,
+        "prime_intensity_vs_longevity": 1.7079,
+        "longevity_dominance_score": 48.33,
+        "dominance_archetype": "Élite Prolongada (6–9 años)",
+        "peak_season_goals": 36,
+        "peak_season_label": "2022/2023",
+        "peak_calendar_year_goals": 30,
+        "peak_calendar_year_label": "2021"
+      },
+      {
+        "player_id": 619,
+        "player": "Sergio Agüero",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 6,
+        "consecutive_galactic_seasons_top5": 6,
+        "consecutive_top_tier_seasons": 6,
+        "longevity_elite_years": 6,
+        "peak_1yr_zscore": 2.8155,
+        "peak_3yr_intensity": 2.7085,
+        "prime_intensity_vs_longevity": 2.2571,
+        "longevity_dominance_score": 47.28,
+        "dominance_archetype": "Élite Prolongada (6–9 años)",
+        "peak_season_goals": 26,
+        "peak_season_label": "2014/2015",
+        "peak_calendar_year_goals": 22,
+        "peak_calendar_year_label": "2019"
+      },
+      {
+        "player_id": 318,
+        "player": "Pierre-Emerick Aubameyang",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 4,
+        "consecutive_galactic_seasons_top5": 4,
+        "consecutive_top_tier_seasons": 6,
+        "longevity_elite_years": 9,
+        "peak_1yr_zscore": 2.6538,
+        "peak_3yr_intensity": 2.3315,
+        "prime_intensity_vs_longevity": 1.2953,
+        "longevity_dominance_score": 45.92,
+        "dominance_archetype": "Élite Prolongada (6–9 años)",
+        "peak_season_goals": 31,
+        "peak_season_label": "2016/2017",
+        "peak_calendar_year_goals": 23,
+        "peak_calendar_year_label": "2018"
+      },
+      {
+        "player_id": 3294,
+        "player": "Edinson Cavani",
+        "is_core_goat": false,
+        "consecutive_galactic_seasons": 4,
+        "consecutive_galactic_seasons_top5": 4,
+        "consecutive_top_tier_seasons": 7,
+        "longevity_elite_years": 7,
+        "peak_1yr_zscore": 3.5819,
+        "peak_3yr_intensity": 2.5764,
+        "prime_intensity_vs_longevity": 1.8403,
+        "longevity_dominance_score": 44.2,
+        "dominance_archetype": "Élite Prolongada (6–9 años)",
+        "peak_season_goals": 35,
+        "peak_season_label": "2016/2017",
+        "peak_calendar_year_goals": 19,
+        "peak_calendar_year_label": "2017"
+      }
+    ],
+    "p99_cohort_evolution": [
+      {
+        "season_start_year": 2014,
+        "season_label": "2014/2015",
+        "cohort_n_qualified": 1630,
+        "cohort_p99_zscore": 2.8065,
+        "cohort_p95_zscore": 1.8299,
+        "cohort_p99_weighted_score": 3.4263,
+        "cohort_p99_goals": 18.0,
+        "cohort_p99_npxg_xa_90": 0.7549,
+        "p99_inflation_vs_2014_pct": 0.0,
+        "p99_zscore_inflation_vs_2014_pct": 0.0
+      },
+      {
+        "season_start_year": 2015,
+        "season_label": "2015/2016",
+        "cohort_n_qualified": 1615,
+        "cohort_p99_zscore": 3.0408,
+        "cohort_p95_zscore": 1.7275,
+        "cohort_p99_weighted_score": 3.7013,
+        "cohort_p99_goals": 19.0,
+        "cohort_p99_npxg_xa_90": 0.7926,
+        "p99_inflation_vs_2014_pct": 8.0261,
+        "p99_zscore_inflation_vs_2014_pct": 8.3489
+      },
+      {
+        "season_start_year": 2016,
+        "season_label": "2016/2017",
+        "cohort_n_qualified": 1608,
+        "cohort_p99_zscore": 2.9504,
+        "cohort_p95_zscore": 1.8028,
+        "cohort_p99_weighted_score": 3.7022,
+        "cohort_p99_goals": 22.86,
+        "cohort_p99_npxg_xa_90": 0.8156,
+        "p99_inflation_vs_2014_pct": 8.0537,
+        "p99_zscore_inflation_vs_2014_pct": 5.1263
+      },
+      {
+        "season_start_year": 2017,
+        "season_label": "2017/2018",
+        "cohort_n_qualified": 1609,
+        "cohort_p99_zscore": 2.8042,
+        "cohort_p95_zscore": 1.7605,
+        "cohort_p99_weighted_score": 3.6818,
+        "cohort_p99_goals": 19.0,
+        "cohort_p99_npxg_xa_90": 0.8285,
+        "p99_inflation_vs_2014_pct": 7.4582,
+        "p99_zscore_inflation_vs_2014_pct": -0.0796
+      },
+      {
+        "season_start_year": 2018,
+        "season_label": "2018/2019",
+        "cohort_n_qualified": 1589,
+        "cohort_p99_zscore": 2.7522,
+        "cohort_p95_zscore": 1.7741,
+        "cohort_p99_weighted_score": 3.7723,
+        "cohort_p99_goals": 18.12,
+        "cohort_p99_npxg_xa_90": 0.8243,
+        "p99_inflation_vs_2014_pct": 10.0993,
+        "p99_zscore_inflation_vs_2014_pct": -1.9343
+      },
+      {
+        "season_start_year": 2019,
+        "season_label": "2019/2020",
+        "cohort_n_qualified": 1543,
+        "cohort_p99_zscore": 2.8905,
+        "cohort_p95_zscore": 1.7014,
+        "cohort_p99_weighted_score": 4.0105,
+        "cohort_p99_goals": 18.0,
+        "cohort_p99_npxg_xa_90": 0.882,
+        "p99_inflation_vs_2014_pct": 17.0523,
+        "p99_zscore_inflation_vs_2014_pct": 2.9951
+      },
+      {
+        "season_start_year": 2020,
+        "season_label": "2020/2021",
+        "cohort_n_qualified": 1624,
+        "cohort_p99_zscore": 2.8793,
+        "cohort_p95_zscore": 1.7417,
+        "cohort_p99_weighted_score": 3.512,
+        "cohort_p99_goals": 20.0,
+        "cohort_p99_npxg_xa_90": 0.7982,
+        "p99_inflation_vs_2014_pct": 2.5008,
+        "p99_zscore_inflation_vs_2014_pct": 2.5933
+      },
+      {
+        "season_start_year": 2021,
+        "season_label": "2021/2022",
+        "cohort_n_qualified": 1618,
+        "cohort_p99_zscore": 2.8725,
+        "cohort_p95_zscore": 1.7531,
+        "cohort_p99_weighted_score": 3.5204,
+        "cohort_p99_goals": 17.83,
+        "cohort_p99_npxg_xa_90": 0.8242,
+        "p99_inflation_vs_2014_pct": 2.7484,
+        "p99_zscore_inflation_vs_2014_pct": 2.3523
+      },
+      {
+        "season_start_year": 2022,
+        "season_label": "2022/2023",
+        "cohort_n_qualified": 1607,
+        "cohort_p99_zscore": 2.7655,
+        "cohort_p95_zscore": 1.7159,
+        "cohort_p99_weighted_score": 3.6944,
+        "cohort_p99_goals": 18.0,
+        "cohort_p99_npxg_xa_90": 0.8528,
+        "p99_inflation_vs_2014_pct": 7.8247,
+        "p99_zscore_inflation_vs_2014_pct": -1.4586
+      },
+      {
+        "season_start_year": 2023,
+        "season_label": "2023/2024",
+        "cohort_n_qualified": 1597,
+        "cohort_p99_zscore": 2.5697,
+        "cohort_p95_zscore": 1.7455,
+        "cohort_p99_weighted_score": 3.8939,
+        "cohort_p99_goals": 19.0,
+        "cohort_p99_npxg_xa_90": 0.8686,
+        "p99_inflation_vs_2014_pct": 13.6485,
+        "p99_zscore_inflation_vs_2014_pct": -8.4379
+      },
+      {
+        "season_start_year": 2024,
+        "season_label": "2024/2025",
+        "cohort_n_qualified": 1549,
+        "cohort_p99_zscore": 2.7602,
+        "cohort_p95_zscore": 1.7912,
+        "cohort_p99_weighted_score": 4.0101,
+        "cohort_p99_goals": 19.52,
+        "cohort_p99_npxg_xa_90": 0.9199,
+        "p99_inflation_vs_2014_pct": 17.0408,
+        "p99_zscore_inflation_vs_2014_pct": -1.6479
+      },
+      {
+        "season_start_year": 2025,
+        "season_label": "2025/2026",
+        "cohort_n_qualified": 1567,
+        "cohort_p99_zscore": 2.7112,
+        "cohort_p95_zscore": 1.7387,
+        "cohort_p99_weighted_score": 3.394,
+        "cohort_p99_goals": 16.0,
+        "cohort_p99_npxg_xa_90": 0.8398,
+        "p99_inflation_vs_2014_pct": -0.9416,
+        "p99_zscore_inflation_vs_2014_pct": -3.3952
+      }
+    ]
+  }
+}

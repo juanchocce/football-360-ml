@@ -1,0 +1,567 @@
+{
+  "phase": "Phase 14 — Longitudinal v4.0 Enrichment, Dual Temporal Granularity & Offline 2D/3D Embeddings",
+  "step2_elapsed_seconds": 166.91,
+  "storage_audit": {
+    "processed_mb": 56.99,
+    "models_mb": 1.76,
+    "total_combined_mb": 58.75,
+    "budget_limit_mb": 62.0,
+    "delta_vs_v3_baseline_mb": 1.51,
+    "remaining_headroom_mb": 3.25,
+    "under_62mb_limit": true,
+    "v4_cohort_curves_kb": 65.24,
+    "processed_files_mb": {
+      "club_career_360.parquet": 0.091,
+      "club_seasons_360.parquet": 0.9651,
+      "dim_players.parquet": 1.9389,
+      "error_diagnostics.parquet": 0.0204,
+      "goat_all_goals_360.parquet": 0.0525,
+      "league_dna_360.parquet": 0.0745,
+      "league_thresholds_360.parquet": 0.0369,
+      "matches_canonical.parquet": 33.9383,
+      "mc_season_simulations.parquet": 0.0253,
+      "player_appearances_top5.parquet": 8.573,
+      "player_career_360.parquet": 0.901,
+      "player_league_fit_matrix.parquet": 0.4677,
+      "player_seasons_360.parquet": 3.8927,
+      "player_shot_dna.parquet": 0.3523,
+      "player_transfers_impact.parquet": 0.2811,
+      "prescriptive_backtest.parquet": 0.0231,
+      "season_leaderboards_360.parquet": 0.1966,
+      "sub23_prospects_360.parquet": 0.4234,
+      "team_elo_current.parquet": 0.0299,
+      "team_xg_logs.parquet": 2.2749,
+      "test_predictions_2024_2026.parquet": 2.4266
+    },
+    "models_files_mb": {
+      "lgbm_global_hybrid.joblib": 0.6166,
+      "lgbm_global_stats.joblib": 0.6037,
+      "lgbm_top5_xg.joblib": 0.2592,
+      "nn_top5_embeddings.pt": 0.1681,
+      "poisson_global.joblib": 0.0017,
+      "sub23_crack_lgbm.joblib": 0.1108
+    }
+  },
+  "step1_temporal_age_clubs": {
+    "step": "Phase 14 Step 1 — Temporal Granularity, Exact Seasonal Age & Club Seasons 360",
+    "elapsed_seconds": 20.91,
+    "dim_players": {
+      "dim_players_rows": 55090,
+      "dim_players_size_mb": 1.9389,
+      "birth_date_from_tm": 50100,
+      "birth_date_from_esd": 503,
+      "birth_date_total_non_null": 50596,
+      "birth_date_coverage_pct": 91.84,
+      "homonym_collisions_detected": 9,
+      "homonym_collisions_repaired": 2,
+      "homonym_collisions_nullified": 7,
+      "homonym_audit_log": [
+        {
+          "player_name": "Alejandro Gómez",
+          "old_birth_date": "2002-01-31",
+          "new_birth_date": null,
+          "action": "nullified_ambiguous_homonym"
+        },
+        {
+          "player_name": "Abdoulaye Diaby",
+          "old_birth_date": "2000-07-04",
+          "new_birth_date": null,
+          "action": "nullified_ambiguous_homonym"
+        },
+        {
+          "player_name": "Javi López",
+          "old_birth_date": "2002-03-25",
+          "new_birth_date": "1986-01-21",
+          "action": "repaired"
+        },
+        {
+          "player_name": "Tiago",
+          "old_birth_date": "2005-04-08",
+          "new_birth_date": null,
+          "action": "nullified_ambiguous_homonym"
+        },
+        {
+          "player_name": "Caio",
+          "old_birth_date": "2000-12-15",
+          "new_birth_date": null,
+          "action": "nullified_ambiguous_homonym"
+        },
+        {
+          "player_name": "Manuel Sánchez",
+          "old_birth_date": "2006-02-06",
+          "new_birth_date": null,
+          "action": "nullified_ambiguous_homonym"
+        },
+        {
+          "player_name": "Marlon Santos",
+          "old_birth_date": "2005-01-11",
+          "new_birth_date": null,
+          "action": "nullified_ambiguous_homonym"
+        },
+        {
+          "player_name": "Roger",
+          "old_birth_date": "2008-04-29",
+          "new_birth_date": null,
+          "action": "nullified_ambiguous_homonym"
+        },
+        {
+          "player_name": "Luisinho",
+          "old_birth_date": "2006-08-16",
+          "new_birth_date": "1985-05-05",
+          "action": "repaired"
+        }
+      ]
+    },
+    "players": {
+      "player_seasons_360": {
+        "rows": 33223,
+        "cols": 71,
+        "size_mb": 3.3982,
+        "birth_date_coverage_pct": 93.34,
+        "qualified_birth_date_coverage_pct": 94.19,
+        "age_at_season_start_min": 14.7,
+        "age_at_season_start_max": 43.1,
+        "age_at_season_peak_min": 15.2,
+        "age_at_season_peak_max": 43.61,
+        "qualified_age_start_min": 15.75,
+        "qualified_age_peak_max": 43.61,
+        "performance_band_v4_counts": {
+          "Nivel Medio": 9529,
+          "Nivel Bajo": 9521,
+          "Muestra Insuficiente": 9401,
+          "Titular Top": 3575,
+          "Estrella": 955,
+          "Galáctico": 242
+        }
+      },
+      "season_leaderboards_360": {
+        "rows": 1446,
+        "cols": 46,
+        "size_mb": 0.1581,
+        "birth_date_coverage_pct": 95.23,
+        "age_at_season_start_min": 17.05,
+        "age_at_season_peak_max": 40.33,
+        "performance_band_v4_counts": {
+          "Estrella": 460,
+          "Nivel Bajo": 303,
+          "Nivel Medio": 254,
+          "Galáctico": 229,
+          "Titular Top": 200
+        }
+      }
+    },
+    "club_seasons_360": {
+      "rows": 16984,
+      "cols": 55,
+      "size_mb": 0.933,
+      "season_min": 1993,
+      "season_max": 2026,
+      "xg_non_null_rows": 1166,
+      "xg_2014_2016_backfilled_rows": 290,
+      "xg_pre_2014_non_null_rows": 0,
+      "ppda_pre_2014_non_null_rows": 0,
+      "standout_players_covered_rows": 1166,
+      "prime_dynasty_rows": 3300
+    },
+    "other_temporal_tables": {
+      "league_dna_360.parquet": {
+        "rows": 948,
+        "cols": 46,
+        "size_mb": 0.0745
+      },
+      "league_thresholds_360.parquet": {
+        "rows": 907,
+        "cols": 20,
+        "size_mb": 0.0369
+      },
+      "sub23_prospects_360.parquet": {
+        "rows": 5481,
+        "cols": 41,
+        "size_mb": 0.4234
+      },
+      "goat_all_goals_360.parquet": {
+        "rows": 2630,
+        "cols": 25,
+        "size_mb": 0.0525,
+        "calendar_year_min": 2002,
+        "calendar_year_max": 2026
+      }
+    },
+    "storage_snapshot_mb": {
+      "processed_mb": 56.42,
+      "models_mb": 1.76,
+      "combined_mb": 58.18
+    }
+  },
+  "step2_player_embeddings_clustering": {
+    "total_qualified_embedded": 19244,
+    "total_archetypes": 15,
+    "player_seasons_360_size_mb": 3.8927,
+    "season_leaderboards_360_size_mb": 0.1966,
+    "by_position": {
+      "FW": {
+        "n_samples": 3030,
+        "n_clusters": 4,
+        "features": [
+          "npxg_90",
+          "xa_90",
+          "shots_90",
+          "key_passes_90",
+          "xg_buildup_90",
+          "creative_share",
+          "xg_per_shot",
+          "npg_90"
+        ],
+        "pca_explained_variance_ratio": [
+          0.396,
+          0.3543
+        ],
+        "pca_cumulative_variance": 0.7503,
+        "silhouette_scaled_features": 0.2181,
+        "calinski_harabasz_scaled_features": 963.07,
+        "silhouette_umap_2d": 0.3027,
+        "silhouette_umap_3d": 0.2877,
+        "cluster_distribution": {
+          "Delantero de Referencia / Presión": 1314,
+          "Extremo Asociativo / Segundo Punta": 687,
+          "Extremo Invertido Generador": 268,
+          "Finalizador de Área": 761
+        }
+      },
+      "MF": {
+        "n_samples": 7831,
+        "n_clusters": 4,
+        "features": [
+          "npxg_90",
+          "xa_90",
+          "shots_90",
+          "key_passes_90",
+          "xg_buildup_90",
+          "xg_chain_90",
+          "buildup_share",
+          "cards_90"
+        ],
+        "pca_explained_variance_ratio": [
+          0.5051,
+          0.2166
+        ],
+        "pca_cumulative_variance": 0.7216,
+        "silhouette_scaled_features": 0.2433,
+        "calinski_harabasz_scaled_features": 2766.74,
+        "silhouette_umap_2d": 0.337,
+        "silhouette_umap_3d": 0.3126,
+        "cluster_distribution": {
+          "Interior Box-to-Box": 2641,
+          "Mediapunta Creativo": 982,
+          "Mediocentro Recuperador": 3037,
+          "Pivote Organizador": 1171
+        }
+      },
+      "DF": {
+        "n_samples": 6943,
+        "n_clusters": 4,
+        "features": [
+          "xa_90",
+          "key_passes_90",
+          "xg_buildup_90",
+          "xg_chain_90",
+          "shots_90",
+          "npxg_90",
+          "buildup_share",
+          "cards_90"
+        ],
+        "pca_explained_variance_ratio": [
+          0.4105,
+          0.2058
+        ],
+        "pca_cumulative_variance": 0.6163,
+        "silhouette_scaled_features": 0.2255,
+        "calinski_harabasz_scaled_features": 1809.84,
+        "silhouette_umap_2d": 0.3029,
+        "silhouette_umap_3d": 0.277,
+        "cluster_distribution": {
+          "Central Marcador / Bloque Bajo": 3350,
+          "Central Salida Limpia": 1303,
+          "Lateral Equilibrado / Carrilero": 1690,
+          "Lateral Profundo": 600
+        }
+      },
+      "GK": {
+        "n_samples": 1440,
+        "n_clusters": 3,
+        "features": [
+          "xg_buildup_90",
+          "xg_chain_90",
+          "cards_90",
+          "position_zscore"
+        ],
+        "pca_explained_variance_ratio": [
+          0.5349,
+          0.2694
+        ],
+        "pca_cumulative_variance": 0.8043,
+        "silhouette_scaled_features": 0.299,
+        "calinski_harabasz_scaled_features": 682.1,
+        "silhouette_umap_2d": 0.0235,
+        "silhouette_umap_3d": 0.0685,
+        "cluster_distribution": {
+          "Arquero Atajador de Élite": 739,
+          "Arquero Clásico / Bloque Exigido": 418,
+          "Arquero Líbero / Salida Jugada": 283
+        }
+      }
+    }
+  },
+  "step2_club_embeddings_clustering": {
+    "n_club_seasons_tactical": 1166,
+    "n_club_seasons_total": 16984,
+    "n_clusters": 4,
+    "features": [
+      "xg_for_pg",
+      "xg_against_pg",
+      "ppda_avg",
+      "ppda_allowed_avg",
+      "deep_avg",
+      "deep_allowed_avg"
+    ],
+    "club_seasons_360_size_mb": 0.9651,
+    "pca_explained_variance_ratio": [
+      0.6077,
+      0.2074
+    ],
+    "pca_cumulative_variance": 0.815,
+    "silhouette_scaled_features": 0.2395,
+    "calinski_harabasz_scaled_features": 592.01,
+    "silhouette_umap_2d": 0.3586,
+    "silhouette_umap_3d": 0.3407,
+    "cluster_distribution": {
+      "Posesión Dominante": 96,
+      "Gegenpressing Vertical": 297,
+      "Bloque Bajo Contragolpeador": 395,
+      "Juego Directo Físico": 378
+    }
+  },
+  "step2_cohort_curves_summary": {
+    "file": "app/assets/v4_cohort_curves.json",
+    "size_kb": 65.24,
+    "positions": [
+      "ALL",
+      "FW",
+      "MF",
+      "DF",
+      "GK"
+    ],
+    "regressions_by_position": {
+      "ALL": {
+        "linear_npxg_xa_vs_npg_a_90": {
+          "n": 19244,
+          "slope": 0.96666,
+          "intercept": -0.00463,
+          "r2": 0.81522,
+          "pearson_r": 0.9029,
+          "residual_std": 0.09066
+        },
+        "linear_npxg_xa_vs_npg_a_total": {
+          "n": 19244,
+          "slope": 0.99261,
+          "intercept": -0.17436,
+          "r2": 0.86674,
+          "pearson_r": 0.93099,
+          "residual_std": 1.84616
+        },
+        "logarithmic_npxg_xa_vs_npg_a_90": {
+          "n": 19244,
+          "a": 0.5752,
+          "b": 0.23291,
+          "eps": 0.05,
+          "r2": 0.68901,
+          "residual_std": 0.11762
+        },
+        "logarithmic_age_curve_zscore": {
+          "n": 18022,
+          "a": -5.66953,
+          "b_ln_age": 2.50673,
+          "c_age": -0.0948,
+          "r2": 0.00124,
+          "implied_peak_age": 26.44
+        },
+        "logarithmic_age_curve_npxg_xa_90": {
+          "n": 18022,
+          "a": -0.88338,
+          "b_ln_age": 0.53558,
+          "c_age": -0.0245,
+          "r2": 0.01001,
+          "implied_peak_age": 21.86
+        }
+      },
+      "FW": {
+        "linear_npxg_xa_vs_npg_a_90": {
+          "n": 3030,
+          "slope": 0.97329,
+          "intercept": -0.00551,
+          "r2": 0.64938,
+          "pearson_r": 0.80584,
+          "residual_std": 0.13615
+        },
+        "linear_npxg_xa_vs_npg_a_total": {
+          "n": 3030,
+          "slope": 1.01621,
+          "intercept": -0.42582,
+          "r2": 0.83311,
+          "pearson_r": 0.91275,
+          "residual_std": 2.68804
+        },
+        "logarithmic_npxg_xa_vs_npg_a_90": {
+          "n": 3030,
+          "a": 0.80418,
+          "b": 0.49077,
+          "eps": 0.05,
+          "r2": 0.59143,
+          "residual_std": 0.14697
+        },
+        "logarithmic_age_curve_zscore": {
+          "n": 2845,
+          "a": -4.07202,
+          "b_ln_age": 1.57457,
+          "c_age": -0.0404,
+          "r2": 0.00573,
+          "implied_peak_age": null
+        },
+        "logarithmic_age_curve_npxg_xa_90": {
+          "n": 2845,
+          "a": -0.3198,
+          "b_ln_age": 0.30837,
+          "c_age": -0.00807,
+          "r2": 0.00491,
+          "implied_peak_age": null
+        }
+      },
+      "MF": {
+        "linear_npxg_xa_vs_npg_a_90": {
+          "n": 7831,
+          "slope": 0.96267,
+          "intercept": -0.00304,
+          "r2": 0.72713,
+          "pearson_r": 0.85272,
+          "residual_std": 0.10056
+        },
+        "linear_npxg_xa_vs_npg_a_total": {
+          "n": 7831,
+          "slope": 0.99338,
+          "intercept": -0.17975,
+          "r2": 0.81038,
+          "pearson_r": 0.90021,
+          "residual_std": 2.05237
+        },
+        "logarithmic_npxg_xa_vs_npg_a_90": {
+          "n": 7831,
+          "a": 0.60924,
+          "b": 0.27359,
+          "eps": 0.05,
+          "r2": 0.64703,
+          "residual_std": 0.11437
+        },
+        "logarithmic_age_curve_zscore": {
+          "n": 7380,
+          "a": -3.67672,
+          "b_ln_age": 1.65997,
+          "c_age": -0.06577,
+          "r2": 0.00067,
+          "implied_peak_age": 25.24
+        },
+        "logarithmic_age_curve_npxg_xa_90": {
+          "n": 7380,
+          "a": -0.66851,
+          "b_ln_age": 0.45237,
+          "c_age": -0.02095,
+          "r2": 0.0089,
+          "implied_peak_age": 21.6
+        }
+      },
+      "DF": {
+        "linear_npxg_xa_vs_npg_a_90": {
+          "n": 6943,
+          "slope": 0.89633,
+          "intercept": -0.00046,
+          "r2": 0.54901,
+          "pearson_r": 0.74095,
+          "residual_std": 0.0568
+        },
+        "linear_npxg_xa_vs_npg_a_total": {
+          "n": 6943,
+          "slope": 0.91734,
+          "intercept": -0.03926,
+          "r2": 0.63688,
+          "pearson_r": 0.79805,
+          "residual_std": 1.22168
+        },
+        "logarithmic_npxg_xa_vs_npg_a_90": {
+          "n": 6943,
+          "a": 0.369,
+          "b": 0.14046,
+          "eps": 0.05,
+          "r2": 0.50113,
+          "residual_std": 0.05974
+        },
+        "logarithmic_age_curve_zscore": {
+          "n": 6442,
+          "a": -7.93244,
+          "b_ln_age": 3.58605,
+          "c_age": -0.14218,
+          "r2": 0.00401,
+          "implied_peak_age": 25.22
+        },
+        "logarithmic_age_curve_npxg_xa_90": {
+          "n": 6442,
+          "a": -0.74747,
+          "b_ln_age": 0.38107,
+          "c_age": -0.01504,
+          "r2": 0.00786,
+          "implied_peak_age": 25.34
+        }
+      },
+      "GK": {
+        "linear_npxg_xa_vs_npg_a_90": {
+          "n": 1440,
+          "slope": 1.00132,
+          "intercept": 0.00049,
+          "r2": 0.6463,
+          "pearson_r": 0.80393,
+          "residual_std": 0.01059
+        },
+        "linear_npxg_xa_vs_npg_a_total": {
+          "n": 1440,
+          "slope": 0.99543,
+          "intercept": 0.01321,
+          "r2": 0.70195,
+          "pearson_r": 0.83782,
+          "residual_std": 0.28636
+        },
+        "logarithmic_npxg_xa_vs_npg_a_90": {
+          "n": 1440,
+          "a": 0.34326,
+          "b": 0.11515,
+          "eps": 0.05,
+          "r2": 0.55199,
+          "residual_std": 0.01191
+        },
+        "logarithmic_age_curve_zscore": {
+          "n": 1355,
+          "a": -14.68303,
+          "b_ln_age": 6.27964,
+          "c_age": -0.22037,
+          "r2": 0.00694,
+          "implied_peak_age": 28.5
+        },
+        "logarithmic_age_curve_npxg_xa_90": {
+          "n": 1355,
+          "a": -0.00775,
+          "b_ln_age": 0.00608,
+          "c_age": -0.00034,
+          "r2": 0.0013,
+          "implied_peak_age": 17.79
+        }
+      }
+    }
+  }
+}

@@ -72,8 +72,8 @@ def test_phase7_quick_duels_clubs_and_league_transfers_controls() -> None:
     at = AppTest.from_file(APP_PATH, default_timeout=40)
     at.run()
 
-    # View 7: Quick player duels + individual mode
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[6]).run()
+    # View 2 (v4.0): Quick player duels + individual mode
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[1]).run()
     _assert_no_escaped_html_blocks(at)
     for btn_key in ("btn_duel_1", "btn_duel_2", "btn_duel_3"):
         at.button(key=btn_key).click().run()
@@ -84,8 +84,8 @@ def test_phase7_quick_duels_clubs_and_league_transfers_controls() -> None:
     at.selectbox(key="scout_p2_label").set_value("Ninguno (Modo Individual)").run()
     _assert_no_escaped_html_blocks(at)
 
-    # View 8: Quick club classics + PPG toggle
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[7]).run()
+    # View 3 (v4.0): Quick club classics + PPG toggle
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[2]).run()
     _assert_no_escaped_html_blocks(at)
     for btn_key in ("btn_club_1", "btn_club_2", "btn_club_3"):
         at.button(key=btn_key).click().run()
@@ -95,8 +95,8 @@ def test_phase7_quick_duels_clubs_and_league_transfers_controls() -> None:
     at.selectbox(key="club_metric_sel").set_value("Puntos por Partido (PPG)").run()
     _assert_no_escaped_html_blocks(at)
 
-    # View 9: League selector + Transfer filter
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[8]).run()
+    # View 8 (v4.0): League selector + Transfer filter
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[7]).run()
     _assert_no_escaped_html_blocks(at)
     for lg in ("SP1", "ARG"):
         at.selectbox(key="th_league_sel").set_value(lg).run()
@@ -107,28 +107,30 @@ def test_phase7_quick_duels_clubs_and_league_transfers_controls() -> None:
 
 
 def test_phase7_cache_version_ast_parity_and_budget_under_65mb() -> None:
-    assert ASSET_CACHE_VERSION in {"v2.0.0", "v3.0.0"}
+    assert ASSET_CACHE_VERSION in {"v2.0.0", "v3.0.0", "v4.0.0"}
 
-    app_code = (PROJECT_ROOT / "app" / "streamlit_app.py").read_text(encoding="utf-8")
-    for forbidden_color in ("#F1F5F9", "#94A3B8", "#FFFFFF", '"white"', "'white'"):
-        assert forbidden_color not in app_code, f"Hardcoded color {forbidden_color} found"
-    for forbidden_file in ("matches_canonical.parquet", "features_global_360.parquet", "features_top5_xg_360.parquet"):
-        assert forbidden_file not in app_code, f"Heavy non-serving table {forbidden_file} referenced"
-
-    tree = ast.parse(app_code)
     plotly_calls = 0
     layout_calls = 0
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            if (
-                isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id == "st"
-                and node.func.attr == "plotly_chart"
-            ):
-                plotly_calls += 1
-            elif isinstance(node.func, ast.Name) and node.func.id == "apply_stadium_plotly_layout":
-                layout_calls += 1
+    for py_file in (PROJECT_ROOT / "app").glob("*.py"):
+        app_code = py_file.read_text(encoding="utf-8")
+        if py_file.name != "ui_theme.py":
+            for forbidden_color in ("#F1F5F9", "#94A3B8", "#FFFFFF", '"white"', "'white'"):
+                assert forbidden_color not in app_code, f"Hardcoded color {forbidden_color} found in {py_file.name}"
+        for forbidden_file in ("matches_canonical.parquet", "features_global_360.parquet", "features_top5_xg_360.parquet"):
+            assert forbidden_file not in app_code, f"Heavy non-serving table {forbidden_file} referenced"
+
+        tree = ast.parse(app_code)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "st"
+                    and node.func.attr == "plotly_chart"
+                ):
+                    plotly_calls += 1
+                elif isinstance(node.func, ast.Name) and node.func.id == "apply_stadium_plotly_layout":
+                    layout_calls += 1
 
     assert plotly_calls >= 15 and plotly_calls == layout_calls, (
         f"Expected >= 15 chart layout parity, got {plotly_calls}/{layout_calls}"
