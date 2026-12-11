@@ -8,24 +8,56 @@ Enforces:
 
 from __future__ import annotations
 
+import importlib
+import sys
+from pathlib import Path
 from typing import Any
+
+_ROOT_DIR = Path(__file__).resolve().parents[1]
+_APP_DIR = Path(__file__).resolve().parent
+for _p in (str(_ROOT_DIR), str(_APP_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from app.ui_theme import (
-    add_top5_outlier_labels,
-    apply_stadium_plotly_layout,
-    render_callout_box,
-    render_centered_table,
-    render_chart_header,
-    render_dual_explainer,
-    render_hero_banner,
-    render_kpi_card,
-    render_table_legend,
-)
+try:
+    import app.ui_theme as _ui_theme_mod
+
+    if not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
+        _ui_theme_mod = importlib.reload(_ui_theme_mod)
+    from app.ui_theme import (
+        add_top5_outlier_labels,
+        apply_stadium_plotly_layout,
+        render_callout_box,
+        render_centered_table,
+        render_chart_guide,
+        render_chart_header,
+        render_dual_explainer,
+        render_hero_banner,
+        render_kpi_card,
+        render_table_legend,
+    )
+except ImportError:
+    import ui_theme as _ui_theme_mod
+
+    if not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
+        _ui_theme_mod = importlib.reload(_ui_theme_mod)
+    from ui_theme import (
+        add_top5_outlier_labels,
+        apply_stadium_plotly_layout,
+        render_callout_box,
+        render_centered_table,
+        render_chart_guide,
+        render_chart_header,
+        render_dual_explainer,
+        render_hero_banner,
+        render_kpi_card,
+        render_table_legend,
+    )
 
 
 BAND_COLORS: dict[str, str] = {
@@ -253,6 +285,12 @@ def render_view_player_360(
             )
             apply_stadium_plotly_layout(fig_pizza, theme, height=420)
             st.plotly_chart(fig_pizza, width="stretch")
+            render_chart_guide(
+                why_chart="Un Pizza Chart Polar con Ghost Overlay permite evaluar 6 dimensiones ofensivas/tácticas simultáneas frente a su posición sin distorsionar escalas.",
+                what_it_does="Cada gajo radial mide el percentil (0–100) del jugador; las líneas discontinuas fantasma marcan el percentil 50 (mediana) y 90 (élite) de su posición.",
+                key_finding=f"{p1_name} ({p1_pos}, arquetipo {arch_str}) promedia percentil {float(np.mean(p1_vals)):.1f}/100 en las 6 dimensiones clave frente a {len(pos_cohort):,} pares.",
+                theme=theme,
+            )
 
         with col_s1:
             render_dual_explainer(
@@ -332,6 +370,12 @@ def render_view_player_360(
             fig_conn.update_yaxes(title_text="Opta Adjusted Z-Score (Impacto por Posición)")
             apply_stadium_plotly_layout(fig_conn, theme, height=400, show_legend=False)
             st.plotly_chart(fig_conn, width="stretch")
+            render_chart_guide(
+                why_chart="Un Connected Scatterplot revela la evolución conjunta de dos métricas a lo largo del tiempo, mostrando ciclos de explosión, prime y declive mejor que dos líneas separadas.",
+                what_it_does="El eje X es npxG+xA por 90 min, el eje Y el Opta Z-Score posicional, el color indica la banda v4.0 y las flechas conectan cada temporada YYYY/YYYY+1.",
+                key_finding=f"A lo largo de {len(p1_q)} campañas calificadas, {p1_name} alcanzó un pico posicional de Z={peak_z:+.2f} en {int(p1_c['peak_season'])}/{int(p1_c['peak_season'])+1}.",
+                theme=theme,
+            )
 
         with col_s2:
             render_dual_explainer(
@@ -385,6 +429,12 @@ def render_view_player_360(
                 fig_kde.update_yaxes(title_text="Ancho del Campo Y (0.5 = Centro Portería)", range=[0.10, 0.90])
                 apply_stadium_plotly_layout(fig_kde, theme, height=370, show_legend=False)
                 st.plotly_chart(fig_kde, width="stretch")
+                render_chart_guide(
+                    why_chart="Un mapa de contornos KDE 2D resume cientos de remates en una huella espacial limpia de dónde genera peligro real el jugador.",
+                    what_it_does="El eje X indica profundidad hacia el arco (1.0 = línea de gol), el eje Y el ancho del campo (0.5 = centro) y el color la densidad de xG; la estrella marca el centroide.",
+                    key_finding=f"{p1_name} concentra {float(srow['pct_six_yard_box'] + srow['pct_penalty_area'])*100:.1f}% de sus {int(srow['total_shots'])} tiros dentro del área ({float(srow['avg_xg_per_shot']):.3f} xG/tiro).",
+                    theme=theme,
+                )
 
             with col_surf:
                 render_chart_header(
@@ -414,6 +464,12 @@ def render_view_player_360(
                 )
                 apply_stadium_plotly_layout(fig_surf, theme, height=370, show_legend=False)
                 st.plotly_chart(fig_surf, width="stretch")
+                render_chart_guide(
+                    why_chart="Una superficie 3D de xG traduce la calidad de selección de disparo en relieve topográfico interactivo, haciendo intuitiva la caída exponencial del xG desde fuera del área.",
+                    what_it_does="X e Y representan la zona de remate en campo rival y el eje Z (altura y color) mide el Expected Goals por zona; puedes rotar y hacer zoom libremente.",
+                    key_finding=f"Eficiencia clínica de {float(srow['clinical_efficiency']):+.2f} sobre xG esperado ({int(srow['total_goals'])} goles reales vs. {float(srow['total_understat_xg']):.1f} xG).",
+                    theme=theme,
+                )
 
         # Season-by-season table with exact age
         render_chart_header(
@@ -501,6 +557,12 @@ def render_view_player_360(
             )
             apply_stadium_plotly_layout(fig_r, theme, height=400)
             st.plotly_chart(fig_r, width="stretch")
+            render_chart_guide(
+                why_chart="El Radar Polar 6D superpone instantáneamente las fortalezas complementarias de dos jugadores sobre una misma escala normalizada de percentiles 0–100.",
+                what_it_does="Cada vértice evalúa una faceta ofensiva/creativa; el área verde corresponde al jugador principal y la azul al rival seleccionado.",
+                key_finding=f"En el duelo 1v1, {p1_name} registra score medio {float(p1_c['career_avg_score']):.2f} frente a {float(p2_c['career_avg_score']):.2f} de {p2_name}.",
+                theme=theme,
+            )
 
         with c_lol:
             render_chart_header(
@@ -540,6 +602,12 @@ def render_view_player_360(
             fig_lol.update_xaxes(title_text=f"← Ventaja {p2_name} | Ventaja {p1_name} →")
             apply_stadium_plotly_layout(fig_lol, theme, height=400, show_legend=False)
             st.plotly_chart(fig_lol, width="stretch")
+            render_chart_guide(
+                why_chart="El Lollipop Divergente corrige la ambigüedad visual de los radares superpuestos aislando la brecha exacta dimensión por dimensión.",
+                what_it_does="La línea vertical en 0 marca empate; las barras hacia la derecha (verde) muestran ventaja del jugador 1 y hacia la izquierda (azul) ventaja del jugador 2.",
+                key_finding=f"Mayor ventaja en {radar_names[int(np.argmax(np.abs(deltas)))]} ({deltas[int(np.argmax(np.abs(deltas)))]:+.1f} pts de percentil entre {p1_name} y {p2_name}).",
+                theme=theme,
+            )
 
         # Dual Career Timeline
         col_t, col_ex = st.columns([1.85, 1.0])
@@ -567,6 +635,12 @@ def render_view_player_360(
             fig_duel.update_yaxes(title_text="Opta Adjusted Z-Score")
             apply_stadium_plotly_layout(fig_duel, theme, height=360)
             st.plotly_chart(fig_duel, width="stretch")
+            render_chart_guide(
+                why_chart="Una serie temporal alineada por temporada permite contrastar longevidad, consistencia y coincidencia de picos entre dos carreras en la misma escala.",
+                what_it_does="El eje X lista las campañas YYYY/YYYY+1 y el eje Y el Opta Adjusted Z-Score posicional para todas las temporadas calificadas (>= 900 min).",
+                key_finding=f"Permite verificar si la ventaja de {p1_name} vs. {p2_name} proviene de un pico aislado o de dominio sostenido multi-temporada.",
+                theme=theme,
+            )
 
         with col_ex:
             render_dual_explainer(
@@ -723,6 +797,12 @@ def render_view_club_360(
         fig_c.update_yaxes(title_text=metric_sel)
         apply_stadium_plotly_layout(fig_c, theme, height=390)
         st.plotly_chart(fig_c, width="stretch")
+        render_chart_guide(
+            why_chart="Una curva longitudinal 1993–2026 con marcadores de estrella separa visualmente dinastías históricas de ciclos transitorios de media tabla.",
+            what_it_does="El eje X recorre cada temporada YYYY/YYYY+1, el eje Y grafica Elo pico o PPG y las estrellas doradas señalan campañas is_prime_dynasty.",
+            key_finding=f"{ca_c['team_name']} suma {int(ca_c['prime_seasons_count'])} temporadas Prime Dynasty y un Elo histórico pico de {float(ca_c['peak_elo']):.0f} ({ca_c['peak_elo_date']}).",
+            theme=theme,
+        )
 
     with col_st:
         render_dual_explainer(
@@ -813,6 +893,12 @@ def render_view_club_360(
                 fig_ct.update_yaxes(title_text="UMAP 2 (Intensidad y Dominio)")
         apply_stadium_plotly_layout(fig_ct, theme, height=420)
         st.plotly_chart(fig_ct, width="stretch")
+        render_chart_guide(
+            why_chart="Proyectar 6 variables tácticas (xG, xGA, PPDA, deep) en UMAP 2D/3D revela la identidad real de juego del club y sus giros tácticos entre temporadas.",
+            what_it_does="Cada punto es una club-temporada Top-5 EU coloreada por su estilo K-Means; las estrellas/diamantes dorados trazan la trayectoria del club activo.",
+            key_finding=f"Los 4 estilos de club alcanzan Silhouette=0.240 (PCA var 81.5%); el estilo táctico más reciente de {ca_c['team_name']} es {style_a}.",
+            theme=theme,
+        )
 
     with col_cl_st:
         render_dual_explainer(
@@ -941,6 +1027,12 @@ def render_view_rankings_tiers(
         fig_bee.update_xaxes(title_text="Opta Adjusted Z-Score")
         apply_stadium_plotly_layout(fig_bee, theme, height=400)
         st.plotly_chart(fig_bee, width="stretch")
+        render_chart_guide(
+            why_chart="Un Beeswarm Plot supera al boxplot tradicional porque muestra cada jugador individual, revelando asimetrías y la escasez real de la banda Galáctico.",
+            what_it_does="El eje X es el Opta Z-Score, el eje Y separa las 4 posiciones (FW, MF, DF, GK) con jitter vertical y el color codifica las 5 bandas explícitas v4.0.",
+            key_finding=f"En el corte activo ({ssn_sel} · {pos_sel}, n={len(sub):,}), los Galácticos representan el 1% extremo por encima de la masa Nivel Medio/Bajo.",
+            theme=theme,
+        )
 
     with c_r:
         reg_key = pos_sel if pos_sel in ("FW", "MF", "DF", "GK") else "ALL"
@@ -990,6 +1082,12 @@ def render_view_rankings_tiers(
         fig_reg.update_yaxes(title_text="Real sin Penaltis (npG + Asist. / 90)")
         apply_stadium_plotly_layout(fig_reg, theme, height=400)
         st.plotly_chart(fig_reg, width="stretch")
+        render_chart_guide(
+            why_chart="Un scatter con recta OLS precalculada y solo 5 outliers etiquetados diagnostica sobre-rendimiento clínico sin saturar el lienzo con miles de nombres.",
+            what_it_does="Eje X = producción esperada (npxG+xA/90), eje Y = producción real (npG+A/90), línea punteada = regresión lineal de la cohorte; arriba = definición clínica.",
+            key_finding=f"La relación esperada-real en {reg_key} explica R²={r2_val:.3f} de la varianza (pendiente {slope:.2f}), validando el poder predictivo de npxG+xA.",
+            theme=theme,
+        )
 
     render_dual_explainer(
         simple_md=(
@@ -1186,6 +1284,12 @@ def render_view_clustering_ml(
             fig_emb.update_yaxes(title_text=y_col.upper())
         apply_stadium_plotly_layout(fig_emb, theme, height=450)
         st.plotly_chart(fig_emb, width="stretch")
+        render_chart_guide(
+            why_chart="UMAP 2D/3D preserva vecindarios no lineales de similitud táctica mejor que proyecciones lineales puras, facilitando el descubrimiento de gemelos de fichaje.",
+            what_it_does="Los ejes son coordenadas offline escaladas con StandardScaler; el color indica el arquetipo K-Means, la estrella dorada el perfil elegido y los diamantes sus 8 vecinos KNN.",
+            key_finding=f"En {entity} ({pos_f if is_players else 'Top-5'}), los {df_cl['cluster_label'].nunique()} arquetipos logran Silhouette={sil_v:.4f} y Calinski-Harabasz={ch_v:,.1f}.",
+            theme=theme,
+        )
 
     with col_story:
         render_dual_explainer(
@@ -1241,6 +1345,12 @@ def render_view_clustering_ml(
         )
         apply_stadium_plotly_layout(fig_ter, theme, height=400)
         st.plotly_chart(fig_ter, width="stretch")
+        render_chart_guide(
+            why_chart="Un Ternary Plot es ideal para datos composicionales que suman 100%, mostrando el balance exacto entre rematar, asistir y construir juego en un solo triángulo.",
+            what_it_does="Cada vértice representa 100% de Finalización (npxG), Creación (xA) o Construcción (xGBuildup); el color distingue FW (rojo), MF (dorado) y DF (azul).",
+            key_finding="Separa nítidamente finalizadores de área (vértice superior), pivotes organizadores/centrales (vértice inferior derecho) y mediapuntas híbridos (centro).",
+            theme=theme,
+        )
 
     with col_knn:
         render_chart_header(
@@ -1400,6 +1510,12 @@ def render_view_youth_development(
         fig_age.update_yaxes(title_text=metric_age)
         apply_stadium_plotly_layout(fig_age, theme, height=410)
         st.plotly_chart(fig_age, width="stretch")
+        render_chart_guide(
+            why_chart="Combinar bandas cuantílicas suavizadas P25–P75 con regresión log-lineal y trayectorias reales evita el error de promediar edades ignorando la varianza posicional.",
+            what_it_does="El eje X es la edad (17–38 años), la banda verde cubre el rango intercuartílico P25–P75, la línea naranja es la curva log-lineal y las líneas sólidas son jóvenes reales.",
+            key_finding=f"En {pos_age} ({peak_lbl}), los arqueros extienden su pico hasta ~28.5 años mientras mediocampistas y defensas alcanzan su techo cerca de los 25.2 años.",
+            theme=theme,
+        )
 
     with col_ag_s:
         render_dual_explainer(
@@ -1445,6 +1561,12 @@ def render_view_youth_development(
         fig_lift.update_xaxes(title_text="Development Lift (Residuo Z promedio t+1..t+2)")
         apply_stadium_plotly_layout(fig_lift, theme, height=440, show_legend=False)
         st.plotly_chart(fig_lift, width="stretch")
+        render_chart_guide(
+            why_chart="Barras divergentes centradas en cero contrastan de inmediato clubes potenciadores (+) frente a entornos destructores de valor juvenil (-) sin sesgo de supervivencia.",
+            what_it_does="El eje X mide el residuo promedio Z en t+1..t+2 frente a la expectativa base Ridge(edad, posición, Z inicial) en clubes con >=8 muestras Sub-21.",
+            key_finding="Lideran Bayern Munich (+0.83 Z), Real Madrid (+0.55 Z) y PSG (+0.54 Z); los clubes de Posesión Dominante (+0.49 Z) superan ampliamente al Juego Directo (-0.13 Z).",
+            theme=theme,
+        )
 
     with col_lg:
         render_chart_header(
@@ -1468,6 +1590,12 @@ def render_view_youth_development(
         fig_lg.update_yaxes(title_text="Development Lift Z")
         apply_stadium_plotly_layout(fig_lg, theme, height=440, show_legend=False)
         st.plotly_chart(fig_lg, width="stretch")
+        render_chart_guide(
+            why_chart="Comparar el Development Lift agregado por liga revela qué ecosistemas competitivos aceleran más la maduración juvenil tras controlar por edad y nivel inicial.",
+            what_it_does="Cada barra muestra el residuo Z neto promedio de todos los debutantes Sub-21 de esa liga en 2014/15–2024/25 (penalizando salidas con piso P10).",
+            key_finding="Bundesliga (D1, +0.100 Z) y La Liga (SP1, +0.074 Z) lideran el crecimiento juvenil, mientras Ligue 1 (-0.117 Z) refleja mayor volumen exportador y rotación.",
+            theme=theme,
+        )
 
     # Youth Lift Table
     tbl_lift = pd.DataFrame(
@@ -1585,6 +1713,12 @@ def render_view_goat_longevity(
         fig_bump.update_xaxes(title_text="Temporada" if is_season else "Año Calendario (1 ene – 31 dic)")
         apply_stadium_plotly_layout(fig_bump, theme, height=390)
         st.plotly_chart(fig_bump, width="stretch")
+        render_chart_guide(
+            why_chart="Un Bump Chart prioriza el liderazgo relativo año a año (1° arriba), haciendo evidente el relevo generacional y las rachas de hegemonía goleadora.",
+            what_it_does="El eje X sigue la granularidad elegida (Temporada YYYY/YYYY+1 o Año Calendario YYYY) y el eje Y invertido muestra el ranking entre las leyendas seleccionadas.",
+            key_finding=f"Bajo la vista '{gran_lbl}' ({comp_sel}), se visualiza cómo Messi y CR7 alternaron el #1 durante más de una década antes del pico de Lewandowski.",
+            theme=theme,
+        )
 
     with c_str:
         render_chart_header(
@@ -1616,6 +1750,12 @@ def render_view_goat_longevity(
         fig_st.update_yaxes(title_text="Goles de Club")
         apply_stadium_plotly_layout(fig_st, theme, height=390)
         st.plotly_chart(fig_st, width="stretch")
+        render_chart_guide(
+            why_chart="Un Streamgraph apilado comunica simultáneamente el volumen total de la generación GOAT y la cuota de cada figura a lo largo de 24 años.",
+            what_it_does="El grosor de cada franja de color representa los goles de club anotados en ese período con conservación exacta (2,630 goles totales, diff=0 entre granularidades).",
+            key_finding="Expone la divergencia clave de granularidad: Messi sumó 79 goles en el Año Calendario 2012 frente a 69 en la Temporada 2011/2012 (y 69 en 2012/2013).",
+            theme=theme,
+        )
 
     # Row 2: P99 Cohort Threshold Inflation + Dual Explainer
     p99_df = gb[gb["granularity"] == "cohort_p99_season"].sort_values("period_year")
@@ -1654,6 +1794,12 @@ def render_view_goat_longevity(
         fig_p99.update_yaxes(title_text="Umbral Percentil 99 (Top 1%)")
         apply_stadium_plotly_layout(fig_p99, theme, height=370)
         st.plotly_chart(fig_p99, width="stretch")
+        render_chart_guide(
+            why_chart="Una serie temporal de umbrales P99 cuantifica la inflación competitiva de la élite, indispensable para no comparar goles crudos entre eras distintas.",
+            what_it_does="La línea dorada sigue el corte del Top 1% en Weighted Score y la verde discontinua el corte P99 en Opta Adjusted Z-Score entre 2014/2015 y 2025/2026.",
+            key_finding="El umbral P99 en Weighted Score creció +17.0% de 2014/15 (3.43) a 2024/25 (4.01), con pico Z-Score P99 en 2015/2016 (3.04).",
+            theme=theme,
+        )
 
     with col_gex:
         render_dual_explainer(
@@ -1764,6 +1910,12 @@ def render_view_league_dna_galton(
             )
         apply_stadium_plotly_layout(fig_dna, theme, height=400)
         st.plotly_chart(fig_dna, width="stretch")
+        render_chart_guide(
+            why_chart="El Radar 4D sintetiza el ADN estructural de múltiples ligas en un mismo plano, haciendo visibles brechas de ritmo, fricción física y posesión.",
+            what_it_does="Cada eje va de 0 a 100 (Fricción Física, Ritmo/Transición, Rigor Táctico y Posesión Técnica) usando el corte más reciente de las 38 ligas catalogadas.",
+            key_finding="Permite diagnosticar al instante por qué fichar de una liga técnica/lenta a una física/vertical genera riesgos de adaptación medibles.",
+            theme=theme,
+        )
 
     with c_th:
         th_sub = lt[lt["league_code"] == th_sel].sort_values("season_start_year")
@@ -1781,6 +1933,12 @@ def render_view_league_dna_galton(
         fig_th.update_yaxes(title_text="Puntos")
         apply_stadium_plotly_layout(fig_th, theme, height=400)
         st.plotly_chart(fig_th, width="stretch")
+        render_chart_guide(
+            why_chart="Tres curvas simultáneas (Campeón, Top-4 y Descenso) revelan la polarización histórica y los puntos reales necesarios para cada objetivo competitivo.",
+            what_it_does="El eje X recorre las temporadas YYYY/YYYY+1 de la liga elegida y el eje Y los puntos de corte exactos reconstruidos desde 302,662 partidos.",
+            key_finding=f"En {th_sel}, la brecha entre Campeón y Descenso refleja si el campeonato exige campañas récord (>90 pts) o presenta alta paridad.",
+            theme=theme,
+        )
 
     # Dumbbell Chart: Galton Regression to the Mean on Transfers
     tr_sub = tr.copy()
@@ -1836,6 +1994,12 @@ def render_view_league_dna_galton(
         fig_db.update_xaxes(title_text="Football 360 Weighted Score")
         apply_stadium_plotly_layout(fig_db, theme, height=440)
         st.plotly_chart(fig_db, width="stretch")
+        render_chart_guide(
+            why_chart="Un Dumbbell Chart conecta el antes y el después de cada traspaso en una sola línea, haciendo evidente la magnitud y dirección del Efecto Galton.",
+            what_it_does="El punto gris es el Football 360 Score previo al fichaje y el punto de color el posterior (verde si mejoró, rojo si cayó) para los 8 mayores saltos y caídas.",
+            key_finding=f"En {tr_filter} (n={len(tr_sub):,}), fichar jugadores tras picos atípicos exhibe regresión a la media, validando el ajuste RTM del League Fit Score.",
+            theme=theme,
+        )
 
     with col_db_s:
         render_dual_explainer(

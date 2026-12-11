@@ -548,6 +548,25 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
         line-height: 1.5;
         color: {text_primary};
     }}
+    .bp-chart-guide {{
+        background: {bg_card};
+        border: 1px solid {border};
+        border-left: 4px solid {accent};
+        border-radius: 10px;
+        padding: 0.72rem 0.95rem;
+        margin: 0.15rem 0 0.95rem 0;
+        font-size: 0.84rem;
+        line-height: 1.48;
+        color: {text_primary};
+    }}
+    .bp-cg-row {{
+        margin: 0.22rem 0;
+        color: {text_secondary};
+    }}
+    .bp-cg-row strong {{
+        color: {text_primary};
+        font-weight: 700;
+    }}
     .bp-footer {{
         background: {bg_card};
         border: 1px solid {border};
@@ -627,6 +646,30 @@ def render_chart_header(
     {kicker_html}
     <div class="bp-chart-title">{html.escape(conclusion_title)}</div>
     {sub_html}
+    </div>
+    """
+    render_html(block)
+
+
+def render_chart_guide(
+    why_chart: str,
+    what_it_does: str,
+    key_finding: str,
+    theme: dict[str, str] | str | None = None,
+) -> None:
+    """Render a compact, dual-theme self-explanatory guide card below every Plotly figure."""
+    if isinstance(theme, str):
+        th = DARK_THEME if theme.lower().startswith("dark") else LIGHT_THEME
+    elif isinstance(theme, dict):
+        th = theme
+    else:
+        th = DARK_THEME
+    accent = th.get("accent", th["primary"])
+    block = f"""
+    <div class="bp-chart-guide" style="border-left-color: {accent};">
+    <div class="bp-cg-row"><strong>🎯 ¿Por qué elegimos esta gráfica?</strong> {html.escape(why_chart)}</div>
+    <div class="bp-cg-row"><strong>⚙️ ¿Qué hace y cómo leerla?</strong> {html.escape(what_it_does)}</div>
+    <div class="bp-cg-row"><strong>💡 ¿Qué descubrimos aquí?</strong> {html.escape(key_finding)}</div>
     </div>
     """
     render_html(block)
