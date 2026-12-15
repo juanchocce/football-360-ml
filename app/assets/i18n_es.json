@@ -1,0 +1,175 @@
+{
+  "app": {
+    "page_title": "football-360-ml v5.0 — Analítica Predictiva y Longitudinal",
+    "subtitle_sidebar": "v5.0 · Embudo Pedagógico (14 Vistas)",
+    "theme_to_light": "☀️ Cambiar a Editorial Pitch (Claro)",
+    "theme_to_dark": "🌙 Cambiar a Executive Stadium (Oscuro)",
+    "nav_stages": "**I.** Descriptivo (1–4) · **II.** Diagnóstico (5–8) · **III.** Predictivo (9–12) · **IV.** Prescriptivo (13–14)",
+    "nav_label": "Navegación (Simple → Complejo)",
+    "lang_label": "Idioma / Language",
+    "cache_caption": "Caché: `{ver}` · Runtime: `11.4 MB` · Repo: `61.91 MB`"
+  },
+  "nav": [
+    "1. Guía Ejecutiva y Arquitectura",
+    "2. Perfil 360° de Jugador y Duelo 1v1",
+    "3. Perfil 360° de Club y Dinastías (1993–2026)",
+    "4. Rankings Top-20/25/50 y Tiers por Temporada",
+    "5. Mapa de Estilos y Clustering ML (2D y 3D)",
+    "6. Desarrollo Juvenil (Youth-to-Prime) y Efecto Entorno",
+    "7. Laboratorio GOAT: Longevidad vs. Chispazos",
+    "8. ADN Táctico de Ligas, Exigencia y Regresión de Galton",
+    "9. Radar de Promesas Sub-23 (Crack Score + SHAP)",
+    "10. Compatibilidad de Fichajes (League Fit Score)",
+    "11. Simulador de Partido en Vivo",
+    "12. Laboratorio de Modelos ML y SHAP",
+    "13. Simulador Monte Carlo (10k)",
+    "14. Mercado (CLV), Riesgo Kelly y Auditoría Forense"
+  ],
+  "ui": {
+    "why_chart": "🎯 ¿Por qué elegimos esta gráfica?",
+    "what_it_does": "⚙️ ¿Qué hace y cómo leerla?",
+    "key_finding": "💡 ¿Qué descubrimos aquí?",
+    "tab_simple": "💡 ¿Qué significa en simple?",
+    "tab_tech": "📐 Lógica Matemática y Técnica",
+    "expander_math": "📐 Ver formulación matemática y código Python",
+    "no_records": "No hay registros disponibles para los filtros seleccionados.",
+    "download_csv": "⬇️ Descargar CSV ({filename})",
+    "table_legend": "Leyenda de columnas:",
+    "footer_title": "Recomendación Ejecutiva — Siguiente Paso Sugerido",
+    "footer_body": "Utiliza este motor como sistema de soporte táctico, scouting anti-anacronismo (2002–2026) y simulación probabilística (Monte Carlo + SHAP). Para despliegue en vivo 2026/27, el siguiente salto de valor es conectar alineaciones confirmadas 60 minutos antes del inicio y partes médicos en tiempo real.",
+    "footer_role": "Systems Engineer & BI/DS Analyst",
+    "footer_sub": "football-360-ml v5.0 · Executive Stadium / Editorial Pitch Blueprint · Strict Anti-Leakage Architecture"
+  },
+  "v1": {
+    "hero_title": "football-360-ml v5.0 — Plataforma Predictiva, Scouting Universal (2002–2026) y Analítica Longitudinal",
+    "hero_sub": "Arquitectura bilingüe en Embudo Pedagógico (14 vistas: Descriptivo → Diagnóstico → Predictivo → Prescriptivo) sobre 302,662 partidos (1993–2026), 76,559 jugador-temporadas universales (2002–2026), rivales Clase A–E Per-90, zonas de choque, resiliencia On-Off y corroboración cíclica vs. OLS.",
+    "badges": [
+      "14 Vistas · Embudo Pedagógico v5.0",
+      "Universal 2002–2026 + Rivales A–E",
+      "Corroboración Cíclica vs. OLS",
+      "Repo Cloud 61.91 MB (<= 62 MB)"
+    ],
+    "kpi1_lbl": "Mejor Log-Loss Top-5",
+    "kpi1_delta": "vs. 0.9619 Cierre Pinnacle",
+    "kpi1_tip": "Menor es mejor (Uniforme = 1.0986)",
+    "kpi2_lbl": "Sub-23 Crack ML",
+    "kpi2_delta": "Spearman rho 0.591 (Blind Test)",
+    "kpi2_tip": "Sin sesgo de supervivencia",
+    "kpi3_lbl": "Corroboración Cíclica",
+    "kpi3_val": "71%–88% Giro",
+    "kpi3_delta": "vs. 0%–69% OLS Ingenuo",
+    "kpi3_tip": "MAE Out-of-Time 44%–81% menor que OLS",
+    "kpi4_lbl": "Presupuesto Cloud",
+    "kpi4_val": "61.91 MB",
+    "kpi4_delta": "Runtime ligero < 15 MB (14 vistas)",
+    "kpi4_tip": "Peso combinado data/processed/ + models/ <= 62 MB",
+    "arch_title": "Embudo Pedagógico v5.0: de la radiografía histórica (2002–2026) hasta la auditoría cíclica y riesgo Kelly",
+    "arch_sub": "Flujo progresivo en 4 bloques cognitivos diseñado para lectura en 3 segundos y cero fuga temporal.",
+    "arch_kicker": "ARQUITECTURA DE PRODUCTO v5.0",
+    "guide_why": "Un diagrama de flujo lineal de 4 nodos comunica la progresión pedagógica en 3 segundos mucho mejor que un bloque extenso de texto.",
+    "guide_what": "Recorre de izquierda a derecha las 4 capas del producto: Descriptivo (V1–V4), Diagnóstico (V5–V8), Predictivo (V9–V12) y Prescriptivo/Auditoría (V13–V14).",
+    "guide_find": "Toda la plataforma bilingüe de 14 vistas corre con carga runtime ligera (< 15 MB) y 61.91 MB totales en repositorio (<= 62 MB), sin fuga temporal.",
+    "simple_md": "Usa el menú izquierdo **de arriba hacia abajo**: empieza explorando jugadores 2002–2026, rivales A–E y clubes (**Bloque I**), comprende estilos y longevidad (**Bloque II**), evalúa modelos predictivos cíclicos (**Bloque III**) y audita Monte Carlo y riesgo Kelly (**Bloque IV**).",
+    "tech_md": "Todos los modelos aplican `.shift(1)` estricto y validación *Out-of-Time* (`Train <= 2022/23`, `Test 2023–2026`). Las tablas v5.0 separan hechos universales (`2002–2026`) de métricas ópticas (`NaN` pre-2014) y cargan por filtrado PyArrow bajo demanda."
+  },
+  "v2": {
+    "hero_title": "Perfil 360° de Jugador y Duelo 1 vs 1 (2002/2003 – 2025/2026)",
+    "hero_sub": "Conmuta entre el Histórico Completo (2002–2026: Hechos reales, Finalización vs. Creación por rol, Rivales Clase A–E Per-90, Zonas de Choque, Biomecánica y Resiliencia On-Off) y el Óptico Moderno (2014–2026: Pizza Polar + Ghost P50/P90 + KDE y Superficie 3D xG).",
+    "scope_label": "Escala Histórica de Análisis",
+    "scope_hist": "📜 Histórico Completo (2002–2026 · Hechos + Rivales A–E)",
+    "scope_opt": "🔬 Óptico Moderno (2014–2026 · xG + xA + Buildup)",
+    "mode_label": "Modo de Exploración",
+    "p1_label": "Jugador Principal",
+    "p2_label": "Jugador Rival (Duelo 1v1)",
+    "fin_vs_play_kicker": "DESACOPLAMIENTO ROLE-ADAPTIVE",
+    "fin_vs_play_title": "Finalización Pura vs. Creación ({role}) y Trayectoria Universal (2002–2026)",
+    "fin_vs_play_sub": "Separación ortogonal entre remate/definición y creación/construcción, preservando NaN estricto en xG antes de 2014/2015.",
+    "fin_vs_play_why": "Un único puntaje agregado castiga a delanteros puros que no asisten o a creadores que pisan poco el área; separar Finalización y Creación revela la identidad real del rol.",
+    "fin_vs_play_what": "La línea verde muestra el Índice Universal de Hechos (2002–2026) y la dorada discontinua el Índice Óptico Moderno (solo 2014+); las barras contrastan Finalización vs. Creación.",
+    "fin_vs_play_find": "{p1} registra {fin:.1f}/100 en Finalización y {play:.1f}/100 en Creación (Role-Weighted {rw:.1f}/100 bajo rol {role}) con {n_seasons} temporadas cubiertas.",
+    "tiers_kicker": "SEGMENTACIÓN EQUITATIVA DE RIVALES (CLASE A–E)",
+    "tiers_title": "Rendimiento por 90 min frente a Rivales Clase A–E y Flat-Track Index",
+    "tiers_sub": "Cuartiles proporcionales en su propia liga-temporada (A = Top 25% ... D = Bottom 25%) + Clase E (UEFA / Copas).",
+    "tiers_why": "Clasificar rivales por cuartiles estacionales y normalizar por 90 minutos jugados contra cada clase elimina tanto el anacronismo histórico como el sesgo por rotación.",
+    "tiers_what": "Cada barra mide npG+A cada 90 minutos contra rivales Clase A, B, C, D y E (Eliminatorias UEFA/Copas); Flat-Track Index = tasa D / tasa A+B.",
+    "tiers_find": "Frente a rivales de élite (Clase A+B), {p1} produce {r_ab:.3f} npG+A/90 y {r_e:.3f} en Clase E (Flat-Track Index = {ft:.2f}).",
+    "zones_kicker": "EXTRAPOLACIÓN LOCAL · ZONAS DE CHOQUE Y BIOMECÁNICA",
+    "zones_title": "Mapa de Zonas de Peligro por Tercios del Campo y Evolución Biomecánica (2007–2016)",
+    "zones_sub": "Extraído de FBRef 2023/24 + FOOTBALL EVENTOS 2011–2017 + European Soccer Database SQLite.",
+    "zones_why": "Descomponer los toques/duelos en tres tercios del campo revela dónde gana ventajas territoriales el jugador más allá del conteo crudo de goles.",
+    "zones_what": "Las barras apiladas muestran la proporción exacta en Tercio Defensivo, Medio y Ofensivo (suman 100%), junto a toques en área, faltas ganadas en peligro y duelos/90.",
+    "zones_find": "{p1} concentra {att:.1f}% de su actividad en el último tercio ({box:.1f}% en área rival, {fld:.2f} faltas peligrosas/90 y {duels:.2f} duelos ganados/90)."
+  },
+  "v3": {
+    "hero_title": "Perfil 360° de Club, Estilo Táctico y Dinastías (1993/1994 – 2025/2026)",
+    "hero_sub": "Radiografía histórica de 1,323 clubes y 16,984 club-temporadas: identidad de juego en el Clúster Táctico 2D/3D, curva Elo/PPG con estrellas Prime, splits Local vs. Visitante y plantilla destacada."
+  },
+  "v4": {
+    "hero_title": "Rankings Top-20 / 25 / 50 / 100 y Bandas de Nivel por Temporada",
+    "hero_sub": "Clasificación histórica y estacional (YYYY/YYYY+1) con edad exacta y 5 bandas explícitas (Galáctico, Estrella, Titular Top, Nivel Medio, Nivel Bajo), Beeswarm posicional y regresión lineal npxG+xA vs. npG+A."
+  },
+  "v5": {
+    "hero_title": "Mapa de Estilos y Clustering ML (PCA 2D, UMAP 2D/3D, KNN y Ternary Plot)",
+    "hero_sub": "15 arquetipos tácticos de futbolistas (19,244 jugador-temporadas) y 4 estilos de clubes (1,166 club-temporadas) calculados offline con StandardScaler estricto, buscador de gemelos tácticos (KNN) y triángulo ofensivo."
+  },
+  "v6": {
+    "hero_title": "Desarrollo Juvenil (Youth-to-Prime) y Efecto Entorno (Development Lift)",
+    "hero_sub": "Curvas de envejecimiento por posición (bandas P25–P75 + regresión logarítmica 17–38 años), 889 trayectorias Sub-21 sin sesgo de supervivencia y ranking de clubes/ligas que más potencian el talento."
+  },
+  "v7": {
+    "hero_title": "Laboratorio GOAT: Longevidad Sostenida vs. Chispazos, Rivales A–E e Inflación P99 (2002–2026)",
+    "hero_sub": "Alternancia estricta Por Temporada (YYYY/YYYY+1) frente a Por Año Calendario (YYYY, 1 ene – 31 dic) y conmutador Universal 2002–2026 (Hechos + Rivales Clase A–E) vs. Óptico Moderno.",
+    "tier_goat_kicker": "DESGLOSE GOAT CONTRA RIVALES CLASE A–E (2002–2026)",
+    "tier_goat_title": "Producción GOAT por cada 90 min según dificultad del rival (Clase A–E) y Roles Adaptativos",
+    "tier_goat_sub": "Evaluación anti-anacronismo combinando hechos reales desde 2002 con tasas Per-90 frente a rivales Clase A (Top 25%) hasta D y Clase E (UEFA/Copas).",
+    "tier_goat_why": "Comparar goles totales mezcla partidos contra rivales de descenso con eliminatorias de Champions; desagregar tasas por 90 min en Clase A–E mide el dominio real según exigencia.",
+    "tier_goat_what": "Cada grupo de barras muestra npG+A/90 frente a rivales Clase A+B (élite doméstica), Clase D (zona baja) y Clase E (UEFA/Copas) para las leyendas seleccionadas.",
+    "tier_goat_find": "CR7 lidera en consistencia ante rivales de copa/UEFA (0.814 vs Clase E, menor Flat-Track 1.21) mientras Messi mantiene la tasa más alta ante la élite doméstica A+B (0.882/90)."
+  },
+  "v8": {
+    "hero_title": "ADN Táctico de 38 Ligas, Exigencia Histórica y Regresión de Galton en Fichajes",
+    "hero_sub": "Radar 4D de ligas (Fricción Física, Ritmo, Rigor Táctico y Posesión Técnica), puntos necesarios para campeonar/descender (1993–2026) y Dumbbell Chart del efecto de regresión a la media en 4,406 fichajes."
+  },
+  "v9": {
+    "hero_title": "Radar de Promesas Sub-23 — Crack Potential Score (LightGBM + SHAP + Corroboración Cíclica)",
+    "hero_sub": "Modelo longitudinal sin sesgo de supervivencia (ROC-AUC 0.847, Spearman rho 0.591) con abanico cuantílico P10/P50/P90 y auditoría visual Out-of-Time frente a Regresión Lineal Ingenua (OLS)."
+  },
+  "v10": {
+    "hero_title": "Compatibilidad Táctica de Fichajes (League Fit Score — 11 Ligas Destino)",
+    "hero_sub": "Simulador de adaptación táctica y física para 2,871 jugadores activos evaluando similitud coseno en 4D, salto de dificultad Opta, efecto Galton y corroboración cíclica Out-of-Time vs. OLS."
+  },
+  "v11": {
+    "hero_title": "Simulador de Partido en Vivo — Modelo Bivariado Poisson + Dixon-Coles",
+    "hero_sub": "Calcula probabilidades 1X2, Over 2.5, BTTS y matriz exacta de marcadores 0–6 × 0–6 incorporando Elo en tiempo real, forma reciente EWMA-5 y ventaja de localía ajustable."
+  },
+  "v12": {
+    "hero_title": "Laboratorio de Modelos ML/DL y Explicabilidad SHAP (Test Ciego 2024–2026)",
+    "hero_sub": "Evaluación Walk-Forward sobre 31,034 partidos fuera de muestra comparando Elo, Poisson, LightGBM Híbrido, PyTorch Entity Embeddings y el techo de eficiencia de Pinnacle."
+  },
+  "v13": {
+    "hero_title": "Simulador Monte Carlo (10,000 Temporadas), Ridgeline Plot y Dinámica Cíclica Elo",
+    "hero_sub": "Simulación vectorizada CDF sobre la grilla Dixon-Coles para proyectar título, clasificación europea, descenso y corroboración Out-of-Time de ciclos Elo frente a Regresión Lineal Ingenua (OLS)."
+  },
+  "v14": {
+    "hero_title": "Mercado (CLV), Riesgo Kelly, Bland-Altman y Auditoría Forense",
+    "hero_sub": "Diagnóstico de concordancia probabilística (Bland-Altman: Modelo vs. Cierre Pinnacle), gestión de capital Kelly Fraccional (0.25x vs. Full Kelly), análisis de errores extremos y visor de documentación técnica."
+  },
+  "cyclical": {
+    "kicker": "CORROBORACIÓN VISUAL CÍCLICA VS. REGRESIÓN LINEAL INGENUA (OUT-OF-TIME)",
+    "title": "Trayectoria real ('carrusel'), proyección cíclica P10–P90 y fallo de una recta OLS: {entity}",
+    "sub": "Train <= 2022/2023 · Backtest Out-of-Time 2023/2024–2025/2026 · La línea punteada muestra cómo una regresión lineal simple ignora los puntos de giro reales.",
+    "selector": "Seleccionar trayectoria auditada Out-of-Time",
+    "kpi_vol": "Volatilidad Capturada",
+    "kpi_tp": "Acierto Puntos de Giro",
+    "kpi_mae": "MAE Out-of-Time (ML vs OLS)",
+    "kpi_cov": "Cobertura Banda P10–P90",
+    "trace_band": "Banda Cíclica P10–P90",
+    "trace_real": "Serie Histórica Real",
+    "trace_ml": "Modelo ML Cíclico (P50)",
+    "trace_ols": "Regresión Lineal Ingenua (OLS)",
+    "cutoff_lbl": "Corte Out-of-Time (2023/24+)",
+    "guide_why": "Una gráfica superpuesta de serie real vs. banda cíclica P10–P90 vs. recta OLS expone de inmediato si el modelo captura picos y valles reales o si colapsa en una pendiente plana.",
+    "guide_what": "La línea sólida es la realidad histórica, la curva verde (P50) + banda sombreada (P10–P90) es el modelo ML autoregresivo entrenado hasta 2022/23, y la recta punteada roja es un ajuste OLS ingenuo.",
+    "guide_find": "En este dominio ({domain}), el ML Cíclico alcanza {tp:.1f}% de acierto en puntos de giro (vs. {tp_ols:.1f}% de OLS) con {mae} de MAE Out-of-Time (vs. {mae_ols} OLS) y {cov:.1f}% de cobertura P10–P90."
+  }
+}

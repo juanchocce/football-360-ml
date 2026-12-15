@@ -1,31 +1,34 @@
-# ⚽ football-360-ml (v4.0.0)
+# ⚽ football-360-ml (v5.0.0)
 
-**Plataforma End-to-End de Data Lakehouse, Analítica Predictiva, Scouting ML, Clustering Táctico 2D/3D, Desarrollo Juvenil (*Youth-to-Prime*) y Simulación Monte Carlo de Fútbol** construida en **Python + Streamlit** sobre **302,662 partidos (`1992–2026`, `38` ligas calibradas con Opta Power Ranking)**, **`55,090` jugadores con edad exacta por temporada (`33,223` jugador-temporadas `2014/2015–2025/2026`)**, **`16,984` club-temporadas (`1993/1994–2026/2027`)**, **`542,462` disparos espaciales** y **`2,630` goles oficiales de club GOAT (`2002–2026`)**, bajo arquitectura estricta **Anti-Data-Leakage (`.shift(1)`)** y evaluación ciega *Out-of-Time*.
-
----
-
-## Resumen Ejecutivo (v4.0.0)
-
-- **Data Lakehouse Longitudinal v4.0 (`1992–2026`):** Integración determinista de `10+` fuentes multi-origen (`Football-Data`, `xGTables`, `Understat 2014–2023`, `Transfermarkt`, `FBRef`, `Big Five 1995–2019`, `Clubelo`, `Football Events`, `Historico Premier League` y `GOAT Club Goals`), resolviendo `12` conflictos estructurales (`C1..C12`) y `9` colisiones de homónimos de fecha de nacimiento.
-- **Granularidad Temporal Dual y Edad Exacta:** Exposición explícita de `season_label = "YYYY/YYYY+1"` en las `7` tablas estacionales y reserva exclusiva de `calendar_year = YYYY` (`1 ene – 31 dic`) para eventos con fecha exacta (`goat_all_goals_360.parquet`), con `age_at_season_start` (`01-Ago`) y `age_at_season_peak` (`01-Feb`) en `94.19%` de temporadas calificadas (`[15.20, 43.61]` años) y `5` bandas explícitas (`Galáctico`, `Estrella`, `Titular Top`, `Nivel Medio`, `Nivel Bajo`).
-- **Clustering Táctico 2D/3D Offline (`PCA` + `UMAP` + `K-Means`):** Escalado estricto (`StandardScaler`) dentro de cada posición (`FW=3,030`, `MF=7,831`, `DF=6,943`, `GK=1,440`) y sobre `1,166` club-temporadas tácticas Top-5 EU (`2014/15–2025/26`), generando **`15` arquetipos de jugadores + `4` estilos de club** (`Silhouette = 0.2181–0.2990`, `Calinski-Harabasz = 592–2,767`, `PCA var = 61.6%–81.5%`), buscador KNN táctico y curvas de cohorte (`17–38` años) + regresiones lineales/logarítmicas (`npxG+xA` vs `npG+A`, `R² = 0.8152`) en `app/assets/v4_cohort_curves.json`.
-- **Desarrollo Juvenil (*Youth-to-Prime* y *Development Lift*) sin Sesgo de Supervivencia:** Seguimiento de `889` debutantes Sub-21 (`811` en `2014/15–2024/25`, conservando `1,415` filas `< 900 min` y `216` salidas de Top-5 = `26.63%`) en 4 arquetipos, más modelo residual `Ridge` sobre `1,166` jugador-temporadas Sub-21 para `57` clubes (`n >= 8`) y `5` ligas (`Bundesliga D1 +0.1001`, `La Liga SP1 +0.0741`; *Posesión Dominante* `+0.4935` > *Gegenpressing Vertical* `+0.1046` > *Bloque Bajo* `-0.0635` > *Juego Directo* `-0.1293`).
-- **Laboratorio GOAT Dual e Inflación P99 (`2002–2026`):** Conservación matemática exacta entre *Por Temporada* y *Por Año Calendario* (`CR7=824`, `Messi=800`, `Lewandowski=629`, `Neymar=377`, `diff=0`), diferenciando picos de año natural (Messi `79` en `2012` vs `69` en `2011/2012`), rachas galácticas consecutivas (`14–15` años) e inflación del umbral `P99` (`+17.0%` en `weighted_score` `2014/15–2024/25`).
-- **Motores Predictivos Out-of-Time:**
-  - **Partidos (`2024–2026`):** `LightGBM Global Híbrido` (`Log-Loss 1.01377` global / **`0.97412`** Top-5 EU), `Poisson Dixon-Coles` (`ECE 0.00456`), `PyTorch HybridNet` (`Cold-Start <UNK>`) y **Monte Carlo (`10,000` sims/liga)**.
-  - **Scouting ML Sub-23 (`Crack Score`):** **`ROC-AUC = 0.8467`**, **`MAE = 0.6235`**, **`Spearman rho = 0.5911`** en Blind Test `2022 -> 2023–2025`.
-  - **Compatibilidad Jugador ↔ Liga (`League Fit Score`):** `31,581` evaluaciones (`2,871` jugadores × `11` ligas), validado en `1,739` fichajes inter-liga (`rho = +0.6519`, ajustado por efecto Galton).
-- **Aplicación Streamlit Dual-Theme de 14 Vistas (`v4.0.0`):** Embudo Pedagógico (*Descriptivo → Diagnóstico → Predictivo → Prescriptivo*), paridad Plotly AST **`34/34` (`100%`)** en 2D, 3D (`Scatter3d`/`Surface`), Polar Pizza y Ternary, carga runtime ligera de **`10.57 MB`** (`< 14 MB`) y presupuesto total `data/processed/ + models/` = **`59.06 MB <= 62.0 MB`**.
+**Plataforma Bilingüe (`🌐 Español` ↔ `🌐 English`) End-to-End de Data Lakehouse Universal (`2002–2026`), Analítica Predictiva, Scouting ML, Segmentación Equitativa de Rivales (`Clase A–E`), Extrapolación Táctica Local y Corroboración Cíclica Out-of-Time** construida en **Python + Streamlit** sobre **302,662 partidos (`1992–2026`, `38` ligas Opta)**, **`76,559` jugador-temporadas universales (`2002/2003–2025/2026`, `21,581` jugadores)**, **`70,773` splits de rivales `Clase A–E` Per-90**, **`16,984` club-temporadas**, **`542,462` disparos espaciales** y **`2,630` goles oficiales GOAT (`2002–2026`)**, bajo arquitectura estricta **Anti-Data-Leakage (`.shift(1)`)** y presupuesto Cloud **`61.91 MB <= 62.00 MB`**.
 
 ---
 
-## Arquitectura End-to-End (v4.0.0)
+## Resumen Ejecutivo (v5.0.0)
+
+- **Histórico Universal Anti-Anacronismo (`2002/2003–2025/2026`):** `player_seasons_universal_360.parquet` (`76,559` filas, `21,581` jugadores, `24` temporadas continuas rescatando carreras completas como Cristiano Ronaldo `2002–2026` y Lionel Messi `2003–2026`) con **dos escalas paralelas** calibradas por el factor histórico `Opta/Elo`:
+  - `universal_facts_zscore` (`2002–2026`): 100% basado en hechos observables (`npG/90`, `Penaltis/90`, `Assists/90`, `Clutch/90`, `Rate vs Clase A+B/90`) con suavizado bayesiano (`prior_minutes = 600`).
+  - `optical_modern_zscore` (`2014–2026`): incorpora `npxG/90`, `xA/90`, `xGBuildup/90` y `PSxG/90`, manteniendo **`0` valores no-nulos antes de `2014/2015`** (regla estricta de no fabricación de xG; alineación inter-escala `r = 0.8842` en `2014–2025`).
+- **Desacoplamiento Role-Adaptive (`Finalización vs. Creación`):** Sub-índices ortogonales `finishing_score_0_100` vs. `playmaking_score_0_100` (`r = -0.0311`) con pesos adaptativos por 5 roles tácticos (`80/20` Delantero Centro, `60/40` Extremo/SP, `40/60` Mediapunta, `20/80` Pivote/Interior, `15/85` Defensa/Arquero).
+- **Segmentación Equitativa de Rivales (`Clase A–E` Per-90):** `opponent_tier_splits_360.parquet` (`70,773` filas, `19,900` jugadores) clasificando cada rival en su propia liga-temporada mediante cuartiles proporcionales (`Clase A 23.5%`, `B 26.3%`, `C 23.7%`, `D 26.5%`, Elo monótono `1632.1 > 1533.6 > 1483.7 > 1437.9`) más `Clase E` (Eliminatorias UEFA / Copas, `48,847` filas), con tasas por 90 minutos y `Flat-Track Index = tasa_D / tasa_AB`.
+- **Extrapolación Local (`0` Descargas Externas):**
+  - `player_duel_zones_360.parquet` (`6,075` jugadores): zonas de choque y peligro por tercios (`def/mid/att_third_share`), toques en área, faltas ganadas en peligro/90, duelos/90 (`FBRef 2023/24` + `FOOTBALL EVENTOS 2011–2017`) y evolución biomecánica `2007–2016` (`European Soccer Database`: `3,088` jugadores).
+  - `player_resilience_onoff_360.parquet` (`14,475` jugadores): **Team Carry (`On-Off PPG Delta`, `14,367`)**, **Fatiga por Congestión (`<= 3d` vs `>= 6d`, `10,022`)** y **Recuperación Post-Lesión (`5` partidos tras `>= 4` ausencias, `10,416`)**.
+- **Corroboración Cíclica Out-of-Time vs. Regresión Lineal Ingenua (`OLS`):** `app/assets/v5_cyclical_forecast_audit.json` (`Train <= 2022/2023`, `Test 2023/2024–2025/2026`) demostrando que el ML cíclico (`P10/P50/P90`) supera ampliamente a una recta `OLS` en los 3 dominios:
+  - **Jugadores (`Sub-23 → Prime`):** `MAE 0.693 vs 1.231` (`-43.7%`), `Turning-Point 83.6% vs 68.8%`, `Cov P10–P90 78.0%`.
+  - **Fichajes (`League Fit`):** `MAE 0.363 vs 0.708` (`-48.7%`), `Turning-Point 87.9% vs 0.0%`, `Cov P10–P90 80.4%`.
+  - **Clubes (`Elo` bloques de 5 jornadas):** `MAE 13.22 vs 69.43` (`-81.0%`), `VolRatio 0.991`, `Turning-Point 71.4% vs 60.6%`, `Cov P10–P90 77.4%`.
+- **Aplicación Streamlit Bilingüe (`ES`/`EN`) Dual-Theme de 14 Vistas (`v5.0.0`):** Selector compacto `🌐 Español` / `🌐 English` (`i18n_es.json` / `i18n_en.json` + `tr()`), triple paridad AST **`39/39/39` (`100%`)** (`st.plotly_chart == apply_stadium_plotly_layout == render_chart_guide`), carga runtime ligera **`11.29 MB`** (`< 15.0 MB` con *predicate pushdown* PyArrow para consultas históricas) y peso total **`61.91 MB <= 62.00 MB`**.
+
+---
+
+## Arquitectura End-to-End (v5.0.0)
 
 ```mermaid
 flowchart LR
-    L1["1. Lakehouse Longitudinal v4.0\n302,662 partidos · 38 ligas Opta\n55,090 jugadores (91.8% birth_date)\n16,984 club-temp · 542,462 tiros"] --> L2["2. Clustering 2D/3D & Longitudinal\nPCA + UMAP 2D/3D + K-Means (15+4)\nYouth-to-Prime & Development Lift\nGOAT Dual (Temporada vs Año Cal.)"]
-    L2 --> L3["3. Motor Predictivo & Simulación\nLightGBM+SHAP · Dixon-Coles · PyTorch\nSub-23 Crack ML · League Fit 11 Ligas\nMonte Carlo 10k · CLV / Kelly"]
-    L3 --> L4["4. App Streamlit Dual-Theme v4.0.0\nEmbudo Pedagógico (14 Vistas · 34 Gráficos)\n10.57 MB Runtime · 59.06 MB Cloud\n60/60 Pytest + AppTest Gate"]
+    L1["1. Lakehouse Universal v5.0\n302,662 partidos · 38 ligas Opta\n76,559 jug-temp (2002–2026)\n70,773 splits Rivales Clase A–E"] --> L2["2. Extrapolación & Clustering\nZonas Choque · Biomecánica 07–16\nOn-Off PPG · Fatiga · Post-Lesión\nUMAP 2D/3D · Youth Lift · GOAT Dual"]
+    L2 --> L3["3. Predictivo & Auditoría Cíclica\nLightGBM+SHAP · Dixon-Coles · PyTorch\nSub-23 Crack ML · League Fit 11 Ligas\nCorroboración Cíclica P10–P90 vs OLS"]
+    L3 --> L4["4. App Bilingüe ES/EN v5.0.0\n14 Vistas · 39/39/39 AST · Dual Theme\n11.29 MB Runtime · 61.91 MB Cloud\n75/75 Pytest + AppTest Gate"]
 ```
 
 ---
@@ -71,7 +74,7 @@ flowchart LR
 
 ---
 
-## Estructura del Repositorio (`59.06 MB` en `data/processed/ + models/`)
+## Estructura del Repositorio (`61.91 MB` en `data/processed/ + models/`)
 
 ```text
 football-360-ml/
@@ -79,20 +82,22 @@ football-360-ml/
 ├── config/
 │   └── opta_league_ratings.json     # Catálogo oficial Opta Power Ranking (38 ligas)
 ├── app/
-│   ├── assets/                      # Resúmenes JSON + v4_cohort_curves.json (0.21 MB)
-│   ├── ui_theme.py                  # Dual Dark/Light + apply_stadium_plotly_layout() (2D/3D/Polar/Ternary)
-│   ├── views_v4_explore.py          # Vistas 2–8 v4.0 (22/22 paridad AST)
-│   └── streamlit_app.py             # Shell 14 vistas + Vistas 1 y 9–14 (12/12 paridad AST · 10.57 MB runtime)
-├── data/processed/                  # 24 Parquets zstd-9 (57.30 MB total; máx 33.94 MB < 40 MB)
+│   ├── __init__.py                  # Paquete explícito Cloud-safe
+│   ├── assets/                      # i18n_es.json, i18n_en.json, v5_cyclical_forecast_audit.json, v4_cohort_curves.json
+│   ├── ui_theme.py                  # Dual Dark/Light + tr() i18n + apply_stadium_plotly_layout() + render_chart_guide()
+│   ├── views_v4_explore.py          # Vistas 2–8 (22/22/22 paridad AST)
+│   ├── views_v5_addons.py           # Universal 2002–2026, Rivales A–E, Zonas Choque, On-Off y Cíclico vs OLS (5/5/5 AST)
+│   └── streamlit_app.py             # Shell 14 vistas bilingüe ES/EN + Vistas 1 y 9–14 (12/12/12 AST · 11.29 MB runtime)
+├── data/processed/                  # 28 Parquets zstd-9 (60.15 MB total; máx 33.94 MB < 40 MB)
 ├── models/                          # 6 artefactos entrenados (1.76 MB total)
 ├── src/
 │   ├── ingestion/                   # Auditoría multi-fuente, Entity Resolution y Lakehouse v3/v4
 │   ├── features/                    # Motor Elo secuencial, Features 360 shift(1) y EDA formal
 │   ├── models/                      # Poisson Dixon-Coles, LightGBM+SHAP, PyTorch, Sub-23 Crack Score
 │   ├── simulation/                  # Monte Carlo 10k, CLV/Kelly y Diagnóstico Forense
-│   └── analytics/                   # Enriquecimiento temporal/edad, UMAP/PCA/K-Means, Youth Lift y GOAT Longevity
+│   └── analytics/                   # Universal 2002–2026, Clase A–E, Zonas Choque/On-Off, Cíclico vs OLS, UMAP/Youth/GOAT
 ├── docs/                            # DOCUMENTACION_TECNICA_COMPLETA.md, MODEL_CARDS.md, ARCHITECTURE.md, METODOLOGIA
-├── tests/                           # Suite automatizada pytest + AppTest (60/60 en fases 1–17)
+├── tests/                           # Suite automatizada pytest + AppTest bilingüe ES/EN Dark/Light (75/75)
 └── requirements.txt
 ```
 
@@ -104,17 +109,17 @@ football-360-ml/
 # 1. Instalar dependencias
 pip install -r requirements.txt
 
-# 2. Ejecutar suite completa de pruebas (Fases 1 a 17 -> 60/60 PASSED)
+# 2. Ejecutar suite completa de pruebas (Fases 1 a 22 -> 75/75 PASSED)
 python -m pytest -v
 
-# 3. Iniciar la aplicación web local (14 vistas interactivas Dual Light/Dark)
+# 3. Iniciar la aplicación web local (14 vistas bilingües ES/EN Dual Light/Dark)
 streamlit run app/streamlit_app.py
 ```
 
 ### Despliegue Directo en Streamlit Community Cloud
 1. Conecta el repositorio público **`juanchocce/football-360-ml`** en [share.streamlit.io](https://share.streamlit.io).
 2. Selecciona rama **`main`** y **`Main file path: app/streamlit_app.py`**.
-3. **Cero secretos ni configuración adicional:** plataforma 100% autocontenida, portable vía `pathlib.Path`, con presupuesto rastreado **`59.06 MB`** (`<= 62.0 MB`, archivo individual máximo `33.94 MB < 40 MB`) y carga runtime ligera de **`10.57 MB`** (`ASSET_CACHE_VERSION = "v4.0.0"`).
+3. **Cero secretos ni configuración adicional:** plataforma 100% autocontenida, portable vía `pathlib.Path`, con presupuesto rastreado **`61.91 MB`** (`<= 62.00 MB`, archivo individual máximo `33.94 MB < 40 MB`) y carga runtime ligera de **`11.29 MB`** (`ASSET_CACHE_VERSION = "v5.0.0"`).
 
 ---
 

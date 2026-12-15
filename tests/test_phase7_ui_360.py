@@ -107,7 +107,7 @@ def test_phase7_quick_duels_clubs_and_league_transfers_controls() -> None:
 
 
 def test_phase7_cache_version_ast_parity_and_budget_under_65mb() -> None:
-    assert ASSET_CACHE_VERSION in {"v2.0.0", "v3.0.0", "v4.0.0"}
+    assert ASSET_CACHE_VERSION in {"v2.0.0", "v3.0.0", "v4.0.0", "v5.0.0"}
 
     plotly_calls = 0
     layout_calls = 0

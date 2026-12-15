@@ -1,0 +1,175 @@
+{
+  "app": {
+    "page_title": "football-360-ml v5.0 — Predictive & Longitudinal Football Analytics",
+    "subtitle_sidebar": "v5.0 · Pedagogical Funnel (14 Views)",
+    "theme_to_light": "☀️ Switch to Editorial Pitch (Light)",
+    "theme_to_dark": "🌙 Switch to Executive Stadium (Dark)",
+    "nav_stages": "**I.** Descriptive (1–4) · **II.** Diagnostic (5–8) · **III.** Predictive (9–12) · **IV.** Prescriptive (13–14)",
+    "nav_label": "Navigation (Simple → Complex)",
+    "lang_label": "Idioma / Language",
+    "cache_caption": "Cache: `{ver}` · Runtime: `11.4 MB` · Repo: `61.91 MB`"
+  },
+  "nav": [
+    "1. Executive Guide & Architecture",
+    "2. Player 360° Profile & 1v1 Duel",
+    "3. Club 360° Profile & Dynasties (1993–2026)",
+    "4. Top-20/25/50 Rankings & Season Tiers",
+    "5. Tactical Style Map & ML Clustering (2D & 3D)",
+    "6. Youth Development (Youth-to-Prime) & Club Lift",
+    "7. GOAT Laboratory: Longevity vs. Peak Sparks",
+    "8. League Tactical DNA, Thresholds & Galton RTM",
+    "9. U-23 Prospect Radar (Crack Score + SHAP)",
+    "10. Transfer Compatibility (League Fit Score)",
+    "11. Live Match Simulator",
+    "12. ML Model Laboratory & SHAP",
+    "13. Monte Carlo Season Simulator (10k)",
+    "14. Market (CLV), Kelly Risk & Forensic Audit"
+  ],
+  "ui": {
+    "why_chart": "🎯 Why did we choose this chart?",
+    "what_it_does": "⚙️ What does it do & how to read it?",
+    "key_finding": "💡 What did we discover here?",
+    "tab_simple": "💡 What does it mean simply?",
+    "tab_tech": "📐 Mathematical & Technical Logic",
+    "expander_math": "📐 View mathematical formulation & Python code",
+    "no_records": "No records available for the selected filters.",
+    "download_csv": "⬇️ Download CSV ({filename})",
+    "table_legend": "Column legend:",
+    "footer_title": "Executive Recommendation — Suggested Next Step",
+    "footer_body": "Use this engine for tactical decision support, anti-anachronism scouting (2002–2026), and probabilistic simulation (Monte Carlo + SHAP). For live 2026/27 production, the next high-value integration is streaming confirmed lineups 60 minutes pre-kickoff and real-time injury reports.",
+    "footer_role": "Systems Engineer & BI/DS Analyst",
+    "footer_sub": "football-360-ml v5.0 · Executive Stadium / Editorial Pitch Blueprint · Strict Anti-Leakage Architecture"
+  },
+  "v1": {
+    "hero_title": "football-360-ml v5.0 — Predictive Platform, Universal Scouting (2002–2026) & Longitudinal Analytics",
+    "hero_sub": "Bilingual Pedagogical Funnel architecture (14 views: Descriptive → Diagnostic → Predictive → Prescriptive) over 302,662 matches (1993–2026), 76,559 universal player-seasons (2002–2026), Tier A–E opponent splits per-90, clash zones, On-Off resilience, and cyclical vs. OLS corroboration.",
+    "badges": [
+      "14 Views · Pedagogical Funnel v5.0",
+      "Universal 2002–2026 + Tiers A–E",
+      "Cyclical Audit vs. Naive OLS",
+      "Cloud Repo 61.91 MB (<= 62 MB)"
+    ],
+    "kpi1_lbl": "Best Top-5 Log-Loss",
+    "kpi1_delta": "vs. 0.9619 Pinnacle Close",
+    "kpi1_tip": "Lower is better (Uniform = 1.0986)",
+    "kpi2_lbl": "U-23 Crack ML",
+    "kpi2_delta": "Spearman rho 0.591 (Blind Test)",
+    "kpi2_tip": "Zero survivorship bias",
+    "kpi3_lbl": "Cyclical Audit",
+    "kpi3_val": "71%–88% Turns",
+    "kpi3_delta": "vs. 0%–69% Naive OLS",
+    "kpi3_tip": "Out-of-Time MAE 44%–81% lower than OLS",
+    "kpi4_lbl": "Cloud Budget",
+    "kpi4_val": "61.91 MB",
+    "kpi4_delta": "Light runtime < 15 MB (14 views)",
+    "kpi4_tip": "Combined data/processed/ + models/ <= 62 MB",
+    "arch_title": "Pedagogical Funnel v5.0: from universal historical scouting (2002–2026) to cyclical audit & Kelly risk",
+    "arch_sub": "Progressive 4-stage cognitive flow built for 3-second executive comprehension and zero temporal leakage.",
+    "arch_kicker": "PRODUCT ARCHITECTURE v5.0",
+    "guide_why": "A 4-node linear flow diagram communicates the pedagogical progression in 3 seconds far better than dense documentation.",
+    "guide_what": "Reads left-to-right across the 4 product layers: Descriptive (V1–V4), Diagnostic (V5–V8), Predictive (V9–V12), and Prescriptive/Audit (V13–V14).",
+    "guide_find": "The entire 14-view bilingual platform runs with < 15 MB runtime footprint (61.91 MB total repo <= 62 MB) and zero temporal leakage.",
+    "simple_md": "Follow the left menu **top to bottom**: start by exploring 2002–2026 players, Tier A–E splits and clubs (**Stage I**), unpack styles and longevity (**Stage II**), inspect cyclical predictive models (**Stage III**), and audit Monte Carlo & Kelly risk (**Stage IV**).",
+    "tech_md": "All models enforce strict `.shift(1)` causality and *Out-of-Time* validation (`Train <= 2022/23`, `Test 2023–2026`). v5.0 tables separate observable facts (`2002–2026`) from optical metrics (`NaN` pre-2014) and load via PyArrow filter pushdown."
+  },
+  "v2": {
+    "hero_title": "Player 360° Profile & 1v1 Duel (2002/2003 – 2025/2026)",
+    "hero_sub": "Switch between Full Historical (2002–2026: Observable facts, Role-Adaptive Finishing vs. Playmaking, Tier A–E Opponent Splits, Clash Zones, Biomechanics & On-Off Resilience) and Modern Optical (2014–2026: Polar Pizza + Ghost P50/P90 + KDE & 3D xG Surface).",
+    "scope_label": "Historical Analysis Scale",
+    "scope_hist": "📜 Full Historical (2002–2026 · Facts + Tier A–E)",
+    "scope_opt": "🔬 Modern Optical (2014–2026 · xG + xA + Buildup)",
+    "mode_label": "Exploration Mode",
+    "p1_label": "Primary Player",
+    "p2_label": "Opponent Player (1v1 Duel)",
+    "fin_vs_play_kicker": "ROLE-ADAPTIVE DECOUPLING",
+    "fin_vs_play_title": "Pure Finishing vs. Playmaking ({role}) & Universal Trajectory (2002–2026)",
+    "fin_vs_play_sub": "Orthogonal split between finishing threat and creation/buildup, keeping strict NaN on xG prior to 2014/2015.",
+    "fin_vs_play_why": "A single composite score penalizes pure #9 finishers who rarely assist or deep creators who rarely shoot; decoupling Finishing and Playmaking reveals true role identity.",
+    "fin_vs_play_what": "The green line tracks the Universal Facts Z-Score (2002–2026) and the gold dashed line tracks the Modern Optical Z-Score (2014+ only); bars contrast Finishing vs. Playmaking.",
+    "fin_vs_play_find": "{p1} scores {fin:.1f}/100 in Finishing and {play:.1f}/100 in Playmaking (Role-Weighted {rw:.1f}/100 under role {role}) across {n_seasons} seasons.",
+    "tiers_kicker": "EQUITABLE OPPONENT SEGMENTATION (TIER A–E)",
+    "tiers_title": "Per-90 Production vs. Tier A–E Opponents & Flat-Track Index",
+    "tiers_sub": "Proportional quartiles within the exact league-season (A = Top 25% ... D = Bottom 25%) + Tier E (UEFA / Cups).",
+    "tiers_why": "Classifying opponents by seasonal quartiles and normalizing per 90 minutes played against each tier removes both historical anachronism and rotation bias.",
+    "tiers_what": "Each bar measures npG+A per 90 minutes vs. Tier A, B, C, D, and E (UEFA/Cups); Flat-Track Index = Rate D / Rate A+B.",
+    "tiers_find": "Against elite domestic opposition (Tier A+B), {p1} delivers {r_ab:.3f} npG+A/90 and {r_e:.3f} in Tier E (Flat-Track Index = {ft:.2f}).",
+    "zones_kicker": "LOCAL EXTRAPOLATION · CLASH ZONES & BIOMECHANICS",
+    "zones_title": "Pitch-Third Danger Zones & Biomechanical Evolution (2007–2016)",
+    "zones_sub": "Extracted from FBRef 2023/24 + FOOTBALL EVENTOS 2011–2017 + European Soccer Database SQLite.",
+    "zones_why": "Breaking touches and duels into three pitch thirds reveals where a player creates territorial advantage beyond raw goal counts.",
+    "zones_what": "Stacked bars show exact shares in Defensive, Middle, and Attacking thirds (summing to 100%), alongside box touches, danger fouls won, and duels won/90.",
+    "zones_find": "{p1} concentrates {att:.1f}% of actions in the final third ({box:.1f}% inside the box, {fld:.2f} danger fouls won/90, {duels:.2f} duels won/90)."
+  },
+  "v3": {
+    "hero_title": "Club 360° Profile, Tactical Style & Dynasties (1993/1994 – 2025/2026)",
+    "hero_sub": "Historical X-ray across 1,323 clubs and 16,984 club-seasons: tactical identity in 2D/3D clustering, Elo/PPG trajectories with Prime Dynasty stars, Home vs. Away splits, and standout squads."
+  },
+  "v4": {
+    "hero_title": "Top-20 / 25 / 50 / 100 Rankings & Seasonal Performance Tiers",
+    "hero_sub": "Historical & seasonal rankings (YYYY/YYYY+1) with exact age and 5 explicit bands (Galáctico, Estrella, Titular Top, Nivel Medio, Nivel Bajo), positional Beeswarm, and npxG+xA vs. npG+A OLS regression."
+  },
+  "v5": {
+    "hero_title": "Tactical Style Map & ML Clustering (PCA 2D, UMAP 2D/3D, KNN & Ternary Plot)",
+    "hero_sub": "15 player tactical archetypes (19,244 player-seasons) and 4 club styles (1,166 club-seasons) precomputed offline with strict StandardScaler, KNN twin finder, and offensive ternary triangle."
+  },
+  "v6": {
+    "hero_title": "Youth Development (Youth-to-Prime) & Environment Lift (Development Lift)",
+    "hero_sub": "Positional aging curves (P25–P75 bands + log-linear regression ages 17–38), 889 zero-survivorship U-21 trajectories, and club/league Development Lift rankings."
+  },
+  "v7": {
+    "hero_title": "GOAT Laboratory: Sustained Longevity vs. Peak Sparks, Tier A–E & P99 Inflation (2002–2026)",
+    "hero_sub": "Strict toggle between Season (YYYY/YYYY+1) and Calendar Year (YYYY, Jan 1 – Dec 31), plus Universal 2002–2026 (Facts + Tier A–E) vs. Modern Optical comparison.",
+    "tier_goat_kicker": "GOAT BREAKDOWN VS. TIER A–E OPPONENTS (2002–2026)",
+    "tier_goat_title": "GOAT Per-90 Production by Opponent Tier (A–E) & Role-Adaptive Ratings",
+    "tier_goat_sub": "Anti-anachronism evaluation combining observable facts since 2002 with per-90 rates vs. Tier A (Top 25%) through D and Tier E (UEFA/Cups).",
+    "tier_goat_why": "Total goal counts mix relegation battles with Champions League knockouts; splitting per-90 rates across Tiers A–E isolates true big-game dominance.",
+    "tier_goat_what": "Each bar group compares npG+A/90 vs. Tier A+B (domestic elite), Tier D (bottom quartile), and Tier E (UEFA/Cups) across the selected legends.",
+    "tier_goat_find": "CR7 leads consistency in UEFA/Cup ties (0.814 vs Tier E, lowest Flat-Track 1.21) while Messi posts the highest rate against domestic elite A+B (0.882/90)."
+  },
+  "v8": {
+    "hero_title": "Tactical DNA of 38 Leagues, Historical Thresholds & Galton Regression in Transfers",
+    "hero_sub": "4D League Radar (Physical Friction, Pace, Tactical Rigor & Technical Possession), title/top-4/relegation point cutoffs (1993–2026), and Dumbbell Chart of Galton regression across 4,406 transfers."
+  },
+  "v9": {
+    "hero_title": "U-23 Prospect Radar — Crack Potential Score (LightGBM + SHAP + Cyclical Audit)",
+    "hero_sub": "Zero-survivorship longitudinal model (ROC-AUC 0.847, Spearman rho 0.591) with P10/P50/P90 quantile fan and Out-of-Time visual corroboration vs. Naive Linear Regression (OLS)."
+  },
+  "v10": {
+    "hero_title": "Transfer Tactical Compatibility (League Fit Score — 11 Target Leagues)",
+    "hero_sub": "Tactical & physical adaptation simulator for 2,871 active players evaluating 4D cosine similarity, Opta difficulty jump, Galton RTM, and Out-of-Time cyclical forecast vs. OLS."
+  },
+  "v11": {
+    "hero_title": "Live Match Simulator — Bivariate Poisson + Dixon-Coles Engine",
+    "hero_sub": "Computes calibrated 1X2, Over 2.5, and 0–6 × 0–6 exact scoreline probabilities using real-time Elo, EWMA-5 form, and adjustable home advantage."
+  },
+  "v12": {
+    "hero_title": "ML/DL Model Laboratory & SHAP Explainability (Blind Test 2024–2026)",
+    "hero_sub": "Walk-Forward evaluation across 31,034 out-of-sample matches comparing Elo, Poisson, Hybrid LightGBM, PyTorch Entity Embeddings, and the Pinnacle market efficiency ceiling."
+  },
+  "v13": {
+    "hero_title": "Monte Carlo Simulator (10,000 Seasons), Ridgeline Plot & Cyclical Elo Dynamics",
+    "hero_sub": "Vectorized CDF simulation over the Dixon-Coles grid for title/top-4/relegation odds plus Out-of-Time cyclical Elo corroboration vs. Naive Linear Regression (OLS)."
+  },
+  "v14": {
+    "hero_title": "Market (CLV), Kelly Risk, Bland-Altman & Forensic Audit",
+    "hero_sub": "Probabilistic agreement diagnostics (Bland-Altman: Model vs. Pinnacle Close), Fractional Kelly bankroll management (0.25x vs. Full Kelly), extreme upset analysis, and technical documentation viewer."
+  },
+  "cyclical": {
+    "kicker": "CYCLICAL TRAJECTORY CORROBORATION VS. NAIVE LINEAR REGRESSION (OUT-OF-TIME)",
+    "title": "Real trajectory ('rollercoaster'), P10–P90 cyclical forecast & naive OLS failure: {entity}",
+    "sub": "Train <= 2022/2023 · Out-of-Time Test 2023/2024–2025/2026 · The dotted line shows how naive linear regression misses real turning points.",
+    "selector": "Select Out-of-Time audited trajectory",
+    "kpi_vol": "Captured Volatility",
+    "kpi_tp": "Turning-Point Accuracy",
+    "kpi_mae": "Out-of-Time MAE (ML vs OLS)",
+    "kpi_cov": "P10–P90 Band Coverage",
+    "trace_band": "Cyclical Band P10–P90",
+    "trace_real": "Real Historical Series",
+    "trace_ml": "Cyclical ML Model (P50)",
+    "trace_ols": "Naive Linear Regression (OLS)",
+    "cutoff_lbl": "Out-of-Time Cutoff (2023/24+)",
+    "guide_why": "Overlaying the real historical rollercoaster, the P10–P90 cyclical ML band, and a straight OLS line immediately proves whether predictions capture real peaks and troughs.",
+    "guide_what": "The solid line is realized history, the green curve (P50) + shaded band (P10–P90) is the autoregressive ML model trained up to 2022/23, and the dotted red line is a naive OLS trend.",
+    "guide_find": "Across {domain}, Cyclical ML achieves {tp:.1f}% turning-point accuracy (vs. {tp_ols:.1f}% OLS) with {mae} Out-of-Time MAE (vs. {mae_ols} OLS) and {cov:.1f}% P10–P90 coverage."
+  }
+}

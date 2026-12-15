@@ -31,7 +31,7 @@ def _assert_no_escaped_html_blocks(at: AppTest) -> None:
 
 
 def test_phase12_cache_version_ast_parity_and_hygiene() -> None:
-    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0"}
+    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0", "v5.0.0"}
     assert len(NAV_SECTIONS) >= 12
 
     plotly_calls = 0

@@ -11,12 +11,56 @@ Enforces:
 from __future__ import annotations
 
 import html
+import json
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+_ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+_I18N_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def load_i18n_catalog(lang: str = "es") -> dict[str, Any]:
+    """Load and cache compact ES/EN i18n JSON catalog from app/assets/."""
+    code = "en" if str(lang).lower().startswith("en") else "es"
+    if code not in _I18N_CACHE:
+        fpath = _ASSETS_DIR / f"i18n_{code}.json"
+        _I18N_CACHE[code] = json.loads(fpath.read_text(encoding="utf-8")) if fpath.exists() else {}
+    return _I18N_CACHE[code]
+
+
+def tr(key: str, lang: str = "es", default: str | None = None, **kwargs: Any) -> Any:
+    """Resolve dot-separated i18n key (e.g. 'v1.hero_title') with optional formatting."""
+    cat = load_i18n_catalog(lang)
+    cur: Any = cat
+    for part in key.split("."):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            cur = None
+            break
+    if cur is None:
+        # Fallback to Spanish catalog before default
+        if str(lang).lower().startswith("en"):
+            cur = load_i18n_catalog("es")
+            for part in key.split("."):
+                if isinstance(cur, dict) and part in cur:
+                    cur = cur[part]
+                else:
+                    cur = None
+                    break
+        if cur is None:
+            cur = default if default is not None else key
+    if isinstance(cur, str) and kwargs:
+        try:
+            return cur.format(**kwargs)
+        except Exception:
+            return cur
+    return cur
 
 
 SHARED_CHART_COLORS: dict[str, str] = {
@@ -72,8 +116,25 @@ def render_html(raw: str) -> None:
     st.markdown(_flat_html(raw), unsafe_allow_html=True)
 
 
-def get_theme(dark_mode: bool) -> dict[str, str]:
-    return dict(DARK_THEME if dark_mode else LIGHT_THEME)
+def get_theme(dark_mode: bool, lang: str = "es") -> dict[str, str]:
+    out = dict(DARK_THEME if dark_mode else LIGHT_THEME)
+    out["lang"] = "en" if str(lang).lower().startswith("en") else "es"
+    return out
+
+
+def _resolve_lang(lang: str | None, theme: dict[str, str] | str | None = None) -> str:
+    if lang is not None:
+        return "en" if str(lang).lower().startswith("en") else "es"
+    if isinstance(theme, dict) and "lang" in theme:
+        return "en" if str(theme["lang"]).lower().startswith("en") else "es"
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+
+        if get_script_run_ctx() is not None:
+            return "en" if str(st.session_state.get("lang", "es")).lower().startswith("en") else "es"
+    except Exception:
+        pass
+    return "es"
 
 
 def get_palette(dark_mode: bool) -> dict[str, str]:
@@ -656,6 +717,7 @@ def render_chart_guide(
     what_it_does: str,
     key_finding: str,
     theme: dict[str, str] | str | None = None,
+    lang: str | None = None,
 ) -> None:
     """Render a compact, dual-theme self-explanatory guide card below every Plotly figure."""
     if isinstance(theme, str):
@@ -664,12 +726,16 @@ def render_chart_guide(
         th = theme
     else:
         th = DARK_THEME
+    active_lang = _resolve_lang(lang, th)
     accent = th.get("accent", th["primary"])
+    lbl_why = tr("ui.why_chart", active_lang, "🎯 ¿Por qué elegimos esta gráfica?")
+    lbl_what = tr("ui.what_it_does", active_lang, "⚙️ ¿Qué hace y cómo leerla?")
+    lbl_find = tr("ui.key_finding", active_lang, "💡 ¿Qué descubrimos aquí?")
     block = f"""
     <div class="bp-chart-guide" style="border-left-color: {accent};">
-    <div class="bp-cg-row"><strong>🎯 ¿Por qué elegimos esta gráfica?</strong> {html.escape(why_chart)}</div>
-    <div class="bp-cg-row"><strong>⚙️ ¿Qué hace y cómo leerla?</strong> {html.escape(what_it_does)}</div>
-    <div class="bp-cg-row"><strong>💡 ¿Qué descubrimos aquí?</strong> {html.escape(key_finding)}</div>
+    <div class="bp-cg-row"><strong>{html.escape(lbl_why)}</strong> {html.escape(why_chart)}</div>
+    <div class="bp-cg-row"><strong>{html.escape(lbl_what)}</strong> {html.escape(what_it_does)}</div>
+    <div class="bp-cg-row"><strong>{html.escape(lbl_find)}</strong> {html.escape(key_finding)}</div>
     </div>
     """
     render_html(block)
@@ -697,16 +763,21 @@ def render_dual_explainer(
     tech_md: str,
     latex_formula: str | None = None,
     code_snippet: str | None = None,
+    lang: str | None = None,
 ) -> None:
     """35% story panel with Simple vs. Technical tabs + collapsed math/code accordion."""
-    tab_simple, tab_tech = st.tabs(["💡 ¿Qué significa en simple?", "📐 Lógica Matemática y Técnica"])
+    active_lang = _resolve_lang(lang)
+    tab_simple, tab_tech = st.tabs([
+        tr("ui.tab_simple", active_lang, "💡 ¿Qué significa en simple?"),
+        tr("ui.tab_tech", active_lang, "📐 Lógica Matemática y Técnica"),
+    ])
     with tab_simple:
         st.markdown(simple_md)
     with tab_tech:
         st.markdown(tech_md)
 
     if latex_formula or code_snippet:
-        with st.expander("📐 Ver formulación matemática y código Python", expanded=False):
+        with st.expander(tr("ui.expander_math", active_lang, "📐 Ver formulación matemática y código Python"), expanded=False):
             if latex_formula:
                 st.latex(latex_formula)
             if code_snippet:
@@ -719,11 +790,12 @@ def render_centered_table(
     download_filename: str | None = None,
     download_key: str | None = None,
     theme: dict[str, str] | None = None,
+    lang: str | None = None,
 ) -> None:
     """Render a 100% centered HTML table preserving full strings on hover + utf-8-sig CSV download."""
-    _ = theme
+    active_lang = _resolve_lang(lang, theme)
     if df.empty:
-        st.info("No hay registros disponibles para los filtros seleccionados.")
+        st.info(tr("ui.no_records", active_lang, "No hay registros disponibles para los filtros seleccionados."))
         return
 
     ths = "".join(f"<th>{html.escape(str(col))}</th>" for col in df.columns)
@@ -755,7 +827,7 @@ def render_centered_table(
     if download_filename:
         csv_bytes = df.to_csv(index=False).encode("utf-8-sig")
         st.download_button(
-            label=f"⬇️ Descargar CSV ({download_filename})",
+            label=tr("ui.download_csv", active_lang, f"⬇️ Descargar CSV ({download_filename})", filename=download_filename),
             data=csv_bytes,
             file_name=download_filename,
             mime="text/csv",
@@ -763,11 +835,16 @@ def render_centered_table(
         )
 
 
-def render_table_legend(items: list[tuple[str, str]], theme: dict[str, str] | None = None) -> None:
-    """Plain-Spanish glossary below every table explaining each column and its unit."""
-    _ = theme
+def render_table_legend(
+    items: list[tuple[str, str]],
+    theme: dict[str, str] | None = None,
+    lang: str | None = None,
+) -> None:
+    """Plain-language glossary below every table explaining each column and its unit."""
+    active_lang = _resolve_lang(lang, theme)
     parts = [f"<strong>{html.escape(col)}:</strong> {html.escape(desc)}" for col, desc in items]
-    block = '<div class="bp-legend"><strong>Leyenda de columnas:</strong> ' + " · ".join(parts) + "</div>"
+    lbl = tr("ui.table_legend", active_lang, "Leyenda de columnas:")
+    block = f'<div class="bp-legend"><strong>{html.escape(lbl)}</strong> ' + " · ".join(parts) + "</div>"
     render_html(block)
 
 
@@ -810,22 +887,19 @@ def add_top5_outlier_labels(
     return fig
 
 
-def render_footer_author(theme: dict[str, str]) -> None:
+def render_footer_author(theme: dict[str, str], lang: str = "es") -> None:
     render_callout_box(
-        title="Recomendación Ejecutiva — Siguiente Paso Sugerido",
-        body=(
-            "Utiliza este motor como sistema de soporte táctico, calibración probabilística y simulación de escenarios "
-            "de temporada (Monte Carlo + SHAP). Si se busca desplegarlo en producción en vivo para la temporada 2026/27, "
-            "el siguiente salto de valor es integrar alineaciones confirmadas 60 minutos antes del inicio y partes médicos "
-            "en tiempo real para cerrar la brecha restante de 0.012 Log-Loss frente al cierre de Pinnacle."
-        ),
+        title=tr("ui.footer_title", lang),
+        body=tr("ui.footer_body", lang),
         tone="primary",
         theme=theme,
     )
-    footer = """
+    role_txt = html.escape(str(tr("ui.footer_role", lang)))
+    sub_txt = html.escape(str(tr("ui.footer_sub", lang)))
+    footer = f"""
     <div class="bp-footer">
-    <div><strong>Juan Miguel Chocce Puma</strong> — Systems Engineer &amp; BI/DS Analyst</div>
-    <div>football-360-ml · Executive Stadium / Editorial Pitch Blueprint · Strict Anti-Leakage Architecture</div>
+    <div><strong>Juan Miguel Chocce Puma</strong> — {role_txt}</div>
+    <div>{sub_txt}</div>
     </div>
     """
     render_html(footer)

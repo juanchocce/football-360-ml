@@ -27,7 +27,7 @@ import streamlit as st
 try:
     import app.ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
+    if not hasattr(_ui_theme_mod, "tr") or not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from app.ui_theme import (
         add_top5_outlier_labels,
@@ -40,11 +40,12 @@ try:
         render_hero_banner,
         render_kpi_card,
         render_table_legend,
+        tr,
     )
 except ImportError:
     import ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
+    if not hasattr(_ui_theme_mod, "tr") or not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from ui_theme import (
         add_top5_outlier_labels,
@@ -57,6 +58,28 @@ except ImportError:
         render_hero_banner,
         render_kpi_card,
         render_table_legend,
+        tr,
+    )
+
+try:
+    import app.views_v5_addons as _v5_addons_mod
+
+    if not hasattr(_v5_addons_mod, "render_player_universal_2002_2026_block"):
+        _v5_addons_mod = importlib.reload(_v5_addons_mod)
+    from app.views_v5_addons import (
+        render_goat_universal_tiers_block,
+        render_player_universal_2002_2026_block,
+        tx,
+    )
+except ImportError:
+    import views_v5_addons as _v5_addons_mod
+
+    if not hasattr(_v5_addons_mod, "render_player_universal_2002_2026_block"):
+        _v5_addons_mod = importlib.reload(_v5_addons_mod)
+    from views_v5_addons import (
+        render_goat_universal_tiers_block,
+        render_player_universal_2002_2026_block,
+        tx,
     )
 
 
@@ -119,6 +142,8 @@ def _build_shot_surface_grid(shot_row: pd.Series) -> tuple[np.ndarray, np.ndarra
 def render_view_player_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
+    cache_version: str = "v5.0.0",
+    lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
     pc = analytics["player_career"].copy()
@@ -139,19 +164,28 @@ def render_view_player_360(
     label_to_pid = pc_sorted.set_index("label")["player_id"].to_dict()
 
     render_hero_banner(
-        title="Perfil 360° de Jugador y Duelo 1 vs 1 (2014/2015 – 2025/2026)",
-        subtitle=(
-            "Radiografía completa con edad exacta por temporada, Pizza Chart Polar con Ghost Overlay posicional (P50/P90), "
-            "trayectoria conectada npxG+xA vs. Opta Z-Score, mapa KDE + superficie 3D de xG (542,462 disparos) y comparador 1v1."
-        ),
+        title=tr("v2.hero_title", lang),
+        subtitle=tr("v2.hero_sub", lang),
         badges=[
-            f"{len(pc):,} Jugadores Top-5 EU",
-            "Edad Exacta (01-Ago / 01-Feb)",
-            "Pizza Polar + Ghost P50/P90",
-            "Shot Map KDE + Superficie 3D xG",
+            tx("21,581 Jugadores (2002–2026)", "21,581 Players (2002–2026)", lang),
+            tx("Rivales Clase A–E Per-90", "Tier A–E Splits Per-90", lang),
+            tx("Finalización vs. Creación", "Finishing vs. Playmaking", lang),
+            tx("Zonas de Choque + On-Off PPG", "Clash Zones + On-Off PPG", lang),
         ],
         theme=theme,
     )
+
+    opt_hist = tr("v2.scope_hist", lang)
+    opt_opt = tr("v2.scope_opt", lang)
+    if st.session_state.get("player_scope_mode") not in (opt_hist, opt_opt):
+        st.session_state["player_scope_mode"] = opt_hist
+    scope_mode = st.radio(
+        tr("v2.scope_label", lang),
+        [opt_hist, opt_opt],
+        horizontal=True,
+        key="player_scope_mode",
+    )
+    is_hist_scope = scope_mode == opt_hist
 
     if "scout_p1_label" not in st.session_state:
         st.session_state["scout_p1_label"] = _find_label(player_labels, "Lionel Messi", 0)
@@ -163,17 +197,17 @@ def render_view_player_360(
     # Quick scenario duel buttons (also preserved for Phase 7 regression compatibility)
     b1, b2, b3 = st.columns(3)
     with b1:
-        if st.button("⚡ Duelo GOAT: Messi vs. Cristiano", key="btn_duel_1", width="stretch"):
+        if st.button(tx("⚡ Duelo GOAT: Messi vs. Cristiano", "⚡ GOAT Duel: Messi vs. Cristiano", lang), key="btn_duel_1", width="stretch"):
             st.session_state["player_view_mode"] = "⚔️ Duelo 1 vs 1"
             st.session_state["scout_p1_label"] = _find_label(player_labels, "Lionel Messi", 0)
             st.session_state["scout_p2_label"] = _find_label(player_labels, "Cristiano Ronaldo", 1)
     with b2:
-        if st.button("🚀 Nueva Era: Mbappé vs. Haaland", key="btn_duel_2", width="stretch"):
+        if st.button(tx("🚀 Nueva Era: Mbappé vs. Haaland", "🚀 New Era: Mbappé vs. Haaland", lang), key="btn_duel_2", width="stretch"):
             st.session_state["player_view_mode"] = "⚔️ Duelo 1 vs 1"
             st.session_state["scout_p1_label"] = _find_label(player_labels, "Kylian Mbappé", 0)
             st.session_state["scout_p2_label"] = _find_label(player_labels, "Erling Haaland", 1)
     with b3:
-        if st.button("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier Icons: Salah vs. Kane", key="btn_duel_3", width="stretch"):
+        if st.button(tx("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier Icons: Salah vs. Kane", "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier Icons: Salah vs. Kane", lang), key="btn_duel_3", width="stretch"):
             st.session_state["player_view_mode"] = "⚔️ Duelo 1 vs 1"
             st.session_state["scout_p1_label"] = _find_label(player_labels, "Mohamed Salah", 0)
             st.session_state["scout_p2_label"] = _find_label(player_labels, "Harry Kane", 1)
@@ -181,18 +215,18 @@ def render_view_player_360(
     c_mode, c_p1, c_p2 = st.columns([1.0, 1.3, 1.3])
     with c_mode:
         mode = st.radio(
-            "Modo de Exploración",
+            tr("v2.mode_label", lang),
             ["👤 Perfil Individual 360°", "⚔️ Duelo 1 vs 1"],
             horizontal=True,
             key="player_view_mode",
         )
     with c_p1:
-        p1_label = st.selectbox("Jugador Principal", player_labels, key="scout_p1_label")
+        p1_label = st.selectbox(tr("v2.p1_label", lang), player_labels, key="scout_p1_label")
     with c_p2:
         p2_options = ["Ninguno (Modo Individual)"] + player_labels
         if st.session_state.get("scout_p2_label") not in p2_options:
             st.session_state["scout_p2_label"] = p2_options[1]
-        p2_label = st.selectbox("Jugador Rival (Duelo 1v1)", p2_options, key="scout_p2_label")
+        p2_label = st.selectbox(tr("v2.p2_label", lang), p2_options, key="scout_p2_label")
 
     is_duel = (mode == "⚔️ Duelo 1 vs 1") and (p2_label != "Ninguno (Modo Individual)")
     pid1 = label_to_pid[p1_label]
@@ -200,6 +234,22 @@ def render_view_player_360(
     p1_s = ps[ps["player_id"] == pid1].sort_values("season_start_year").copy()
     p1_name = str(p1_c["player_disp"])
     p1_pos = str(p1_c["primary_position"])
+
+    if is_hist_scope:
+        pid2_u = int(label_to_pid[p2_label]) if is_duel else None
+        p2_name_u = str(pc_sorted[pc_sorted["player_id"] == pid2_u].iloc[0]["player_disp"]) if is_duel else None
+        render_player_universal_2002_2026_block(
+            pid1=int(pid1),
+            p1_name=p1_name,
+            pid2=pid2_u,
+            p2_name=p2_name_u,
+            is_duel=is_duel,
+            analytics=analytics,
+            theme=theme,
+            cache_version=cache_version,
+            lang=lang,
+        )
+        return
 
     radar_cols = [
         "radar_goles",
@@ -661,6 +711,7 @@ def render_view_player_360(
 def render_view_club_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     cs = analytics["club_seasons"].copy()
     cc = analytics["club_career"].copy()
@@ -670,11 +721,8 @@ def render_view_club_360(
     lbl_to_tid = cc_sorted.set_index("label")["team_id"].to_dict()
 
     render_hero_banner(
-        title="Perfil 360° de Club, Estilo Táctico y Dinastías (1993/1994 – 2025/2026)",
-        subtitle=(
-            "Radiografía histórica de 1,323 clubes y 16,984 club-temporadas: identidad de juego en el Clúster Táctico 2D/3D, "
-            "curva Elo/PPG con estrellas Prime, splits Local vs. Visitante y plantilla destacada."
-        ),
+        title=tr("v3.hero_title", lang),
+        subtitle=tr("v3.hero_sub", lang),
         badges=[
             "1,323 Clubes · 16,984 Temporadas",
             "1,166 Perfiles Tácticos xG/PPDA",
@@ -949,17 +997,15 @@ def render_view_rankings_tiers(
     analytics: dict[str, pd.DataFrame],
     cohort_curves: dict[str, Any],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
     ps["player_disp"] = ps["player"].replace(DISPLAY_NAME_MAP)
     qual = ps[ps["is_zscore_qualified"]].copy()
 
     render_hero_banner(
-        title="Rankings Top-20 / 25 / 50 / 100 y Bandas de Nivel por Temporada",
-        subtitle=(
-            "Clasificación histórica y estacional (YYYY/YYYY+1) con edad exacta y 5 bandas explícitas "
-            "(Galáctico, Estrella, Titular Top, Nivel Medio, Nivel Bajo), Beeswarm posicional y regresión lineal npxG+xA vs. npG+A."
-        ),
+        title=tr("v4.hero_title", lang),
+        subtitle=tr("v4.hero_sub", lang),
         badges=[
             "19,244 Temporadas Calificadas",
             "5 Bandas Explícitas v4.0",
@@ -1134,6 +1180,7 @@ def render_view_clustering_ml(
     analytics: dict[str, pd.DataFrame],
     summaries: dict[str, Any],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
     ps["player_disp"] = ps["player"].replace(DISPLAY_NAME_MAP)
@@ -1142,11 +1189,8 @@ def render_view_clustering_ml(
 
     p14 = summaries.get("p14", {})
     render_hero_banner(
-        title="Mapa de Estilos y Clustering ML (PCA 2D, UMAP 2D/3D, KNN y Ternary Plot)",
-        subtitle=(
-            "15 arquetipos tácticos de futbolistas (19,244 jugador-temporadas) y 4 estilos de clubes (1,166 club-temporadas) "
-            "calculados offline con StandardScaler estricto, buscador de gemelos tácticos (KNN) y triángulo ofensivo."
-        ),
+        title=tr("v5.hero_title", lang),
+        subtitle=tr("v5.hero_sub", lang),
         badges=[
             "StandardScaler por Posición",
             "UMAP 2D & Cubo 3D Offline",
@@ -1381,16 +1425,14 @@ def render_view_youth_development(
     analytics: dict[str, pd.DataFrame],
     cohort_curves: dict[str, Any],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     yd = analytics["youth_dev"].copy()
     lift = analytics["dev_lift"].copy()
 
     render_hero_banner(
-        title="Desarrollo Juvenil (Youth-to-Prime) y Efecto Entorno (Development Lift)",
-        subtitle=(
-            "Curvas de envejecimiento por posición (bandas P25–P75 + regresión logarítmica 17–38 años), "
-            "889 trayectorias Sub-21 sin sesgo de supervivencia y ranking de clubes/ligas que más potencian el talento."
-        ),
+        title=tr("v6.hero_title", lang),
+        subtitle=tr("v6.hero_sub", lang),
         badges=[
             "889 Trayectorias Sub-21 (0 Sesgo)",
             "Bandas P25–P75 + Curva Log-Lineal",
@@ -1627,23 +1669,33 @@ def render_view_youth_development(
 def render_view_goat_longevity(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
+    cache_version: str = "v5.0.0",
+    lang: str = "es",
 ) -> None:
     gb = analytics["goat_bench"].copy()
     goat_raw = analytics["goat_goals"].copy()
 
     render_hero_banner(
-        title="Laboratorio GOAT: Longevidad Sostenida vs. Chispazos e Inflación P99 (2002–2026)",
-        subtitle=(
-            "Alternancia estricta Por Temporada (YYYY/YYYY+1) frente a Por Año Calendario (YYYY, 1 ene – 31 dic), "
-            "Bump Chart histórico, Streamgraph acumulado, Rachas Galácticas Consecutivas y evolución del umbral P99."
-        ),
+        title=tr("v7.hero_title", lang),
+        subtitle=tr("v7.hero_sub", lang),
         badges=[
             "2,630 Goles GOAT (diff=0)",
-            "Por Temporada vs. Año Calendario",
-            "Bump Chart + Streamgraph",
-            "Inflación P99 (+17.0%)",
+            tx("Por Temporada vs. Año Calendario", "Season vs. Calendar Year", lang),
+            tx("Histórico 2002–2026 + Rivales A–E", "Universal 2002–2026 + Tier A–E", lang),
+            tx("Inflación P99 (+17.0%)", "P99 Inflation (+17.0%)", lang),
         ],
         theme=theme,
+    )
+
+    g_opt_hist = tr("v2.scope_hist", lang)
+    g_opt_opt = tr("v2.scope_opt", lang)
+    if st.session_state.get("goat_scope_mode") not in (g_opt_hist, g_opt_opt):
+        st.session_state["goat_scope_mode"] = g_opt_hist
+    goat_scope = st.radio(
+        tr("v2.scope_label", lang),
+        [g_opt_hist, g_opt_opt],
+        horizontal=True,
+        key="goat_scope_mode",
     )
 
     all_comps = ["Todas las Competiciones"] + sorted(goat_raw["competition"].dropna().unique().tolist())
@@ -1652,18 +1704,21 @@ def render_view_goat_longevity(
     f1, f2, f3 = st.columns([1.2, 1.1, 1.3])
     with f1:
         gran_lbl = st.radio(
-            "Granularidad Temporal Explícita",
+            tx("Granularidad Temporal Explícita", "Explicit Temporal Granularity", lang),
             ["Por Temporada (YYYY/YYYY+1)", "Por Año Calendario (YYYY)"],
             horizontal=True,
             key="goat_granularity_sel",
         )
     with f2:
-        comp_sel = st.selectbox("Competición (Goles GOAT)", all_comps, key="goat_comp_sel")
+        comp_sel = st.selectbox(tx("Competición (Goles GOAT)", "Competition (GOAT Goals)", lang), all_comps, key="goat_comp_sel")
     with f3:
-        sel_goats = st.multiselect("Leyendas GOAT", all_goats, default=all_goats, key="goat_players_ms")
+        sel_goats = st.multiselect(tx("Leyendas GOAT", "GOAT Legends", lang), all_goats, default=all_goats, key="goat_players_ms")
 
     if not sel_goats:
         sel_goats = all_goats
+
+    if goat_scope == g_opt_hist:
+        render_goat_universal_tiers_block(sel_goats, theme, cache_version, lang=lang)
 
     is_season = gran_lbl.startswith("Por Temporada")
     g_filt = goat_raw[goat_raw["player"].isin(sel_goats)].copy()
@@ -1848,17 +1903,15 @@ def render_view_goat_longevity(
 def render_view_league_dna_galton(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     dna = analytics["league_dna"].copy()
     lt = analytics["league_thresholds"].copy()
-    tr = analytics["player_transfers"].copy()
+    tr_df = analytics["player_transfers"].copy()
 
     render_hero_banner(
-        title="ADN Táctico de 38 Ligas, Exigencia Histórica y Regresión de Galton en Fichajes",
-        subtitle=(
-            "Radar 4D de ligas (Fricción Física, Ritmo, Rigor Táctico y Posesión Técnica), puntos necesarios para "
-            "campeonar/descender (1993–2026) y Dumbbell Chart del efecto de regresión a la media en 4,406 fichajes."
-        ),
+        title=tr("v8.hero_title", lang),
+        subtitle=tr("v8.hero_sub", lang),
         badges=[
             "38 Ligas Mundiales (Opta Power)",
             "907 Umbrales Históricos",
@@ -1941,7 +1994,7 @@ def render_view_league_dna_galton(
         )
 
     # Dumbbell Chart: Galton Regression to the Mean on Transfers
-    tr_sub = tr.copy()
+    tr_sub = tr_df.copy()
     if tr_filter == "Solo Cambio de Liga":
         tr_sub = tr_sub[tr_sub["is_league_change"]]
     elif tr_filter == "Misma Liga":

@@ -1,8 +1,8 @@
-# Documentación Técnica Completa — `football-360-ml` (v4.0.0)
+# Documentación Técnica Completa — `football-360-ml` (v5.0.0)
 
 > **Autor:** Juan Miguel Chocce Puma — Systems Engineer & BI/DS Analyst  
 > **Stack:** Python 3.12 · Pandas / PyArrow · LightGBM · PyTorch · UMAP / Scikit-Learn · SHAP · SciPy · Plotly · Streamlit  
-> **Estado:** Producción v4.0.0 verificada (`60/60` tests en fases 1–17, presupuesto rastreado `data/processed/ + models/` = `59.06 MB <= 62.0 MB`, archivo máximo `33.94 MB < 40 MB`, runtime UI `10.57 MB < 14 MB`).
+> **Estado:** Producción v5.0.0 verificada (`75/75` tests en fases 1–22, soporte bilingüe `ES`/`EN`, presupuesto rastreado `data/processed/ + models/` = `61.91 MB <= 62.00 MB`, archivo máximo `33.94 MB < 40 MB`, runtime eager UI `11.29 MB < 15.0 MB`).
 
 ---
 
@@ -90,6 +90,24 @@ Cinco invariantes rigen todo el repositorio:
 - **Embudo Pedagógico de 14 Vistas (`app/streamlit_app.py` + `app/views_v4_explore.py`):** Reorganización *Simple → Complejo* (**I. Descriptivo V1–V4**, **II. Diagnóstico V5–V8**, **III. Predictivo V9–V12**, **IV. Prescriptivo y Auditoría V13–V14**) con `ASSET_CACHE_VERSION = "v4.0.0"`, carga runtime ligera de **`10.57 MB`** (`20` Parquets + `poisson_global.joblib`) y **`34/34` (`100%`)** paridad AST en `apply_stadium_plotly_layout()` cubriendo 2D, 3D (`go.Scatter3d`, `go.Surface`), Polar Pizza (`go.Barpolar`/`go.Scatterpolar`), Ternary (`go.Scatterternary`), Ridgeline y Bland-Altman.
 - **Suite Integral (`tests/test_phase16_ui_v4.py` + Fases 1–15):** **`60/60` tests en verde**, verificando las `14` vistas en Modo Oscuro y Modo Claro, `0` HTML escapado, `0` archivos prohibidos rastreados por Git, `0` rutas absolutas del SO, archivo máximo `33.94 MB < 40 MB` y peso combinado `59.06 MB <= 62.0 MB`.
 
+### Fase 18 — Resiliencia Streamlit Community Cloud y Fichas Auto-Explicativas (`render_chart_guide`)
+- Blindaje de importaciones en producción (`app/__init__.py`, inyección de `ROOT_DIR`/`APP_DIR` en `sys.path`, guardas `importlib.reload()` + fallback `ImportError`) e integración de fichas `render_chart_guide` (`🎯 Por qué`, `⚙️ Cómo leerla`, `💡 Qué descubrimos`) bajo cada gráfico con triple paridad AST `100%`.
+
+### Fase 19 — Unificación Histórica Universal (`2002–2026`), Rivales `Clase A–E` Per-90 y Desacoplamiento Role-Adaptive
+- **Optimización Parquet (`src/analytics/optimize_parquet_budget.py`):** Liberó **`3.88 MB`** (`59.06 -> 55.17 MB`) aplicando `category` a códigos de baja cardinalidad + `float32` + `zstd-9`, preservando probabilidades simplex (`atol=1e-6`) y texto concatenado en tooltips UI.
+- **Unificación Universal (`src/analytics/build_universal_players_2002_2026.py` → `player_seasons_universal_360.parquet`, `3.21 MB`):** `76,559` jugador-temporadas (`21,581` jugadores, `24` temporadas `2002/2003–2025/2026`, cobertura continua de CR7 `2003–2014` y Messi `2004–2014`). Doble índice paralelo calibrado por `Opta/Elo League Factor`: `universal_facts_zscore` (`2002–2026`, suavizado bayesiano `prior_minutes = 600`) y `optical_modern_zscore` (`2014–2026`, estrictamente **`0` no-nulos** en las `12,517` filas pre-2014; alineación `r = 0.8842`). Desacoplamiento ortogonal `finishing_score_0_100` vs. `playmaking_score_0_100` (`r = -0.0311`) con pesos adaptativos por 5 roles (`80/20`, `60/40`, `40/60`, `20/80`, `15/85`).
+- **Segmentación Equitativa de Rivales (`src/analytics/build_opponent_tier_splits.py` → `opponent_tier_splits_360.parquet`, `2.81 MB`):** `70,773` filas (`19,900` jugadores) clasificando rivales por cuartiles proporcionales dentro de su liga-temporada (`Clase A 23.5%`, `B 26.3%`, `C 23.7%`, `D 26.5%`, Elo monótono `1632.1 > 1533.6 > 1483.7 > 1437.9`) + `Clase E` UEFA/Copas (`48,847` filas), con tasas `npg_a_90_vs_A..E`, `big_game_share_AB` y `flat_track_index = tasa_D / tasa_AB`.
+
+### Fase 20 — Extrapolación Local (`0` Descargas) y Motor de Corroboración Cíclica Out-of-Time vs. `OLS`
+- **Zonas de Choque, Biomecánica y Resiliencia (`src/analytics/build_duel_zones_and_carry_360.py`):**
+  - `player_duel_zones_360.parquet` (`6,075` jugadores, `0.24 MB`): tercios de campo (`def/mid/att_third_share == 1.0`), `box_touch_share`, `fouls_won_danger_90`, `duels_won_90` (`FBRef 2023/24` + `FOOTBALL EVENTOS 2011–2017`) y evolución biomecánica `2007–2016` (`European Soccer Database`, `3,088` jugadores).
+  - `player_resilience_onoff_360.parquet` (`14,475` jugadores, `0.48 MB`): `on_off_ppg_delta` (`14,367`), `congestion_delta <= 3d vs >= 6d` (`10,022`) y `post_injury_recovery_delta` (`10,416`).
+- **Corroboración Cíclica Out-of-Time (`src/analytics/build_cyclical_forecast_audit.py` → `app/assets/v5_cyclical_forecast_audit.json`, `104.5 KB`):** Split `Train <= 2022/2023`, `Test 2023/2024–2025/2026`. ML Cíclico (`P10/P50/P90`) vence a `OLS` en Jugadores (`MAE 0.693 vs 1.231`, `TP 83.6% vs 68.8%`, `Cov 78.0%`), Fichajes (`MAE 0.363 vs 0.708`, `TP 87.9% vs 0.0%`, `Cov 80.4%`) y Clubes Elo (`MAE 13.22 vs 69.43`, `VolRatio 0.991`, `TP 71.4% vs 60.6%`, `Cov 77.4%`).
+
+### Fases 21–22 — Arquitectura Bilingüe (`ES`/`EN`), UI `v5.0.0` y Gate QA `75/75`
+- **Motor i18n Zero-Bloat:** Catálogos simétricos `app/assets/i18n_es.json` e `i18n_en.json` + helper `tr(key, lang)` en `app/ui_theme.py` + selector compacto `🌐 Español` / `🌐 English` en sidebar.
+- **UI v5.0 (`ASSET_CACHE_VERSION = "v5.0.0"`, `app/views_v5_addons.py`):** Conmutador `Histórico 2002–2026 vs Óptico 2014–2026` en Vistas 2 y 7 (carga bajo demanda vía PyArrow *predicate pushdown* `~18.5 KB` RAM), gráficos de Corroboración Cíclica vs `OLS` en Vistas 9, 10 y 13, triple paridad AST **`39/39/39` (`100%`)**, runtime eager **`11.29 MB < 15.0 MB`**, presupuesto total **`61.91 MB <= 62.00 MB`** y **`75/75`** tests en verde (`AppTest` `ES` + `EN` en Dark y Light en las 14 vistas).
+
 ---
 
 ## 3. Ejecución Local y Pruebas
@@ -98,9 +116,9 @@ Cinco invariantes rigen todo el repositorio:
 # Instalar dependencias
 pip install -r requirements.txt
 
-# Ejecutar suite completa de verificación (Fases 1 a 17 -> 60/60 PASSED)
+# Ejecutar suite completa de verificación (Fases 1 a 22 -> 75/75 PASSED)
 python -m pytest -v
 
-# Iniciar aplicación web interactiva Streamlit (14 vistas Dual Light/Dark)
+# Iniciar aplicación web interactiva Streamlit (14 vistas bilingües ES/EN Dual Light/Dark)
 streamlit run app/streamlit_app.py
 ```

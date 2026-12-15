@@ -36,7 +36,7 @@ PROJECT_ROOT = ROOT_DIR
 try:
     import app.ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
+    if not hasattr(_ui_theme_mod, "tr") or not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from app.ui_theme import (
         add_top5_outlier_labels,
@@ -53,11 +53,12 @@ try:
         render_html,
         render_kpi_card,
         render_table_legend,
+        tr,
     )
 except ImportError:
     import ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
+    if not hasattr(_ui_theme_mod, "tr") or not hasattr(_ui_theme_mod, "render_chart_guide") or not hasattr(_ui_theme_mod, "add_top5_outlier_labels"):
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from ui_theme import (
         add_top5_outlier_labels,
@@ -74,6 +75,7 @@ except ImportError:
         render_html,
         render_kpi_card,
         render_table_legend,
+        tr,
     )
 
 try:
@@ -109,7 +111,20 @@ except ImportError:
         render_view_youth_development,
     )
 
-ASSET_CACHE_VERSION = "v4.0.0"
+try:
+    import app.views_v5_addons as _v5_addons_mod
+
+    if not hasattr(_v5_addons_mod, "render_cyclical_corroboration_block"):
+        _v5_addons_mod = importlib.reload(_v5_addons_mod)
+    from app.views_v5_addons import render_cyclical_corroboration_block, tx
+except ImportError:
+    import views_v5_addons as _v5_addons_mod
+
+    if not hasattr(_v5_addons_mod, "render_cyclical_corroboration_block"):
+        _v5_addons_mod = importlib.reload(_v5_addons_mod)
+    from views_v5_addons import render_cyclical_corroboration_block, tx
+
+ASSET_CACHE_VERSION = "v5.0.0"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 APP_ASSETS_DIR = PROJECT_ROOT / "app" / "assets"
 INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
@@ -191,6 +206,8 @@ def load_analytics_360_tables(cache_version: str) -> dict[str, pd.DataFrame]:
         "youth_dev": "youth_development_360.parquet",
         "dev_lift": "club_league_development_lift_360.parquet",
         "goat_bench": "goat_era_benchmark_360.parquet",
+        "duel_zones": "player_duel_zones_360.parquet",
+        "resilience": "player_resilience_onoff_360.parquet",
     }
     out: dict[str, pd.DataFrame] = {}
     for key, fname in specs.items():
@@ -211,6 +228,7 @@ def load_json_summaries(cache_version: str) -> dict[str, Any]:
         ("p14", "phase14_metrics.json"),
         ("p15", "phase15_metrics.json"),
         ("curves", "v4_cohort_curves.json"),
+        ("cyclical", "v5_cyclical_forecast_audit.json"),
         ("shap", "shap_summary.json"),
         ("eda", "eda_hypotheses.json"),
     ]:
@@ -324,49 +342,40 @@ def _find_opt(options: list[str], needle: str, fallback: int = 0) -> str:
 # ---------------------------------------------------------------------------
 # View 1: Guía Ejecutiva y Arquitectura (v4.0 Embudo Pedagógico 14 Vistas)
 # ---------------------------------------------------------------------------
-def render_view_guide(summaries: dict[str, Any], theme: dict[str, str]) -> None:
+def render_view_guide(summaries: dict[str, Any], theme: dict[str, str], lang: str = "es") -> None:
     _ = summaries
     render_hero_banner(
-        title="football-360-ml v4.0 — Plataforma Predictiva, Scouting ML y Analítica Longitudinal",
-        subtitle=(
-            "Arquitectura en Embudo Pedagógico (14 vistas: Descriptivo → Diagnóstico → Predictivo → Prescriptivo) "
-            "sobre 302,662 partidos (1993–2026), 55,090 jugadores, 542,462 tiros, embeddings UMAP 2D/3D offline, "
-            "Desarrollo Juvenil sin sesgo de supervivencia y Laboratorio GOAT dual (Temporada vs. Año Calendario)."
-        ),
-        badges=[
-            "14 Vistas · Embudo Pedagógico v4.0",
-            "UMAP 2D/3D + 19 Arquetipos ML",
-            "Runtime Ligero 10.57 MB (< 14 MB)",
-            "Repo Cloud 59.05 MB (<= 62 MB)",
-        ],
+        title=tr("v1.hero_title", lang),
+        subtitle=tr("v1.hero_sub", lang),
+        badges=tr("v1.badges", lang),
         theme=theme,
     )
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        render_kpi_card("Mejor Log-Loss Top-5", "0.9741", "vs. 0.9619 Cierre Pinnacle", "primary", "Menor es mejor (Uniforme = 1.0986)", theme)
+        render_kpi_card(tr("v1.kpi1_lbl", lang), "0.9741", tr("v1.kpi1_delta", lang), "primary", tr("v1.kpi1_tip", lang), theme)
     with c2:
-        render_kpi_card("Sub-23 Crack ML", "0.847 AUC", "Spearman rho 0.591 (Blind Test)", "home", "Sin sesgo de supervivencia", theme)
+        render_kpi_card(tr("v1.kpi2_lbl", lang), "0.847 AUC", tr("v1.kpi2_delta", lang), "home", tr("v1.kpi2_tip", lang), theme)
     with c3:
-        render_kpi_card("Clustering ML v4.0", "0.218–0.299", "Silhouette en 15+4 arquetipos", "model", "19,244 jugadores + 1,166 clubes", theme)
+        render_kpi_card(tr("v1.kpi3_lbl", lang), tr("v1.kpi3_val", lang), tr("v1.kpi3_delta", lang), "model", tr("v1.kpi3_tip", lang), theme)
     with c4:
-        render_kpi_card("Presupuesto Cloud", "59.05 MB", "UI servicio = 10.57 MB (14 vistas)", "away", "Peso combinado data/processed/ + models/ <= 62 MB", theme)
+        render_kpi_card(tr("v1.kpi4_lbl", lang), tr("v1.kpi4_val", lang), tr("v1.kpi4_delta", lang), "away", tr("v1.kpi4_tip", lang), theme)
 
     col_chart, col_story = st.columns([1.85, 1.0])
     with col_chart:
         render_chart_header(
-            conclusion_title="Embudo Pedagógico v4.0: de la radiografía descriptiva hasta el riesgo Kelly y auditoría forense",
-            subtitle="Flujo progresivo en 4 bloques cognitivos diseñado para lectura en 3 segundos y cero fuga temporal.",
-            kicker="ARQUITECTURA DE PRODUCTO v4.0",
+            conclusion_title=tr("v1.arch_title", lang),
+            subtitle=tr("v1.arch_sub", lang),
+            kicker=tr("v1.arch_kicker", lang),
             theme=theme,
         )
         stages_x = [1, 2, 3, 4]
         stages_y = [1, 1, 1, 1]
         labels = [
-            "<b>I. Descriptivo (V1–V4)</b><br>Jugador 360 · Club 360<br>Top-20/25/50 · Edad Exacta",
-            "<b>II. Diagnóstico (V5–V8)</b><br>UMAP 2D/3D · Youth Lift<br>GOAT Dual · Galton",
-            "<b>III. Predictivo (V9–V12)</b><br>Sub-23 ML · League Fit<br>Dixon-Coles · SHAP",
-            "<b>IV. Prescriptivo (V13–V14)</b><br>Monte Carlo 10k · Ridgeline<br>CLV · Kelly · Forense",
+            tx("<b>I. Descriptivo (V1–V4)</b><br>Universal 2002–26 · Rivales A–E<br>Zonas Choque · On-Off", "<b>I. Descriptive (V1–V4)</b><br>Universal 2002–26 · Tiers A–E<br>Clash Zones · On-Off", lang),
+            tx("<b>II. Diagnóstico (V5–V8)</b><br>UMAP 2D/3D · Youth Lift<br>GOAT Dual · Galton", "<b>II. Diagnostic (V5–V8)</b><br>UMAP 2D/3D · Youth Lift<br>GOAT Dual · Galton", lang),
+            tx("<b>III. Predictivo (V9–V12)</b><br>Sub-23 ML · League Fit<br>Cíclico vs OLS · SHAP", "<b>III. Predictive (V9–V12)</b><br>U-23 ML · League Fit<br>Cyclical vs OLS · SHAP", lang),
+            tx("<b>IV. Prescriptivo (V13–V14)</b><br>Monte Carlo 10k · Elo Cíclico<br>CLV · Kelly · Forense", "<b>IV. Prescriptive (V13–V14)</b><br>Monte Carlo 10k · Cyclical Elo<br>CLV · Kelly · Forensics", lang),
         ]
         fig_arch = go.Figure()
         fig_arch.add_trace(
@@ -391,35 +400,50 @@ def render_view_guide(summaries: dict[str, Any], theme: dict[str, str]) -> None:
         apply_stadium_plotly_layout(fig_arch, theme, height=340, show_legend=False)
         st.plotly_chart(fig_arch, width="stretch")
         render_chart_guide(
-            why_chart="Un diagrama de flujo lineal de 4 nodos comunica la progresión pedagógica en 3 segundos mucho mejor que un bloque extenso de texto.",
-            what_it_does="Recorre de izquierda a derecha las 4 capas del producto: Descriptivo (V1–V4), Diagnóstico (V5–V8), Predictivo (V9–V12) y Prescriptivo/Auditoría (V13–V14).",
-            key_finding="Toda la plataforma de 14 vistas corre con solo 10.57 MB en memoria runtime (59.06 MB totales en repositorio) y 0 fugas temporales.",
+            why_chart=tr("v1.guide_why", lang),
+            what_it_does=tr("v1.guide_what", lang),
+            key_finding=tr("v1.guide_find", lang),
             theme=theme,
+            lang=lang,
         )
 
     with col_story:
         render_dual_explainer(
-            simple_md=(
-                "Usa el menú izquierdo **de arriba hacia abajo**: empieza explorando jugadores, clubes y rankings "
-                "(**Bloque I**), comprende estilos y desarrollo juvenil (**Bloque II**), predice promesas y partidos "
-                "(**Bloque III**) y evalúa simulaciones y riesgo (**Bloque IV**)."
-            ),
-            tech_md=(
-                "Todos los modelos aplican `.shift(1)` estricto y validación *Walk-Forward*. Los embeddings `UMAP 2D/3D`, "
-                "`PCA`, curvas de envejecimiento y simulaciones `Monte Carlo` se precalculan offline en `float32 + zstd-9`."
-            ),
+            simple_md=tr("v1.simple_md", lang),
+            tech_md=tr("v1.tech_md", lang),
+            lang=lang,
         )
 
     funnel_tbl = pd.DataFrame(
         [
-            {"Bloque": "I. Exploración Descriptiva", "Vistas": "V1–V4", "Visualizaciones Estrella": "Pizza Polar + Ghost P50/P90, Connected Scatter, KDE + 3D xG, Beeswarm, OLS", "Pregunta Clave": "¿Cómo rinde hoy y a qué edad exacta?"},
-            {"Bloque": "II. Diagnóstico y Trayectorias", "Vistas": "V5–V8", "Visualizaciones Estrella": "Cubo UMAP 3D + KNN, Ternary Plot, Aging LOESS, Bump + Streamgraph, Dumbbell", "Pregunta Clave": "¿Cómo juega, quién lo potencia y cómo envejece?"},
-            {"Bloque": "III. Modelos Predictivos", "Vistas": "V9–V12", "Visualizaciones Estrella": "Quantile Fan P10/P50/P90, League Fit Matrix, Dixon-Coles 7×7, SHAP", "Pregunta Clave": "¿Qué joven explotará y quién ganará el partido?"},
-            {"Bloque": "IV. Prescriptivo y Auditoría", "Vistas": "V13–V14", "Visualizaciones Estrella": "Ridgeline Monte Carlo 10k, Bland-Altman CLV, Kelly Drawdown, Docs Forenses", "Pregunta Clave": "¿Cuál es la distribución de riesgo y límite EMH?"},
+            {
+                tx("Bloque", "Stage", lang): tx("I. Exploración Descriptiva", "I. Descriptive Exploration", lang),
+                tx("Vistas", "Views", lang): "V1–V4",
+                tx("Visualizaciones Estrella", "Key Visualizations", lang): tx("Universal 2002–26, Rivales A–E, Zonas Choque, Pizza Polar, 3D xG, Beeswarm", "Universal 2002–26, Tiers A–E, Clash Zones, Polar Pizza, 3D xG, Beeswarm", lang),
+                tx("Pregunta Clave", "Key Question", lang): tx("¿Cómo rinde vs. cada clase rival y rol?", "How do they perform per tier & role?", lang),
+            },
+            {
+                tx("Bloque", "Stage", lang): tx("II. Diagnóstico y Trayectorias", "II. Diagnostics & Trajectories", lang),
+                tx("Vistas", "Views", lang): "V5–V8",
+                tx("Visualizaciones Estrella", "Key Visualizations", lang): tx("Cubo UMAP 3D + KNN, Ternary Plot, Aging LOESS, Bump + Streamgraph, Dumbbell", "3D UMAP Cube + KNN, Ternary Plot, Aging LOESS, Bump + Streamgraph, Dumbbell", lang),
+                tx("Pregunta Clave", "Key Question", lang): tx("¿Cómo juega, quién lo potencia y cómo envejece?", "How do they play, develop & age?", lang),
+            },
+            {
+                tx("Bloque", "Stage", lang): tx("III. Modelos Predictivos", "III. Predictive Models", lang),
+                tx("Vistas", "Views", lang): "V9–V12",
+                tx("Visualizaciones Estrella", "Key Visualizations", lang): tx("Quantile Fan P10/P50/P90, Corroboración Cíclica vs OLS, Dixon-Coles 7×7, SHAP", "Quantile Fan P10/P50/P90, Cyclical Audit vs OLS, Dixon-Coles 7×7, SHAP", lang),
+                tx("Pregunta Clave", "Key Question", lang): tx("¿Captura los ciclos reales mejor que una recta OLS?", "Does it beat naive OLS turning points?", lang),
+            },
+            {
+                tx("Bloque", "Stage", lang): tx("IV. Prescriptivo y Auditoría", "IV. Prescriptive & Audit", lang),
+                tx("Vistas", "Views", lang): "V13–V14",
+                tx("Visualizaciones Estrella", "Key Visualizations", lang): tx("Ridgeline Monte Carlo 10k, Elo Cíclico vs OLS, Bland-Altman CLV, Kelly", "Ridgeline Monte Carlo 10k, Cyclical Elo vs OLS, Bland-Altman CLV, Kelly", lang),
+                tx("Pregunta Clave", "Key Question", lang): tx("¿Cuál es la distribución de riesgo y límite EMH?", "What is the risk profile & EMH limit?", lang),
+            },
         ]
     )
-    render_centered_table(funnel_tbl, max_chars=52, download_filename="arquitectura_v4.csv", download_key="dl_arch_v4", theme=theme)
-    render_table_legend([("Embudo v4.0", "Orden cognitivo progresivo validado para adopción ejecutiva y técnica.")], theme=theme)
+    render_centered_table(funnel_tbl, max_chars=52, download_filename="arquitectura_v5.csv", download_key="dl_arch_v4", theme=theme, lang=lang)
+    render_table_legend([(tx("Embudo v5.0", "Funnel v5.0", lang), tx("Orden cognitivo progresivo bilingüe ES/EN.", "Bilingual progressive cognitive order ES/EN.", lang))], theme=theme, lang=lang)
 
 
 # ---------------------------------------------------------------------------
@@ -429,6 +453,8 @@ def render_view_sub23_radar(
     analytics: dict[str, pd.DataFrame],
     cohort_curves: dict[str, Any],
     theme: dict[str, str],
+    cyclical_audit: dict[str, Any] | None = None,
+    lang: str = "es",
 ) -> None:
     u23 = analytics["sub23_prospects"].copy()
     u23["player_disp"] = u23["player"].replace(DISPLAY_NAME_MAP)
@@ -438,11 +464,8 @@ def render_view_sub23_radar(
     live_opts = live_sorted["lbl"].tolist()
 
     render_hero_banner(
-        title="Radar de Promesas Sub-23 — Crack Potential Score (LightGBM + SHAP + Quantile Fan)",
-        subtitle=(
-            "Modelo longitudinal sin sesgo de supervivencia (Train <= 2020, Val 2021, Blind Test 2022: ROC-AUC 0.847, "
-            "Spearman rho 0.591) con abanico cuantílico P10/P50/P90 de proyección futura por edad."
-        ),
+        title=tr("v9.hero_title", lang),
+        subtitle=tr("v9.hero_sub", lang),
         badges=[
             "Blind Test ROC-AUC 0.847",
             "MAE 0.6235 (-20% vs Baseline)",
@@ -610,14 +633,22 @@ def render_view_sub23_radar(
                 "Prob Élite": (top20["elite_breakout_prob"] * 100.0).round(1).astype(str) + "%",
             }
         )
-        render_centered_table(df_show, download_filename="sub23_top15.csv", download_key="dl_u23_v4", theme=theme)
-        render_table_legend([("Crack", "Índice compuesto 0–100 de techo futuro."), ("Prob Élite", "Probabilidad calibrada de alcanzar élite Top-5.")], theme=theme)
+        render_centered_table(df_show, download_filename="sub23_top15.csv", download_key="dl_u23_v4", theme=theme, lang=lang)
+        render_table_legend([("Crack", tx("Índice compuesto 0–100 de techo futuro.", "Composite 0–100 future ceiling index.", lang)), ("Prob Élite", tx("Probabilidad calibrada de alcanzar élite Top-5.", "Calibrated probability of reaching Top-5 elite.", lang))], theme=theme, lang=lang)
+
+    if cyclical_audit:
+        render_cyclical_corroboration_block("players", cyclical_audit, theme, lang=lang)
 
 
 # ---------------------------------------------------------------------------
 # View 10: Compatibilidad de Fichajes (League Fit Score)
 # ---------------------------------------------------------------------------
-def render_view_league_fit(analytics: dict[str, pd.DataFrame], theme: dict[str, str]) -> None:
+def render_view_league_fit(
+    analytics: dict[str, pd.DataFrame],
+    theme: dict[str, str],
+    cyclical_audit: dict[str, Any] | None = None,
+    lang: str = "es",
+) -> None:
     mat = analytics["league_fit_matrix"].copy()
     mat["player_disp"] = mat["player"].replace(DISPLAY_NAME_MAP)
     players_uniq = (
@@ -629,11 +660,8 @@ def render_view_league_fit(analytics: dict[str, pd.DataFrame], theme: dict[str, 
     lbl_to_pid = players_uniq.set_index("lbl")["player_id"].to_dict()
 
     render_hero_banner(
-        title="Compatibilidad Táctica de Fichajes (League Fit Score — 11 Ligas Destino)",
-        subtitle=(
-            "Simulador de adaptación táctica y física para 2,871 jugadores activos evaluando similitud coseno en 4D, "
-            "salto de dificultad Opta y riesgo de fricción física."
-        ),
+        title=tr("v10.hero_title", lang),
+        subtitle=tr("v10.hero_sub", lang),
         badges=[
             "31,581 Pares Jugador ↔ Liga",
             "11 Ligas Destino (Top-5 + Américas + EU)",
@@ -721,8 +749,11 @@ def render_view_league_fit(analytics: dict[str, pd.DataFrame], theme: dict[str, 
             "Diagnóstico": p_mat["adaptation_risk_label"].astype(str),
         }
     )
-    render_centered_table(tbl_f, download_filename=f"league_fit_{pid}.csv", download_key="dl_fit_v4", theme=theme)
-    render_table_legend([("Fit Score", "Compatibilidad global 0–100."), ("Brecha Opta", "Diferencia de nivel competitivo destino vs. origen.")], theme=theme)
+    render_centered_table(tbl_f, download_filename=f"league_fit_{pid}.csv", download_key="dl_fit_v4", theme=theme, lang=lang)
+    render_table_legend([("Fit Score", tx("Compatibilidad global 0–100.", "Global compatibility 0–100.", lang)), ("Brecha Opta", tx("Diferencia de nivel competitivo destino vs. origen.", "Competitive level gap target vs. origin.", lang))], theme=theme, lang=lang)
+
+    if cyclical_audit:
+        render_cyclical_corroboration_block("transfers", cyclical_audit, theme, lang=lang)
 
 
 # ---------------------------------------------------------------------------
@@ -732,14 +763,12 @@ def render_view_live_sim(
     clubs: pd.DataFrame,
     poisson_art: dict[str, Any],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     labels_list = clubs["label"].tolist()
     render_hero_banner(
-        title="Simulador de Partido en Vivo — Modelo Bivariado Poisson + Dixon-Coles",
-        subtitle=(
-            "Calcula probabilidades 1X2, Over 2.5, BTTS y matriz exacta de marcadores 0–6 × 0–6 "
-            "incorporando Elo en tiempo real, forma reciente EWMA-5 y ventaja de localía ajustable."
-        ),
+        title=tr("v11.hero_title", lang),
+        subtitle=tr("v11.hero_sub", lang),
         badges=[
             f"{len(clubs)} Clubes Activos 2024–2026",
             "Corrección Dixon-Coles (0-0 / 1-1)",
@@ -894,17 +923,15 @@ def render_view_models_shap(
     serving: dict[str, pd.DataFrame],
     summaries: dict[str, Any],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     preds = serving["preds"]
     p3 = summaries.get("p3", {})
     shap_d = summaries.get("shap", {})
 
     render_hero_banner(
-        title="Laboratorio de Modelos ML/DL y Explicabilidad SHAP (Test Ciego 2024–2026)",
-        subtitle=(
-            "Evaluación Walk-Forward sobre 31,034 partidos fuera de muestra comparando Elo, Poisson, "
-            "LightGBM Híbrido, PyTorch Entity Embeddings y el techo de eficiencia de Pinnacle."
-        ),
+        title=tr("v12.hero_title", lang),
+        subtitle=tr("v12.hero_sub", lang),
         badges=[
             "31,034 Partidos Blind Test",
             "5 Arquitecturas ML/DL",
@@ -1019,14 +1046,16 @@ def render_view_models_shap(
 # ---------------------------------------------------------------------------
 # View 13: Simulador Monte Carlo (10k) + Ridgeline Plot
 # ---------------------------------------------------------------------------
-def render_view_monte_carlo(serving: dict[str, pd.DataFrame], theme: dict[str, str]) -> None:
+def render_view_monte_carlo(
+    serving: dict[str, pd.DataFrame],
+    theme: dict[str, str],
+    cyclical_audit: dict[str, Any] | None = None,
+    lang: str = "es",
+) -> None:
     mc = serving["mc"].copy()
     render_hero_banner(
-        title="Simulador Monte Carlo (10,000 Temporadas) y Ridgeline Plot de Puntos",
-        subtitle=(
-            "Simulación vectorizada CDF sobre la grilla Dixon-Coles para proyectar título, clasificación europea, "
-            "descenso y distribuciones completas de puntos (Ridgeline Plot)."
-        ),
+        title=tr("v13.hero_title", lang),
+        subtitle=tr("v13.hero_sub", lang),
         badges=[
             "10,000 Temporadas / Liga",
             "MAE Real vs. Esperado = 5.35 pts",
@@ -1149,8 +1178,11 @@ def render_view_monte_carlo(serving: dict[str, pd.DataFrame], theme: dict[str, s
             "P(Descenso)": (sub["prob_relegation"] * 100.0).round(1).astype(str) + "%",
         }
     )
-    render_centered_table(tbl_mc, download_filename=f"mc_{lg_sel}_{ssn_sel}.csv", download_key="dl_mc_v4", theme=theme)
-    render_table_legend([("Rango P10–P90", "Intervalo de confianza del 80% en 10,000 temporadas simuladas.")], theme=theme)
+    render_centered_table(tbl_mc, download_filename=f"mc_{lg_sel}_{ssn_sel}.csv", download_key="dl_mc_v4", theme=theme, lang=lang)
+    render_table_legend([(tx("Rango P10–P90", "P10–P90 Range", lang), tx("Intervalo de confianza del 80% en 10,000 temporadas simuladas.", "80% confidence interval across 10,000 simulated seasons.", lang))], theme=theme, lang=lang)
+
+    if cyclical_audit:
+        render_cyclical_corroboration_block("clubs", cyclical_audit, theme, lang=lang)
 
 
 # ---------------------------------------------------------------------------
@@ -1159,17 +1191,15 @@ def render_view_monte_carlo(serving: dict[str, pd.DataFrame], theme: dict[str, s
 def render_view_clv_kelly_forensics(
     serving: dict[str, pd.DataFrame],
     theme: dict[str, str],
+    lang: str = "es",
 ) -> None:
     preds = serving["preds"]
     bt = serving["backtest"]
     diag = serving["diag"]
 
     render_hero_banner(
-        title="Mercado (CLV), Riesgo Kelly, Bland-Altman y Auditoría Forense",
-        subtitle=(
-            "Diagnóstico de concordancia probabilística (Bland-Altman: Modelo vs. Cierre Pinnacle), gestión de capital "
-            "Kelly Fraccional (0.25x vs. Full Kelly), análisis de errores extremos y visor de documentación técnica."
-        ),
+        title=tr("v14.hero_title", lang),
+        subtitle=tr("v14.hero_sub", lang),
         badges=[
             "CLV +1.27% · Beat-Close 59.6%",
             "Bland-Altman Concordance Plot",
@@ -1306,78 +1336,110 @@ def render_view_clv_kelly_forensics(
 # Main Application Entry Point
 # ---------------------------------------------------------------------------
 def main() -> None:
+    if "lang" not in st.session_state:
+        st.session_state["lang"] = "es"
+    if "dark_mode" not in st.session_state:
+        st.session_state["dark_mode"] = True
+    if "active_view_idx" not in st.session_state:
+        st.session_state["active_view_idx"] = 0
+
+    lang = st.session_state["lang"]
     st.set_page_config(
-        page_title="football-360-ml v4.0 — Predictive & Longitudinal Analytics",
+        page_title=tr("app.page_title", lang),
         page_icon="⚽",
         layout="wide",
         initial_sidebar_state="expanded",
     )
 
-    if "dark_mode" not in st.session_state:
-        st.session_state["dark_mode"] = True
-
     with st.sidebar:
         render_html(
-            """
-            <div style="padding:0.2rem 0 0.5rem 0;">
+            f"""
+            <div style="padding:0.2rem 0 0.45rem 0;">
             <div style="font-size:1.15rem;font-weight:800;letter-spacing:-0.02em;">⚽ football-360-ml</div>
-            <div style="font-size:0.78rem;opacity:0.82;">v4.0 · Embudo Pedagógico (14 Vistas)</div>
+            <div style="font-size:0.78rem;opacity:0.82;">{tr("app.subtitle_sidebar", lang)}</div>
             </div>
             """
         )
-        toggle_lbl = "☀️ Cambiar a Editorial Pitch (Claro)" if st.session_state["dark_mode"] else "🌙 Cambiar a Executive Stadium (Oscuro)"
+
+        # Compact Language Switcher (🌐 Español / 🌐 English) alongside Dark/Light Theme Toggle
+        lang_choice = st.radio(
+            tr("app.lang_label", lang),
+            ["🌐 Español", "🌐 English"],
+            index=0 if lang == "es" else 1,
+            horizontal=True,
+            key="sidebar_lang_radio",
+        )
+        new_lang = "en" if "English" in lang_choice else "es"
+        if new_lang != lang:
+            st.session_state["lang"] = new_lang
+            lang = new_lang
+
+        toggle_lbl = tr("app.theme_to_light", lang) if st.session_state["dark_mode"] else tr("app.theme_to_dark", lang)
         if st.button(toggle_lbl, key="btn_theme_toggle", width="stretch"):
             st.session_state["dark_mode"] = not st.session_state["dark_mode"]
             st.rerun()
 
         st.markdown("---")
-        st.caption("**I.** Descriptivo (1–4) · **II.** Diagnóstico (5–8) · **III.** Predictivo (9–12) · **IV.** Prescriptivo (13–14)")
+        st.caption(tr("app.nav_stages", lang))
+
+        nav_list = tr("nav", lang)
+        if not isinstance(nav_list, list) or len(nav_list) != len(NAV_SECTIONS):
+            nav_list = NAV_SECTIONS
+        cur_nav = st.session_state.get("sidebar_nav_radio")
+        if cur_nav not in nav_list:
+            # Preserve active view index across ES <-> EN language switches
+            saved_idx = int(st.session_state.get("active_view_idx", 0))
+            st.session_state["sidebar_nav_radio"] = nav_list[min(max(saved_idx, 0), len(nav_list) - 1)]
+
         selected_section = st.radio(
-            "Navegación (Simple → Complejo)",
-            NAV_SECTIONS,
+            tr("app.nav_label", lang),
+            nav_list,
             key="sidebar_nav_radio",
         )
-        st.markdown("---")
-        st.caption(f"Caché: `{ASSET_CACHE_VERSION}` · Runtime: `10.57 MB` · Repo: `59.05 MB`")
+        idx = nav_list.index(selected_section)
+        st.session_state["active_view_idx"] = idx
 
-    theme = get_theme(st.session_state["dark_mode"])
+        st.markdown("---")
+        st.caption(tr("app.cache_caption", lang, ver=ASSET_CACHE_VERSION))
+
+    theme = get_theme(st.session_state["dark_mode"], lang=lang)
     inject_blueprint_css(theme)
 
     serving = load_serving_tables(ASSET_CACHE_VERSION)
     analytics = load_analytics_360_tables(ASSET_CACHE_VERSION)
     summaries = load_json_summaries(ASSET_CACHE_VERSION)
+    cyclical_audit = summaries.get("cyclical", {})
 
-    idx = NAV_SECTIONS.index(selected_section)
     if idx == 0:
-        render_view_guide(summaries, theme)
+        render_view_guide(summaries, theme, lang=lang)
     elif idx == 1:
-        render_view_player_360(analytics, theme)
+        render_view_player_360(analytics, theme, cache_version=ASSET_CACHE_VERSION, lang=lang)
     elif idx == 2:
-        render_view_club_360(analytics, theme)
+        render_view_club_360(analytics, theme, lang=lang)
     elif idx == 3:
-        render_view_rankings_tiers(analytics, summaries.get("curves", {}), theme)
+        render_view_rankings_tiers(analytics, summaries.get("curves", {}), theme, lang=lang)
     elif idx == 4:
-        render_view_clustering_ml(analytics, summaries, theme)
+        render_view_clustering_ml(analytics, summaries, theme, lang=lang)
     elif idx == 5:
-        render_view_youth_development(analytics, summaries.get("curves", {}), theme)
+        render_view_youth_development(analytics, summaries.get("curves", {}), theme, lang=lang)
     elif idx == 6:
-        render_view_goat_longevity(analytics, theme)
+        render_view_goat_longevity(analytics, theme, cache_version=ASSET_CACHE_VERSION, lang=lang)
     elif idx == 7:
-        render_view_league_dna_galton(analytics, theme)
+        render_view_league_dna_galton(analytics, theme, lang=lang)
     elif idx == 8:
-        render_view_sub23_radar(analytics, summaries.get("curves", {}), theme)
+        render_view_sub23_radar(analytics, summaries.get("curves", {}), theme, cyclical_audit=cyclical_audit, lang=lang)
     elif idx == 9:
-        render_view_league_fit(analytics, theme)
+        render_view_league_fit(analytics, theme, cyclical_audit=cyclical_audit, lang=lang)
     elif idx == 10:
-        render_view_live_sim(build_active_club_profiles(ASSET_CACHE_VERSION), load_poisson_model(ASSET_CACHE_VERSION), theme)
+        render_view_live_sim(build_active_club_profiles(ASSET_CACHE_VERSION), load_poisson_model(ASSET_CACHE_VERSION), theme, lang=lang)
     elif idx == 11:
-        render_view_models_shap(serving, summaries, theme)
+        render_view_models_shap(serving, summaries, theme, lang=lang)
     elif idx == 12:
-        render_view_monte_carlo(serving, theme)
+        render_view_monte_carlo(serving, theme, cyclical_audit=cyclical_audit, lang=lang)
     elif idx == 13:
-        render_view_clv_kelly_forensics(serving, theme)
+        render_view_clv_kelly_forensics(serving, theme, lang=lang)
 
-    render_footer_author(theme)
+    render_footer_author(theme, lang=lang)
 
 
 if __name__ == "__main__":
