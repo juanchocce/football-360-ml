@@ -10,6 +10,7 @@ Strictly adheres to AGENTS.md invariants:
 from __future__ import annotations
 
 import csv
+from src.ingestion.paths import resolve_matches_canonical_path
 import json
 import re
 import sqlite3
@@ -708,7 +709,7 @@ def analyze_understat_overlap(understat_folder: Path) -> dict[str, Any]:
     ps = pd.read_parquet(PROCESSED_DIR / "player_seasons_360.parquet")
     psd = pd.read_parquet(PROCESSED_DIR / "player_shot_dna.parquet")
     mc = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=["match_id", "league_code", "season_start_year", "match_date", "understat_id", "home_xg", "away_xg", "has_xg"],
     )
 
@@ -890,7 +891,7 @@ def analyze_understat_overlap(understat_folder: Path) -> dict[str, Any]:
 def analyze_big_five_and_epl_vs_canonical(big5_folder: Path, epl_folder: Path) -> dict[str, Any]:
     """Compare Big Five 1995-2020 and Premier League 1992-2024 against matches_canonical.parquet."""
     mc = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=["match_id", "league_code", "season_start_year", "match_date", "home_team_name", "away_team_name", "home_goals", "away_goals"],
     )
     res: dict[str, Any] = {}
@@ -946,7 +947,7 @@ def analyze_big_five_and_epl_vs_canonical(big5_folder: Path, epl_folder: Path) -
 def analyze_other_sources_cross_links(base_dir: Path) -> dict[str, Any]:
     """Cross-check Transfermarkt, FBref, ESD, Events, EPL rosters, and GOAT datasets."""
     pc360 = pd.read_parquet(PROCESSED_DIR / "player_career_360.parquet", columns=["player_id", "player"])
-    mc = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet", columns=["league_code", "season_start_year", "match_date", "home_team_name", "away_team_name"])
+    mc = pd.read_parquet(resolve_matches_canonical_path(), columns=["league_code", "season_start_year", "match_date", "home_team_name", "away_team_name"])
     pa_names = {normalize_name(p) for p in pc360["player"].dropna().tolist()}
     mc_teams = {normalize_name(t) for t in pd.concat([mc["home_team_name"], mc["away_team_name"]]).dropna().unique().tolist()}
 

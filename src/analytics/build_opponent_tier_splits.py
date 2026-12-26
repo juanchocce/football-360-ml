@@ -23,6 +23,7 @@ Strictly cloud-portable (zero hardcoded OS paths) and read-only on base_informat
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import re
 import time
 from pathlib import Path
@@ -188,7 +189,7 @@ def _build_understat_top5_records(
     pa = pa[pa["minutes"] > 0].copy()
 
     matches = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=["match_id", "home_team_id", "away_team_id", "elo_home_pre", "elo_away_pre"],
     )
     matches["home_team_id"] = matches["home_team_id"].astype(str)

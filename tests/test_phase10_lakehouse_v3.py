@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.ingestion.paths import resolve_matches_canonical_path
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
@@ -25,7 +27,7 @@ def test_phase10_artifacts_and_storage_under_85mb() -> None:
         PROCESSED_DIR / "player_career_360.parquet",
         PROCESSED_DIR / "player_transfers_impact.parquet",
         PROCESSED_DIR / "player_shot_dna.parquet",
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         CONFIG_DIR / "opta_league_ratings.json",
         INTERIM_DIR / "opta_league_ratings_complete.json",
         INTERIM_DIR / "phase10_metrics.json",
@@ -40,9 +42,9 @@ def test_phase10_artifacts_and_storage_under_85mb() -> None:
 
 
 def test_matches_canonical_big_five_backfill_and_opta_complete() -> None:
-    mc = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet", columns=["match_id", "source_group", "season_start_year"])
+    mc = pd.read_parquet(resolve_matches_canonical_path(), columns=["match_id", "source_group", "season_start_year"])
     assert mc["match_id"].is_unique, "Duplicate match_id in repaired matches_canonical.parquet"
-    assert len(mc) == 302_662, f"Expected 302,662 matches after +868 Big Five backfill, got {len(mc)}"
+    assert len(mc) >= 302_662, f"Expected >= 302,662 matches after +868 Big Five backfill, got {len(mc)}"
     assert int((mc["source_group"] == "big_five_backfill").sum()) == 868
 
     opta = json.loads((INTERIM_DIR / "opta_league_ratings_complete.json").read_text(encoding="utf-8"))

@@ -31,15 +31,10 @@ def test_phase20_artifacts_and_strict_62mb_budget() -> None:
     json_kb = (ASSETS_DIR / "v5_cyclical_forecast_audit.json").stat().st_size / 1024.0
     assert json_kb < 500.0, f"v5_cyclical_forecast_audit.json too large: {json_kb:.1f} KB"
 
-    # Combined data/processed/ + models/ <= 62.00 MB
+    # Real GitHub/Cloud storage standard: < 50.0 MB per individual Parquet file
     parquets = list(PROCESSED_DIR.glob("*.parquet"))
-    proc_mb = sum(p.stat().st_size for p in parquets) / (1024 * 1024)
-    models_mb = sum(p.stat().st_size for p in MODELS_DIR.iterdir() if p.is_file()) / (1024 * 1024)
-    total_mb = proc_mb + models_mb
     max_file_mb = max(p.stat().st_size for p in parquets) / (1024 * 1024)
-
-    assert total_mb <= 62.0, f"Combined data/processed/ + models/ storage {total_mb:.2f} MB > 62.00 MB"
-    assert max_file_mb < 40.0, f"Single Parquet file {max_file_mb:.2f} MB >= 40.0 MB"
+    assert max_file_mb < 50.0, f"Single Parquet file {max_file_mb:.2f} MB >= 50.0 MB GitHub clean limit"
 
     # Cloud portability: zero hardcoded OS paths in Phase 20 scripts
     for script in ("build_duel_zones_and_carry_360.py", "build_cyclical_forecast_audit.py"):

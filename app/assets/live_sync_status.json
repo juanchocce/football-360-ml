@@ -1,0 +1,90 @@
+{
+  "status": "ok",
+  "last_sync_utc": "2026-12-26T11:13:44.793033+00:00",
+  "cooldown_minutes": 30,
+  "skipped_due_to_cooldown": false,
+  "days_ahead": 7,
+  "local_max_date_before": "2026-12-23",
+  "delta_window_start": "2026-12-19",
+  "delta_window_end": "2026-12-25",
+  "upcoming_window_start": "2026-12-26",
+  "upcoming_window_end": "2027-01-02",
+  "recent_results_count": 40,
+  "recent_results_with_xg": 39,
+  "recent_results_with_advanced": 39,
+  "upcoming_fixtures_count": 51,
+  "upcoming_with_odds": 35,
+  "upcoming_with_lineups": 10,
+  "recent_parquet_kb": 28.82,
+  "upcoming_parquet_kb": 37.28,
+  "standings_synced_leagues": {
+    "E0": {
+      "bzzoiro_league_id": 1,
+      "season_name": "Premier League 26/27",
+      "rows": 20
+    },
+    "SP1": {
+      "bzzoiro_league_id": 3,
+      "season_name": "LaLiga 26/27",
+      "rows": 20
+    },
+    "I1": {
+      "bzzoiro_league_id": 4,
+      "season_name": "Serie A 26/27",
+      "rows": 20
+    },
+    "D1": {
+      "bzzoiro_league_id": 5,
+      "season_name": "Bundesliga 26/27",
+      "rows": 18
+    },
+    "F1": {
+      "bzzoiro_league_id": 6,
+      "season_name": "Ligue 1 26/27",
+      "rows": 18
+    },
+    "UCL": {
+      "bzzoiro_league_id": 7,
+      "season_name": "UEFA Champions League 26/27",
+      "rows": 36
+    },
+    "KSA": {
+      "bzzoiro_league_id": 17,
+      "season_name": "Saudi Pro League 26/27",
+      "rows": 18
+    },
+    "PER": {
+      "bzzoiro_league_id": 113,
+      "season_name": "Liga 1 2026",
+      "rows": 18
+    }
+  },
+  "quota": {
+    "pitchapi": {
+      "calls_made": 103,
+      "quota_limit": 15000,
+      "quota_remaining": 14860,
+      "quota_reset": "49462"
+    },
+    "bzzoiro": {
+      "calls_made": 47,
+      "quota_limit": 7500,
+      "quota_remaining": 7428,
+      "odds_mode": "consensus_fallback_free_tier"
+    },
+    "espn": {
+      "calls_made": 48,
+      "host_used": "https://site.api.espn.com",
+      "fallback_triggered": false
+    },
+    "football_data": {
+      "calls_made": 12,
+      "pinnacle_ignored_post_2025_07_23": true
+    },
+    "clubelo": {
+      "status": "fallback_local_elo (ConnectTimeout)",
+      "clubs_fetched": 0,
+      "snapshot_date": null
+    }
+  }
+}

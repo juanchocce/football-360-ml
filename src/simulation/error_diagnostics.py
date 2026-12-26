@@ -11,6 +11,7 @@ Outputs:
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import time
 from pathlib import Path
 from typing import Any
@@ -155,7 +156,7 @@ def main() -> None:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
     preds = pd.read_parquet(PROCESSED_DIR / "test_predictions_2024_2026.parquet")
-    mc_xg = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet", columns=["match_id", "home_xg", "away_xg"])
+    mc_xg = pd.read_parquet(resolve_matches_canonical_path(), columns=["match_id", "home_xg", "away_xg"])
     df = preds.merge(mc_xg, on="match_id", how="left")
 
     upsets_df = compute_top25_upsets(df)

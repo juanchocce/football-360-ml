@@ -29,6 +29,7 @@ Strictly cloud-portable (zero hardcoded OS paths) and read-only on base_informat
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import time
 from pathlib import Path
 from typing import Any
@@ -592,7 +593,7 @@ def build_transfer_cyclical_audit() -> dict[str, Any]:
 def build_club_elo_cyclical_audit() -> dict[str, Any]:
     """Out-of-Time club Elo cycles by 5-matchday blocks (Damped AR + Seasonal Harmonics vs naive OLS)."""
     mc = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=[
             "league_code",
             "season_start_year",

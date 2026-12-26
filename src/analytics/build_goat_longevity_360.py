@@ -15,6 +15,7 @@ Strictly cloud-portable (zero hardcoded OS paths) and read-only on base_informat
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import time
 from pathlib import Path
 from typing import Any
@@ -158,7 +159,7 @@ def build_goat_era_benchmark() -> tuple[pd.DataFrame, dict[str, Any]]:
         columns=["match_id", "player_id", "season_start_year", "minutes", "goals", "assists", "xg", "xa"],
     )
     matches = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=["match_id", "match_date"],
     )
 

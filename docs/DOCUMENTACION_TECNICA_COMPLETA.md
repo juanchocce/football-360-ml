@@ -1,8 +1,8 @@
-# Documentación Técnica Completa — `football-360-ml` (v5.0.0)
+# Documentación Técnica Completa — `football-360-ml` (v6.0.0)
 
 > **Autor:** Juan Miguel Chocce Puma — Systems Engineer & BI/DS Analyst  
 > **Stack:** Python 3.12 · Pandas / PyArrow · LightGBM · PyTorch · UMAP / Scikit-Learn · SHAP · SciPy · Plotly · Streamlit  
-> **Estado:** Producción v5.0.0 verificada (`75/75` tests en fases 1–22, soporte bilingüe `ES`/`EN`, presupuesto rastreado `data/processed/ + models/` = `61.91 MB <= 62.00 MB`, archivo máximo `33.94 MB < 40 MB`, runtime eager UI `11.29 MB < 15.0 MB`).
+> **Estado:** Producción v6.0.0 verificada (`94/94` tests en fases 1–25, soporte bilingüe `ES`/`EN` × `Dark`/`Light` en 15 vistas, `44/44/44` paridad AST, peso combinado `data/processed/ + models/` = `28.15 MB`, archivo individual máximo `5.10 MB < 50.0 MB`, runtime eager UI `~11.6 MB < 25.0 MB`).
 
 ---
 
@@ -108,6 +108,11 @@ Cinco invariantes rigen todo el repositorio:
 - **Motor i18n Zero-Bloat:** Catálogos simétricos `app/assets/i18n_es.json` e `i18n_en.json` + helper `tr(key, lang)` en `app/ui_theme.py` + selector compacto `🌐 Español` / `🌐 English` en sidebar.
 - **UI v5.0 (`ASSET_CACHE_VERSION = "v5.0.0"`, `app/views_v5_addons.py`):** Conmutador `Histórico 2002–2026 vs Óptico 2014–2026` en Vistas 2 y 7 (carga bajo demanda vía PyArrow *predicate pushdown* `~18.5 KB` RAM), gráficos de Corroboración Cíclica vs `OLS` en Vistas 9, 10 y 13, triple paridad AST **`39/39/39` (`100%`)**, runtime eager **`11.29 MB < 15.0 MB`**, presupuesto total **`61.91 MB <= 62.00 MB`** y **`75/75`** tests en verde (`AppTest` `ES` + `EN` en Dark y Light en las 14 vistas).
 
+### Fases 23–25 — Ingesta Incremental Multi-API `2026/27`, Matriz Táctica `4×4`, Rankeador `#1→#6` y Release `v6.0.0`
+- **Seguridad, Liberación Cloud y Re-ingesta `2026/27` (Fase 23):** Exclusión de `API/` y `.env` en `.gitignore` + `.env.example` limpio; relocalización de `matches_canonical.parquet` (`34.79 MB`) a `data/interim/` vía `src/ingestion/paths.py:resolve_matches_canonical_path()` reduciendo `data/processed/ + models/` a **`28.15 MB`** (`máx 5.10 MB < 50 MB`). Re-ingesta de `2026-2027.zip` y `new_leagues_data.xlsx` (+`721` partidos hasta `2026-12-23`, `303,383` totales, `0` uso de Pinnacle post-`23/07/2025`). Crosswalk maestro `data/processed/id_crosswalk.parquet` (`218` registros, `10` competiciones, cobertura `99.54%` PitchAPI / `99.08%` Bzzoiro / `99.54%` ESPN) y pipeline incremental `src/ingestion/sync_daily_live.py` con *cooldown* de 30 min, reescalado de coordenadas `x/105.0, y/68.0 -> [0, 1]` y fallback `403` en ESPN/Bzzoiro (`live_recent_results_2627.parquet`: `40` partidos, `39/40` con `xG`/`xT`/`VAEP`/`PPDA`/`field_tilt`; `live_upcoming_fixtures.parquet`: `51` partidos, `35` con cuotas consenso y `10` con alineaciones).
+- **Motor Empírico de Choque de Estilos `4×4`, Rankeador Multi-Mercado y Estrellas `2026/27` (Fase 24):** `src/analytics/build_tactical_matchup_matrix.py` genera `tactical_style_matchup_4x4.parquet` (`16` pares sobre `21,439` partidos `2014–2025`) y `app/assets/tactical_matchup_summary.json`. `src/models/predict_upcoming_ranked.py` combina `poisson_global.joblib` + `team_elo_current.parquet` + choque `4×4` + **Modo Torneo Corto** generando `live_upcoming_predictions.parquet` (`51` partidos, 6 mercados ordenados `#1→#6`, `P(1)+P(X)+P(2)==1.0`, `P(O2.5)+P(U2.5)==1.0`, `edge_vs_market_pct` sin Pinnacle). `src/analytics/build_active_stars_tracker.py` consolida `live_stars_tracker_2627.parquet` (`30` jugadores: CR7 `KSA`, Messi `USA`, Mbappé `SP1`, Haaland `E0`, Lamine Yamal `SP1` y Top-25 con fallback offline).
+- **UI `v6.0.0` (15 Vistas) y Gate QA `94/94` (Fase 25):** `ASSET_CACHE_VERSION = "v6.0.0"`, nueva Vista 13 (`app/views_v6_live.py`) con filtros de liga, toggle `🏆 Modo Torneo Corto`, escudos vía proxy Bzzoiro, barras horizontales `#1→#6`, Heatmap `4×4`, tablero de estrellas `2026/27` y botón seguro bajo demanda `🔄 Actualizar Datos (Delta)` en el sidebar (cero llamadas API al abrir). Triple paridad AST **`44/44/44` (`100%`)**, arranque Cloud limpio sin `PYTHONPATH`, auditoría `git ls-files` limpia y **`94/94`** tests en verde (`AppTest` 15 vistas × 4 modos).
+
 ---
 
 ## 3. Ejecución Local y Pruebas
@@ -116,7 +121,7 @@ Cinco invariantes rigen todo el repositorio:
 # Instalar dependencias
 pip install -r requirements.txt
 
-# Ejecutar suite completa de verificación (Fases 1 a 22 -> 75/75 PASSED)
+# Ejecutar suite completa de verificación (Fases 1 a 25 -> 94/94 PASSED)
 python -m pytest -v
 
 # Iniciar aplicación web interactiva Streamlit (14 vistas bilingües ES/EN Dual Light/Dark)

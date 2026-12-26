@@ -18,9 +18,7 @@ import pandas as pd
 from scipy.stats import pearsonr, spearmanr
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
-PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+from src.ingestion.paths import INTERIM_DIR, PROCESSED_DIR, PROJECT_ROOT, resolve_matches_canonical_path
 
 TOP5_EU = {"E0", "D1", "SP1", "I1", "F1"}
 LOWER_DIVS = {"E1", "E2", "E3", "EC", "D2", "SP2", "I2", "F2", "SC1", "SC2", "SC3"}
@@ -208,7 +206,7 @@ def validate_against_clubelo(current_df: pd.DataFrame) -> dict[str, Any]:
 
 
 def main() -> None:
-    matches_path = PROCESSED_DIR / "matches_canonical.parquet"
+    matches_path = resolve_matches_canonical_path()
     matches_df = pd.read_parquet(matches_path)
 
     enriched_df, current_df = run_elo_engine(matches_df)

@@ -12,6 +12,7 @@ Outputs:
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import time
 from collections import deque
 from pathlib import Path
@@ -405,7 +406,7 @@ def main() -> None:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     INTERIM_DIR.mkdir(parents=True, exist_ok=True)
 
-    matches = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet")
+    matches = pd.read_parquet(resolve_matches_canonical_path())
     team_xg = pd.read_parquet(PROCESSED_DIR / "team_xg_logs.parquet")
     apps = pd.read_parquet(PROCESSED_DIR / "player_appearances_top5.parquet")
 

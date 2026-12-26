@@ -16,6 +16,7 @@ Outputs:
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import time
 from pathlib import Path
 from typing import Any
@@ -92,7 +93,7 @@ TOP5_XG_EXTRA_FEATURES = [
 
 def attach_opening_overround(df: pd.DataFrame) -> pd.DataFrame:
     """Attach strictly pre-match opening Pinnacle overround from matches_canonical.parquet."""
-    mc = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet", columns=["match_id", "overround_open"])
+    mc = pd.read_parquet(resolve_matches_canonical_path(), columns=["match_id", "overround_open"])
     mc["overround_open"] = mc["overround_open"].astype("float32")
     return df.merge(mc, on="match_id", how="left")
 

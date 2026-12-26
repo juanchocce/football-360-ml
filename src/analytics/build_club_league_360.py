@@ -11,6 +11,7 @@ And writes the unified Phase 6 summary to data/interim/phase6_metrics.json.
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 from pathlib import Path
 from typing import Any
 
@@ -252,7 +253,7 @@ def build_league_thresholds(club_seasons: pd.DataFrame) -> pd.DataFrame:
 
 def run_club_league_360() -> dict[str, Any]:
     """Execute Phase 6B and emit unified data/interim/phase6_metrics.json."""
-    matches = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet")
+    matches = pd.read_parquet(resolve_matches_canonical_path())
     team_xg = pd.read_parquet(PROCESSED_DIR / "team_xg_logs.parquet")
     dim_teams = pd.read_parquet(INTERIM_DIR / "dim_teams.parquet")
     team_name_map = dim_teams.set_index("team_id")["canonical_name"].to_dict()

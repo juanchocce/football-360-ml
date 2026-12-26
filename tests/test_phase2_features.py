@@ -13,6 +13,7 @@ from src.features.build_features_360 import (
     compute_team_causal_features,
     compute_top5_xg_and_squad_features,
 )
+from src.ingestion.paths import resolve_matches_canonical_path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +47,7 @@ def test_first_match_of_every_team_has_nan_ewm() -> None:
 
 
 def test_perturbing_final_match_outcomes_leaves_causal_features_identical() -> None:
-    matches = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet")
+    matches = pd.read_parquet(resolve_matches_canonical_path())
     team_xg = pd.read_parquet(PROCESSED_DIR / "team_xg_logs.parquet")
     apps = pd.read_parquet(PROCESSED_DIR / "player_appearances_top5.parquet")
 

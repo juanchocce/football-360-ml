@@ -24,8 +24,8 @@ NAV_SECTIONS = [
     APP_NAV_SECTIONS[0],   # 1. Guía Ejecutiva y Arquitectura
     APP_NAV_SECTIONS[10],  # 11. Simulador de Partido en Vivo
     APP_NAV_SECTIONS[11],  # 12. Laboratorio de Modelos ML y SHAP
-    APP_NAV_SECTIONS[12],  # 13. Simulador Monte Carlo (10k)
-    APP_NAV_SECTIONS[13],  # 14. Mercado (CLV), Riesgo Kelly y Auditoría Forense
+    APP_NAV_SECTIONS[13],  # 14. Simulador Monte Carlo (10k)
+    APP_NAV_SECTIONS[14],  # 15. Mercado (CLV), Riesgo Kelly y Auditoría Forense
 ]
 
 HTML_TAGS_RE = re.compile(r"<(?:div|table|span|tr|td|th|style)\b", re.IGNORECASE)

@@ -18,6 +18,7 @@ Exports:
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import time
 from pathlib import Path
 from typing import Any
@@ -135,7 +136,7 @@ def main() -> None:
 
     # Load datasets + display names & overrounds from matches_canonical
     mc_meta = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=["match_id", "home_team_name", "away_team_name", "overround_open", "overround_close"],
     )
     global_df = pd.read_parquet(PROCESSED_DIR / "features_global_360.parquet").merge(mc_meta, on="match_id", how="left")

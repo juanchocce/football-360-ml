@@ -21,6 +21,7 @@ float32 quantized to 4 decimals + ZSTD level 9 compression.
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import sqlite3
 import time
 from pathlib import Path
@@ -350,7 +351,7 @@ def build_enriched_club_seasons_360(
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Rebuild and enrich club_seasons_360.parquet (1993/1994–2025/2026+) preserving Phase 6 invariants."""
     matches = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=[
             "match_id", "match_date", "league_code", "country_code", "season_start_year",
             "home_team_id", "away_team_id", "home_goals", "away_goals",

@@ -10,10 +10,12 @@ docs/*PHASE*_REPORT.md
 base_informativa/
 data/raw/
 data/interim/
+API/
 
 # Secrets & environment
 .env
 .env.*
+!.env.example
 .venv/
 venv/
 

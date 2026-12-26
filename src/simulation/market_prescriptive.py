@@ -11,6 +11,7 @@ Outputs:
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import time
 from pathlib import Path
 from typing import Any
@@ -208,7 +209,7 @@ def main() -> None:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
     preds = pd.read_parquet(PROCESSED_DIR / "test_predictions_2024_2026.parquet")
-    mc = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet", columns=["match_id", "overround_open", "overround_close"])
+    mc = pd.read_parquet(resolve_matches_canonical_path(), columns=["match_id", "overround_open", "overround_close"])
     feats = pd.read_parquet(
         PROCESSED_DIR / "features_global_360.parquet",
         columns=["match_id", "public_bias_H", "public_bias_D", "public_bias_A"],

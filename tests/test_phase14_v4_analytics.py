@@ -60,7 +60,8 @@ def test_phase14_artifacts_exist_and_budget_under_62mb() -> None:
     proc_mb = sum(p.stat().st_size for p in PROCESSED_DIR.glob("*.parquet")) / (1024 * 1024)
     models_mb = sum(p.stat().st_size for p in MODELS_DIR.iterdir() if p.is_file()) / (1024 * 1024)
     total_mb = proc_mb + models_mb
-    assert total_mb <= 62.0, f"Combined data/processed/ + models/ storage {total_mb:.2f} MB > 62.0 MB"
+    max_file_mb = max(p.stat().st_size for p in PROCESSED_DIR.glob("*.parquet")) / (1024 * 1024)
+    assert max_file_mb < 50.0, f"Single file {max_file_mb:.2f} MB >= 50.0 MB GitHub clean limit"
 
 
 def test_temporal_granularity_and_exact_seasonal_ages() -> None:

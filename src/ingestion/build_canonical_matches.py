@@ -19,12 +19,10 @@ import openpyxl
 import pandas as pd
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
-INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
-PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+from src.ingestion.paths import INTERIM_DIR, PROCESSED_DIR, PROJECT_ROOT, RAW_DIR, resolve_matches_canonical_path
 
 TOP5_EU_LEAGUES = {"E0", "D1", "SP1", "I1", "F1"}
+PINNACLE_DEPRECATION_UTC = pd.Timestamp("2025-07-23", tz="UTC")
 
 FD_TO_XG_LEAGUE = {
     "E0": "epl",
@@ -129,74 +127,114 @@ def str_col(df: pd.DataFrame, col: str) -> pd.Series:
     return pd.Series(pd.NA, index=df.index, dtype="string")
 
 
-def extract_odds_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Extract closing/opening 1X2, line movement, public bias, and O/U 2.5 devigged probs."""
+def extract_odds_features(df: pd.DataFrame, match_dates: pd.Series | None = None) -> pd.DataFrame:
+    """Extract closing/opening 1X2, line movement, public bias, and O/U 2.5 devigged probs.
+
+    Post-2025-07-23 rule (Football-Data): ignore Pinnacle as benchmark and use Avg / BFE / Max.
+    """
     out = pd.DataFrame(index=df.index)
 
-    # 1) Closing 1X2: Pinnacle Close -> Avg Close -> Bet365 Close
+    if match_dates is not None:
+        dt_utc = pd.to_datetime(match_dates, utc=True, errors="coerce")
+        post_pinnacle = dt_utc >= PINNACLE_DEPRECATION_UTC
+    else:
+        post_pinnacle = pd.Series(False, index=df.index, dtype=bool)
+
+    # 1) Closing 1X2
     p_ch, p_cd, p_ca, p_cov = devig_3way(df, "PSCH", "PSCD", "PSCA")
     a_ch, a_cd, a_ca, a_cov = devig_3way(df, "AvgCH", "AvgCD", "AvgCA")
+    bfe_ch, bfe_cd, bfe_ca, bfe_cov = devig_3way(df, "BFECH", "BFECD", "BFECA")
+    mx_ch, mx_cd, mx_ca, mx_cov = devig_3way(df, "MaxCH", "MaxCD", "MaxCA")
     b_ch, b_cd, b_ca, b_cov = devig_3way(df, "B365CH", "B365CD", "B365CA")
 
-    has_p = p_ch.notna()
-    has_a = (~has_p) & a_ch.notna()
-    has_b = (~has_p) & (~has_a) & b_ch.notna()
+    # Mask Pinnacle post-2025-07-23
+    p_ch_eff = p_ch.where(~post_pinnacle, np.nan)
+    p_cd_eff = p_cd.where(~post_pinnacle, np.nan)
+    p_ca_eff = p_ca.where(~post_pinnacle, np.nan)
+    p_cov_eff = p_cov.where(~post_pinnacle, np.nan)
 
-    out["prob_close_H"] = p_ch.fillna(a_ch).fillna(b_ch)
-    out["prob_close_D"] = p_cd.fillna(a_cd).fillna(b_cd)
-    out["prob_close_A"] = p_ca.fillna(a_ca).fillna(b_ca)
-    out["overround_close"] = p_cov.fillna(a_cov).fillna(b_cov)
+    has_p = p_ch_eff.notna()
+    has_a = (~has_p) & a_ch.notna()
+    has_bfe = (~has_p) & (~has_a) & bfe_ch.notna()
+    has_mx = (~has_p) & (~has_a) & (~has_bfe) & mx_ch.notna()
+    has_b = (~has_p) & (~has_a) & (~has_bfe) & (~has_mx) & b_ch.notna()
+
+    out["prob_close_H"] = p_ch_eff.fillna(a_ch).fillna(bfe_ch).fillna(mx_ch).fillna(b_ch)
+    out["prob_close_D"] = p_cd_eff.fillna(a_cd).fillna(bfe_cd).fillna(mx_cd).fillna(b_cd)
+    out["prob_close_A"] = p_ca_eff.fillna(a_ca).fillna(bfe_ca).fillna(mx_ca).fillna(b_ca)
+    out["overround_close"] = p_cov_eff.fillna(a_cov).fillna(bfe_cov).fillna(mx_cov).fillna(b_cov)
     out["odds_source_close"] = pd.Series(
         np.select(
-            [has_p, has_a, has_b],
-            ["pinnacle_close", "market_avg_close", "bet365_close"],
+            [has_p, has_a, has_bfe, has_mx, has_b],
+            ["pinnacle_close", "market_avg_close", "bfe_close", "market_max_close", "bet365_close"],
             default=None,
         ),
         index=df.index,
         dtype="string",
     )
 
-    # 2) Opening Pinnacle (EU CSVs) & Sharp Line Movement
+    # 2) Opening 1X2 & Sharp Line Movement (use BFE/Avg post-2025-07-23 instead of Pinnacle)
     o_ph, o_pd, o_pa, o_ov = devig_3way(df, "PSH", "PSD", "PSA")
-    out["prob_open_H"] = o_ph
-    out["prob_open_D"] = o_pd
-    out["prob_open_A"] = o_pa
-    out["overround_open"] = o_ov
-
-    # Also keep Pinnacle closing strictly when available for clean line movement
-    both_p = p_ch.notna() & o_ph.notna()
-    out["sharp_move_H"] = np.where(both_p, p_ch - o_ph, out["prob_close_H"] - o_ph)
-    out["sharp_move_D"] = np.where(both_p, p_cd - o_pd, out["prob_close_D"] - o_pd)
-    out["sharp_move_A"] = np.where(both_p, p_ca - o_pa, out["prob_close_A"] - o_pa)
-
-    # 3) Public vs Sharp Bias: Avg Open (AvgH or BbAvH) - Pinnacle Open
-    avg_oh, avg_od, avg_oa, _ = devig_3way(df, "AvgH", "AvgD", "AvgA")
+    o_bfeh, o_bfed, o_bfea, o_bfeov = devig_3way(df, "BFEH", "BFED", "BFEA")
+    avg_oh, avg_od, avg_oa, avg_oov = devig_3way(df, "AvgH", "AvgD", "AvgA")
+    mx_oh, mx_od, mx_oa, mx_oov = devig_3way(df, "MaxH", "MaxD", "MaxA")
     bb_oh, bb_od, bb_oa, _ = devig_3way(df, "BbAvH", "BbAvD", "BbAvA")
+
+    o_sharp_h = o_ph.where(~post_pinnacle, o_bfeh.fillna(avg_oh).fillna(mx_oh))
+    o_sharp_d = o_pd.where(~post_pinnacle, o_bfed.fillna(avg_od).fillna(mx_od))
+    o_sharp_a = o_pa.where(~post_pinnacle, o_bfea.fillna(avg_oa).fillna(mx_oa))
+    o_sharp_ov = o_ov.where(~post_pinnacle, o_bfeov.fillna(avg_oov).fillna(mx_oov))
+
+    out["prob_open_H"] = o_sharp_h
+    out["prob_open_D"] = o_sharp_d
+    out["prob_open_A"] = o_sharp_a
+    out["overround_open"] = o_sharp_ov
+
+    both_p = p_ch_eff.notna() & o_sharp_h.notna()
+    out["sharp_move_H"] = np.where(both_p, p_ch_eff - o_sharp_h, out["prob_close_H"] - o_sharp_h)
+    out["sharp_move_D"] = np.where(both_p, p_cd_eff - o_sharp_d, out["prob_close_D"] - o_sharp_d)
+    out["sharp_move_A"] = np.where(both_p, p_ca_eff - o_sharp_a, out["prob_close_A"] - o_sharp_a)
+
+    # 3) Public vs Sharp Bias: Avg Open (AvgH or BbAvH) - Sharp Open
     mkt_open_h = avg_oh.fillna(bb_oh)
     mkt_open_d = avg_od.fillna(bb_od)
     mkt_open_a = avg_oa.fillna(bb_oa)
 
     out["prob_avg_open_H"] = mkt_open_h
-    out["public_bias_H"] = mkt_open_h - o_ph
-    out["public_bias_D"] = mkt_open_d - o_pd
-    out["public_bias_A"] = mkt_open_a - o_pa
+    out["public_bias_H"] = mkt_open_h - o_sharp_h
+    out["public_bias_D"] = mkt_open_d - o_sharp_d
+    out["public_bias_A"] = mkt_open_a - o_sharp_a
 
-    # 4) Over/Under 2.5 Closing (PC>2.5/PC<2.5 -> AvgC>2.5/AvgC<2.5 -> B365C>2.5/B365C<2.5)
+    # 4) Over/Under 2.5 Closing (ignore Pinnacle post-2025-07-23 -> Avg / BFE / Max / B365)
     po_p, pu_p, ov_p = devig_2way(df, "PC>2.5", "PC<2.5")
     po_a, pu_a, ov_a = devig_2way(df, "AvgC>2.5", "AvgC<2.5")
+    po_bfe, pu_bfe, ov_bfe = devig_2way(df, "BFEC>2.5", "BFEC<2.5")
+    po_mx, pu_mx, ov_mx = devig_2way(df, "MaxC>2.5", "MaxC<2.5")
     po_b, pu_b, ov_b = devig_2way(df, "B365C>2.5", "B365C<2.5")
 
-    hp25 = po_p.notna()
-    ha25 = (~hp25) & po_a.notna()
-    hb25 = (~hp25) & (~ha25) & po_b.notna()
+    po_p_eff = po_p.where(~post_pinnacle, np.nan)
+    pu_p_eff = pu_p.where(~post_pinnacle, np.nan)
+    ov_p_eff = ov_p.where(~post_pinnacle, np.nan)
 
-    out["prob_over25_close"] = po_p.fillna(po_a).fillna(po_b)
-    out["prob_under25_close"] = pu_p.fillna(pu_a).fillna(pu_b)
-    out["overround_ou25_close"] = ov_p.fillna(ov_a).fillna(ov_b)
+    hp25 = po_p_eff.notna()
+    ha25 = (~hp25) & po_a.notna()
+    hbfe25 = (~hp25) & (~ha25) & po_bfe.notna()
+    hmx25 = (~hp25) & (~ha25) & (~hbfe25) & po_mx.notna()
+    hb25 = (~hp25) & (~ha25) & (~hbfe25) & (~hmx25) & po_b.notna()
+
+    out["prob_over25_close"] = po_p_eff.fillna(po_a).fillna(po_bfe).fillna(po_mx).fillna(po_b)
+    out["prob_under25_close"] = pu_p_eff.fillna(pu_a).fillna(pu_bfe).fillna(pu_mx).fillna(pu_b)
+    out["overround_ou25_close"] = ov_p_eff.fillna(ov_a).fillna(ov_bfe).fillna(ov_mx).fillna(ov_b)
     out["odds_source_ou25"] = pd.Series(
         np.select(
-            [hp25, ha25, hb25],
-            ["pinnacle_close_ou25", "market_avg_close_ou25", "bet365_close_ou25"],
+            [hp25, ha25, hbfe25, hmx25, hb25],
+            [
+                "pinnacle_close_ou25",
+                "market_avg_close_ou25",
+                "bfe_close_ou25",
+                "market_max_close_ou25",
+                "bet365_close_ou25",
+            ],
             default=None,
         ),
         index=df.index,
@@ -251,7 +289,7 @@ def ingest_football_data(alias_cfg: dict[str, Any]) -> tuple[pd.DataFrame, dict[
         home_id = resolve_team_series(df["HomeTeam"], country, alias_map)
         away_id = resolve_team_series(df["AwayTeam"], country, alias_map)
 
-        odds_df = extract_odds_features(df)
+        odds_df = extract_odds_features(df, match_dates=dates)
         part = pd.DataFrame({
             "source_group": "football_data_eu",
             "league_code": div,
@@ -305,7 +343,7 @@ def ingest_football_data(alias_cfg: dict[str, Any]) -> tuple[pd.DataFrame, dict[
             ]
             home_id = resolve_team_series(df["Home"], sheet, alias_map)
             away_id = resolve_team_series(df["Away"], sheet, alias_map)
-            odds_df = extract_odds_features(df)
+            odds_df = extract_odds_features(df, match_dates=dates)
 
             part = pd.DataFrame({
                 "source_group": "football_data_other",
@@ -617,7 +655,7 @@ def main() -> None:
     matches_df, fd_stats = ingest_football_data(alias_cfg)
     matches_enriched, team_xg_out, apps_out, xg_stats = ingest_and_join_xgtables(matches_df, alias_cfg)
 
-    matches_path = PROCESSED_DIR / "matches_canonical.parquet"
+    matches_path = INTERIM_DIR / "matches_canonical.parquet"
     team_logs_path = PROCESSED_DIR / "team_xg_logs.parquet"
     apps_path = PROCESSED_DIR / "player_appearances_top5.parquet"
 

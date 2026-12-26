@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 
 
+from src.ingestion.paths import resolve_matches_canonical_path
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
@@ -21,7 +23,7 @@ def test_processed_total_weight_under_100mb() -> None:
 
 
 def test_matches_canonical_schema_and_non_nulls() -> None:
-    df = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet")
+    df = pd.read_parquet(resolve_matches_canonical_path())
     assert len(df) > 300_000, f"Unexpectedly low match count: {len(df)}"
     assert df["match_id"].is_unique, "Duplicate match_id detected!"
     for col in ("match_id", "match_date", "home_team_id", "away_team_id", "home_goals", "away_goals", "ftr", "elo_home_pre", "elo_away_pre", "elo_diff_pre"):
@@ -29,7 +31,7 @@ def test_matches_canonical_schema_and_non_nulls() -> None:
 
 
 def test_devigged_and_elo_probabilities_sum_to_one() -> None:
-    df = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet")
+    df = pd.read_parquet(resolve_matches_canonical_path())
 
     # 3-way closing odds
     m_close = df["prob_close_H"].notna()
@@ -55,7 +57,7 @@ def test_devigged_and_elo_probabilities_sum_to_one() -> None:
 
 
 def test_xgtables_join_integrity_and_secondary_tables() -> None:
-    matches = pd.read_parquet(PROCESSED_DIR / "matches_canonical.parquet")
+    matches = pd.read_parquet(resolve_matches_canonical_path())
     top5 = matches[(matches["is_top5_eu"]) & (matches["season_start_year"].between(2017, 2025))]
     join_rate = float(top5["xg_fixture_id"].notna().mean() * 100.0)
     assert join_rate >= 99.5, f"Top-5 xgtables join rate {join_rate:.2f}% < 99.5%"

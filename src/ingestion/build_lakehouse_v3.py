@@ -14,6 +14,7 @@ Strictly read-only on base_informativa/ and cloud-portable (zero hardcoded OS pa
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import re
 import time
 import unicodedata
@@ -318,7 +319,7 @@ def build_complete_opta_catalog() -> tuple[dict[str, Any], dict[str, Any]]:
 # ---------------------------------------------------------------------------
 def repair_matches_canonical_with_big_five() -> dict[str, Any]:
     """Backfill the missing 2002-2004 Top-5 EU matches from Big Five 1995-2019 and recompute Elo."""
-    mc_path = PROCESSED_DIR / "matches_canonical.parquet"
+    mc_path = resolve_matches_canonical_path()
     mc = pd.read_parquet(mc_path)
     orig_rows = len(mc)
 

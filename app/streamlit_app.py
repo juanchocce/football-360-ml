@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -124,7 +125,20 @@ except ImportError:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from views_v5_addons import render_cyclical_corroboration_block, tx
 
-ASSET_CACHE_VERSION = "v5.0.0"
+try:
+    import app.views_v6_live as _v6_live_mod
+
+    if not hasattr(_v6_live_mod, "render_view_live_radar_v6"):
+        _v6_live_mod = importlib.reload(_v6_live_mod)
+    from app.views_v6_live import render_view_live_radar_v6
+except ImportError:
+    import views_v6_live as _v6_live_mod
+
+    if not hasattr(_v6_live_mod, "render_view_live_radar_v6"):
+        _v6_live_mod = importlib.reload(_v6_live_mod)
+    from views_v6_live import render_view_live_radar_v6
+
+ASSET_CACHE_VERSION = "v6.0.0"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 APP_ASSETS_DIR = PROJECT_ROOT / "app" / "assets"
 INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
@@ -147,9 +161,10 @@ NAV_SECTIONS = [
     "10. Compatibilidad de Fichajes (League Fit Score)",
     "11. Simulador de Partido en Vivo",
     "12. Laboratorio de Modelos ML y SHAP",
+    "13. Radar de Próximos Partidos, Choque de Estilos y Estrellas 26/27",
     # IV. Prescriptivo y Auditoría
-    "13. Simulador Monte Carlo (10k)",
-    "14. Mercado (CLV), Riesgo Kelly y Auditoría Forense",
+    "14. Simulador Monte Carlo (10k)",
+    "15. Mercado (CLV), Riesgo Kelly y Auditoría Forense",
 ]
 
 LEAGUE_LABELS: dict[str, str] = {
@@ -217,6 +232,23 @@ def load_analytics_360_tables(cache_version: str) -> dict[str, pd.DataFrame]:
 
 
 @st.cache_data(show_spinner=False)
+def load_v6_live_tables(cache_version: str) -> dict[str, pd.DataFrame]:
+    """Load the 4 lightweight v6.0 live & tactical serving Parquets (~0.12 MB total)."""
+    _ = cache_version
+    specs = {
+        "upcoming_preds": "live_upcoming_predictions.parquet",
+        "tactical_4x4": "tactical_style_matchup_4x4.parquet",
+        "stars_2627": "live_stars_tracker_2627.parquet",
+        "recent_2627": "live_recent_results_2627.parquet",
+    }
+    out: dict[str, pd.DataFrame] = {}
+    for key, fname in specs.items():
+        fpath = PROCESSED_DIR / fname
+        out[key] = pd.read_parquet(fpath) if fpath.exists() else pd.DataFrame()
+    return out
+
+
+@st.cache_data(show_spinner=False)
 def load_json_summaries(cache_version: str) -> dict[str, Any]:
     _ = cache_version
     out: dict[str, Any] = {}
@@ -231,6 +263,8 @@ def load_json_summaries(cache_version: str) -> dict[str, Any]:
         ("cyclical", "v5_cyclical_forecast_audit.json"),
         ("shap", "shap_summary.json"),
         ("eda", "eda_hypotheses.json"),
+        ("live_sync", "live_sync_status.json"),
+        ("tactical_4x4", "tactical_matchup_summary.json"),
     ]:
         fpath = APP_ASSETS_DIR / fname
         if not fpath.exists():
@@ -374,8 +408,8 @@ def render_view_guide(summaries: dict[str, Any], theme: dict[str, str], lang: st
         labels = [
             tx("<b>I. Descriptivo (V1–V4)</b><br>Universal 2002–26 · Rivales A–E<br>Zonas Choque · On-Off", "<b>I. Descriptive (V1–V4)</b><br>Universal 2002–26 · Tiers A–E<br>Clash Zones · On-Off", lang),
             tx("<b>II. Diagnóstico (V5–V8)</b><br>UMAP 2D/3D · Youth Lift<br>GOAT Dual · Galton", "<b>II. Diagnostic (V5–V8)</b><br>UMAP 2D/3D · Youth Lift<br>GOAT Dual · Galton", lang),
-            tx("<b>III. Predictivo (V9–V12)</b><br>Sub-23 ML · League Fit<br>Cíclico vs OLS · SHAP", "<b>III. Predictive (V9–V12)</b><br>U-23 ML · League Fit<br>Cyclical vs OLS · SHAP", lang),
-            tx("<b>IV. Prescriptivo (V13–V14)</b><br>Monte Carlo 10k · Elo Cíclico<br>CLV · Kelly · Forense", "<b>IV. Prescriptive (V13–V14)</b><br>Monte Carlo 10k · Cyclical Elo<br>CLV · Kelly · Forensics", lang),
+            tx("<b>III. Predictivo (V9–V13)</b><br>Sub-23 ML · League Fit<br>Radar Vivo 26/27 · 4×4", "<b>III. Predictive (V9–V13)</b><br>U-23 ML · League Fit<br>26/27 Live Radar · 4×4", lang),
+            tx("<b>IV. Prescriptivo (V14–V15)</b><br>Monte Carlo 10k · Elo Cíclico<br>CLV · Kelly · Forense", "<b>IV. Prescriptive (V14–V15)</b><br>Monte Carlo 10k · Cyclical Elo<br>CLV · Kelly · Forensics", lang),
         ]
         fig_arch = go.Figure()
         fig_arch.add_trace(
@@ -430,20 +464,20 @@ def render_view_guide(summaries: dict[str, Any], theme: dict[str, str], lang: st
             },
             {
                 tx("Bloque", "Stage", lang): tx("III. Modelos Predictivos", "III. Predictive Models", lang),
-                tx("Vistas", "Views", lang): "V9–V12",
-                tx("Visualizaciones Estrella", "Key Visualizations", lang): tx("Quantile Fan P10/P50/P90, Corroboración Cíclica vs OLS, Dixon-Coles 7×7, SHAP", "Quantile Fan P10/P50/P90, Cyclical Audit vs OLS, Dixon-Coles 7×7, SHAP", lang),
-                tx("Pregunta Clave", "Key Question", lang): tx("¿Captura los ciclos reales mejor que una recta OLS?", "Does it beat naive OLS turning points?", lang),
+                tx("Vistas", "Views", lang): "V9–V13",
+                tx("Visualizaciones Estrella", "Key Visualizations", lang): tx("Quantile Fan P10/P50/P90, Radar 26/27 (#1–#6), Heatmap 4×4, Estrellas 26/27, SHAP", "Quantile Fan P10/P50/P90, 26/27 Radar (#1–#6), 4×4 Heatmap, 26/27 Stars, SHAP", lang),
+                tx("Pregunta Clave", "Key Question", lang): tx("¿Cuál es la jugada #1 más probable y qué estilo neutraliza al rival?", "What is the #1 likeliest market & which style neutralizes the opponent?", lang),
             },
             {
                 tx("Bloque", "Stage", lang): tx("IV. Prescriptivo y Auditoría", "IV. Prescriptive & Audit", lang),
-                tx("Vistas", "Views", lang): "V13–V14",
+                tx("Vistas", "Views", lang): "V14–V15",
                 tx("Visualizaciones Estrella", "Key Visualizations", lang): tx("Ridgeline Monte Carlo 10k, Elo Cíclico vs OLS, Bland-Altman CLV, Kelly", "Ridgeline Monte Carlo 10k, Cyclical Elo vs OLS, Bland-Altman CLV, Kelly", lang),
                 tx("Pregunta Clave", "Key Question", lang): tx("¿Cuál es la distribución de riesgo y límite EMH?", "What is the risk profile & EMH limit?", lang),
             },
         ]
     )
-    render_centered_table(funnel_tbl, max_chars=52, download_filename="arquitectura_v5.csv", download_key="dl_arch_v4", theme=theme, lang=lang)
-    render_table_legend([(tx("Embudo v5.0", "Funnel v5.0", lang), tx("Orden cognitivo progresivo bilingüe ES/EN.", "Bilingual progressive cognitive order ES/EN.", lang))], theme=theme, lang=lang)
+    render_centered_table(funnel_tbl, max_chars=52, download_filename="arquitectura_v6.csv", download_key="dl_arch_v4", theme=theme, lang=lang)
+    render_table_legend([(tx("Embudo v6.0", "Funnel v6.0", lang), tx("Orden cognitivo progresivo bilingüe ES/EN (15 vistas).", "Bilingual progressive cognitive order ES/EN (15 views).", lang))], theme=theme, lang=lang)
 
 
 # ---------------------------------------------------------------------------
@@ -1400,6 +1434,61 @@ def main() -> None:
         st.session_state["active_view_idx"] = idx
 
         st.markdown("---")
+        # Compact freshness badge + on-demand delta sync button (ZERO API calls on app load)
+        sync_status_path = APP_ASSETS_DIR / "live_sync_status.json"
+        last_sync_fmt = "N/A"
+        if sync_status_path.exists():
+            try:
+                _smeta = json.loads(sync_status_path.read_text(encoding="utf-8"))
+                _raw_ts = str(_smeta.get("last_sync_utc") or "")
+                if len(_raw_ts) >= 16:
+                    last_sync_fmt = f"{_raw_ts[:10]} {_raw_ts[11:16]} UTC"
+            except Exception:
+                last_sync_fmt = "N/A"
+
+        st.caption(f"🕒 {tr('app.sync_last_lbl', lang)}: `{last_sync_fmt}`")
+        if st.button(tr("app.sync_btn", lang), key="btn_sync_delta_v6", width="stretch"):
+            _pk = os.getenv("PITCHAPI_API_KEY", "").strip()
+            _bz = os.getenv("BZZOIRO_API_TOKEN", "").strip()
+            if not (_pk or _bz):
+                try:
+                    _pk = str(st.secrets.get("PITCHAPI_API_KEY", "")).strip()
+                    _bz = str(st.secrets.get("BZZOIRO_API_TOKEN", "")).strip()
+                    if _pk:
+                        os.environ["PITCHAPI_API_KEY"] = _pk
+                    if _bz:
+                        os.environ["BZZOIRO_API_TOKEN"] = _bz
+                except Exception:
+                    pass
+            if not (_pk or _bz):
+                st.info(tr("app.sync_no_keys", lang))
+            else:
+                with st.spinner(tr("app.sync_running", lang)):
+                    try:
+                        from src.analytics.build_active_stars_tracker import run_active_stars_tracker
+                        from src.ingestion.sync_daily_live import run_incremental_sync
+                        from src.models.predict_upcoming_ranked import run_upcoming_predictions
+
+                        sync_res = run_incremental_sync(days_ahead=7, force=False)
+                        if sync_res.get("skipped_due_to_cooldown"):
+                            st.info(tr("app.sync_cooldown", lang, mins=sync_res.get("cooldown_elapsed_minutes", 0)))
+                        else:
+                            run_upcoming_predictions()
+                            run_active_stars_tracker()
+                            st.cache_data.clear()
+                            st.success(
+                                tr(
+                                    "app.sync_ok",
+                                    lang,
+                                    recent=sync_res.get("recent_results_count", 0),
+                                    upcoming=sync_res.get("upcoming_fixtures_count", 0),
+                                )
+                            )
+                            st.caption(tr("app.sync_cloud_note", lang))
+                            st.rerun()
+                    except Exception as _exc:
+                        st.info(f"{tr('app.sync_no_keys', lang)} ({type(_exc).__name__})")
+
         st.caption(tr("app.cache_caption", lang, ver=ASSET_CACHE_VERSION))
 
     theme = get_theme(st.session_state["dark_mode"], lang=lang)
@@ -1407,6 +1496,7 @@ def main() -> None:
 
     serving = load_serving_tables(ASSET_CACHE_VERSION)
     analytics = load_analytics_360_tables(ASSET_CACHE_VERSION)
+    v6_live = load_v6_live_tables(ASSET_CACHE_VERSION)
     summaries = load_json_summaries(ASSET_CACHE_VERSION)
     cyclical_audit = summaries.get("cyclical", {})
 
@@ -1435,8 +1525,10 @@ def main() -> None:
     elif idx == 11:
         render_view_models_shap(serving, summaries, theme, lang=lang)
     elif idx == 12:
-        render_view_monte_carlo(serving, theme, cyclical_audit=cyclical_audit, lang=lang)
+        render_view_live_radar_v6(v6_live, summaries, theme, lang=lang)
     elif idx == 13:
+        render_view_monte_carlo(serving, theme, cyclical_audit=cyclical_audit, lang=lang)
+    elif idx == 14:
         render_view_clv_kelly_forensics(serving, theme, lang=lang)
 
     render_footer_author(theme, lang=lang)

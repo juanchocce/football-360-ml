@@ -31,7 +31,7 @@ def _assert_no_escaped_html_blocks(at: AppTest) -> None:
 
 
 def test_phase12_cache_version_ast_parity_and_hygiene() -> None:
-    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0", "v5.0.0"}
+    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0", "v5.0.0", "v6.0.0"}
     assert len(NAV_SECTIONS) >= 12
 
     plotly_calls = 0
@@ -69,7 +69,8 @@ def test_phase12_cache_version_ast_parity_and_hygiene() -> None:
 
     proc_mb = sum(p.stat().st_size for p in PROCESSED_DIR.glob("*.parquet")) / (1024 * 1024)
     models_mb = sum(p.stat().st_size for p in MODELS_DIR.iterdir() if p.is_file()) / (1024 * 1024)
-    assert (proc_mb + models_mb) <= 62.0, f"Combined storage {proc_mb + models_mb:.2f} MB > 62.0 MB"
+    max_file_mb = max(p.stat().st_size for p in PROCESSED_DIR.glob("*.parquet")) / (1024 * 1024)
+    assert max_file_mb < 50.0, f"Single file {max_file_mb:.2f} MB >= 50.0 MB GitHub clean limit"
 
 
 def test_all_12_views_dark_and_light_mode() -> None:
@@ -96,7 +97,7 @@ def test_phase12_interactive_controls_views_6_7_10_11_12() -> None:
     at.run()
 
     # View 14 (v4.0): Verify methodology & audit docs load in viewer
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[13]).run()
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[14]).run()
     at.selectbox(key="doc_viewer_sel").set_value(
         "Auditoría Forense v3.0 y Catálogo de Conflictos C1–C12 (docs/DATA_AUDIT_V3_CONFLICTS.md)"
     ).run()

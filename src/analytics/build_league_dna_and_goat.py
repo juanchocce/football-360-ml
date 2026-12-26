@@ -13,6 +13,7 @@ Strictly read-only on base_informativa/ and cloud-portable (zero hardcoded OS pa
 from __future__ import annotations
 
 import json
+from src.ingestion.paths import resolve_matches_canonical_path
 import re
 import sqlite3
 import time
@@ -305,7 +306,7 @@ def load_understat_xg_league_season() -> pd.DataFrame:
 def build_league_dna_360() -> tuple[pd.DataFrame, dict[str, Any]]:
     """Build data/processed/league_dna_360.parquet across all 38 active leagues and seasons."""
     matches = pd.read_parquet(
-        PROCESSED_DIR / "matches_canonical.parquet",
+        resolve_matches_canonical_path(),
         columns=[
             "league_code", "country_code", "season_start_year",
             "home_team_id", "away_team_id", "home_goals", "away_goals",
