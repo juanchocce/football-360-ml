@@ -26,13 +26,17 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+MODULE_VERSION = "v7.0.1"
+
 try:
     import app.ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "PLOTLY_CONFIG"):
+    if getattr(_ui_theme_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from app.ui_theme import (
         PLOTLY_CONFIG,
+        _safe_float,
+        _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
         render_callout_box,
@@ -48,10 +52,12 @@ try:
 except ImportError:
     import ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "PLOTLY_CONFIG"):
+    if getattr(_ui_theme_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from ui_theme import (
         PLOTLY_CONFIG,
+        _safe_float,
+        _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
         render_callout_box,
@@ -68,7 +74,7 @@ except ImportError:
 try:
     import app.views_v5_addons as _v5_addons_mod
 
-    if not hasattr(_v5_addons_mod, "render_player_universal_2002_2026_block"):
+    if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from app.views_v5_addons import (
         render_goat_universal_tiers_block,
@@ -78,7 +84,7 @@ try:
 except ImportError:
     import views_v5_addons as _v5_addons_mod
 
-    if not hasattr(_v5_addons_mod, "render_player_universal_2002_2026_block"):
+    if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from views_v5_addons import (
         render_goat_universal_tiers_block,
@@ -145,7 +151,7 @@ def _build_shot_surface_grid(shot_row: pd.Series) -> tuple[np.ndarray, np.ndarra
 def render_view_player_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.0.0",
+    cache_version: str = "v7.0.1",
     lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
@@ -272,81 +278,74 @@ def render_view_player_360(
         with k5:
             render_kpi_card(tx("Temporadas Galáctico", "Galáctico Seasons", lang), str(int(p1_c["galactico_seasons_count"])), f"Estrella: {int(p1_c['estrella_seasons_count'])} · Prime: {int(p1_c['prime_seasons_count'])}", "danger", theme=theme)
 
-        # Chart 1: Polar Radial Profile with Average/Elite Benchmark (P50 / P90)
-        col_g1, col_s1 = st.columns([1.85, 1.0])
-        with col_g1:
-            render_chart_header(
-                conclusion_title=tx(
-                    f"{p1_name} frente a la referencia media (P50) y élite (P90) de su posición ({p1_pos})",
-                    f"{p1_name} vs. average (P50) and elite (P90) benchmark for {p1_pos}",
-                    lang,
-                ),
-                subtitle=tx("Perfil radial de percentiles (0–100) con líneas de referencia media y élite posicional.", "Radial percentile profile (0–100) with positional average and elite benchmarks.", lang),
-                kicker=tx("PERFIL RADIAL + REFERENCIA MEDIA/ÉLITE", "RADIAL PROFILE + BENCHMARK P50/P90"),
-                theme=theme,
-            )
-            pos_cohort = pc_sorted[pc_sorted["primary_position"] == p1_pos]
-            p50_vals = [float(pos_cohort[c].quantile(0.50)) for c in radar_cols]
-            p90_vals = [float(pos_cohort[c].quantile(0.90)) for c in radar_cols]
-            p1_vals = [float(p1_c[c]) for c in radar_cols]
+        # Chart 1: Polar Radial Profile with Average/Elite Benchmark (P50 / P90) — 100% Full Width
+        render_chart_header(
+            conclusion_title=tx(
+                f"{p1_name} frente a la referencia media (P50) y élite (P90) de su posición ({p1_pos})",
+                f"{p1_name} vs. average (P50) and elite (P90) benchmark for {p1_pos}",
+                lang,
+            ),
+            subtitle=tx("Perfil radial de percentiles (0–100) con líneas de referencia media y élite posicional.", "Radial percentile profile (0–100) with positional average and elite benchmarks.", lang),
+            kicker=tx("PERFIL RADIAL + REFERENCIA MEDIA/ÉLITE", "RADIAL PROFILE + BENCHMARK P50/P90"),
+            theme=theme,
+        )
+        pos_cohort = pc_sorted[pc_sorted["primary_position"] == p1_pos]
+        p50_vals = [_safe_float(pos_cohort[c].quantile(0.50)) for c in radar_cols]
+        p90_vals = [_safe_float(pos_cohort[c].quantile(0.90)) for c in radar_cols]
+        p1_vals = [_safe_float(p1_c[c]) for c in radar_cols]
 
-            fig_pizza = go.Figure()
-            fig_pizza.add_trace(
-                go.Barpolar(
-                    r=p1_vals,
-                    theta=radar_names,
-                    name=f"{p1_name}",
-                    marker={
-                        "color": [theme["primary"], theme["away"], theme["model"], theme["home"], theme["accent"], theme["danger"]],
-                        "line": {"color": theme["border"], "width": 1.2},
-                    },
-                    opacity=0.84,
-                    hovertemplate="%{theta}: <b>P%{r:.1f}</b><extra></extra>",
-                )
+        fig_pizza = go.Figure()
+        fig_pizza.add_trace(
+            go.Barpolar(
+                r=p1_vals,
+                theta=radar_names,
+                name=f"{p1_name}",
+                marker={
+                    "color": [theme["primary"], theme["away"], theme["model"], theme["home"], theme["accent"], theme["danger"]],
+                    "line": {"color": theme["border"], "width": 1.2},
+                },
+                opacity=0.84,
+                hovertemplate="%{theta}: <b>P%{r:.1f}</b><extra></extra>",
             )
-            fig_pizza.add_trace(
-                go.Scatterpolar(
-                    r=p50_vals + [p50_vals[0]],
-                    theta=radar_names + [radar_names[0]],
-                    mode="lines",
-                    name=f"{tx('Media Posición', 'Pos. Median', lang)} P50",
-                    line={"color": theme["text_secondary"], "width": 2, "dash": "dash"},
-                )
+        )
+        fig_pizza.add_trace(
+            go.Scatterpolar(
+                r=p50_vals + [p50_vals[0]],
+                theta=radar_names + [radar_names[0]],
+                mode="lines",
+                name=f"{tx('Media Posición', 'Pos. Median', lang)} P50",
+                line={"color": theme["text_secondary"], "width": 2, "dash": "dash"},
             )
-            fig_pizza.add_trace(
-                go.Scatterpolar(
-                    r=p90_vals + [p90_vals[0]],
-                    theta=radar_names + [radar_names[0]],
-                    mode="lines",
-                    name=f"{tx('Élite Posición', 'Pos. Elite', lang)} P90",
-                    line={"color": theme["model"], "width": 2, "dash": "dot"},
-                )
+        )
+        fig_pizza.add_trace(
+            go.Scatterpolar(
+                r=p90_vals + [p90_vals[0]],
+                theta=radar_names + [radar_names[0]],
+                mode="lines",
+                name=f"{tx('Élite Posición', 'Pos. Elite', lang)} P90",
+                line={"color": theme["model"], "width": 2, "dash": "dot"},
             )
-            apply_stadium_plotly_layout(fig_pizza, theme, height=410)
-            st.plotly_chart(fig_pizza, width="stretch", config=PLOTLY_CONFIG)
-            render_chart_guide(
-                why_chart=tx("Un gráfico radial con referencia P50/P90 evalúa 6 facetas ofensivas simultáneas frente a jugadores de la misma posición.", "A radial chart with P50/P90 reference lines compares 6 attacking traits against same-position peers.", lang),
-                what_it_does=tx("Cada gajo indica el percentil (0–100) del futbolista; las líneas discontinuas marcan la media (P50) y el Top 10% (P90).", "Each wedge shows the player's percentile (0–100); dashed lines mark the positional median (P50) and Top 10% (P90).", lang),
-                key_finding=tx(f"{p1_name} ({p1_pos}) promedia percentil {float(np.mean(p1_vals)):.1f}/100 en las 6 dimensiones frente a {len(pos_cohort):,} pares.", f"{p1_name} ({p1_pos}) averages {float(np.mean(p1_vals)):.1f}/100 across all 6 traits vs. {len(pos_cohort):,} peers.", lang),
-                theme=theme,
-                lang=lang,
-            )
-
-        with col_s1:
-            render_dual_explainer(
-                simple_md=tx(
-                    f"Cada porción muestra dónde se ubica **{p1_name}** de 0 a 100 frente a su posición (**{p1_pos}**). Superar la línea dorada **P90** significa rendir dentro del mejor 10% de Europa.",
-                    f"Each slice ranks **{p1_name}** from 0 to 100 within **{p1_pos}**. Crossing the gold **P90** ring indicates Top-10% performance in Europe.",
-                    lang,
-                ),
-                tech_md=tx(
-                    f"Percentiles calculados sobre Top-5 Europa 2014/15–2025/26 (`n={len(pos_cohort):,}` en `{p1_pos}`). Perfil táctico modal: **{arch_str}**.",
-                    f"Percentiles computed across Europe's Top-5 leagues 2014/15–2025/26 (`n={len(pos_cohort):,}` in `{p1_pos}`). Modal style: **{arch_str}**.",
-                    lang,
-                ),
-                latex_formula=r"\text{Percentil}_k(i) = 100 \cdot \frac{\text{rank}(x_{i,k})}{N_{\text{pos}}}",
-                lang=lang,
-            )
+        )
+        apply_stadium_plotly_layout(fig_pizza, theme, height=410)
+        st.plotly_chart(fig_pizza, width="stretch", theme=None, config=PLOTLY_CONFIG)
+        render_chart_guide(
+            why_chart=tx("Un gráfico radial con referencia P50/P90 evalúa 6 facetas ofensivas simultáneas frente a jugadores de la misma posición.", "A radial chart with P50/P90 reference lines compares 6 attacking traits against same-position peers.", lang),
+            what_it_does=tx("Cada gajo indica el percentil (0–100) del futbolista; las líneas discontinuas marcan la media (P50) y el Top 10% (P90).", "Each wedge shows the player's percentile (0–100); dashed lines mark the positional median (P50) and Top 10% (P90).", lang),
+            key_finding=tx(f"{p1_name} ({p1_pos}) promedia percentil {float(np.mean(p1_vals)):.1f}/100 en las 6 dimensiones frente a {len(pos_cohort):,} pares.", f"{p1_name} ({p1_pos}) averages {float(np.mean(p1_vals)):.1f}/100 across all 6 traits vs. {len(pos_cohort):,} peers.", lang),
+            theme=theme,
+            lang=lang,
+            simple_md=tx(
+                f"Cada porción muestra dónde se ubica **{p1_name}** de 0 a 100 frente a su posición (**{p1_pos}**). Superar la línea dorada **P90** significa rendir dentro del mejor 10% de Europa.",
+                f"Each slice ranks **{p1_name}** from 0 to 100 within **{p1_pos}**. Crossing the gold **P90** ring indicates Top-10% performance in Europe.",
+                lang,
+            ),
+            tech_md=tx(
+                f"Percentiles calculados sobre Top-5 Europa 2014/15–2025/26 (`n={len(pos_cohort):,}` en `{p1_pos}`). Perfil táctico modal: **{arch_str}**.",
+                f"Percentiles computed across Europe's Top-5 leagues 2014/15–2025/26 (`n={len(pos_cohort):,}` in `{p1_pos}`). Modal style: **{arch_str}**.",
+                lang,
+            ),
+            latex_formula=r"\text{Percentil}_k(i) = 100 \cdot \frac{\text{rank}(x_{i,k})}{N_{\text{pos}}}",
+        )
 
         # Chart 2 & Chart 3 side-by-side: Connected Trajectory + Shot Map 2D KDE (3D duplicate removed!)
         p_dna = dna[(dna["entity_type"] == "player") & (dna["entity_id"].astype(str) == str(pid1))]
@@ -407,7 +406,7 @@ def render_view_player_360(
             fig_conn.update_xaxes(title_text="npxG + xA / 90 min")
             fig_conn.update_yaxes(title_text=tx("Impacto Posicional (Z-Score)", "Positional Impact (Z-Score)", lang))
             apply_stadium_plotly_layout(fig_conn, theme, height=390, show_legend=False)
-            st.plotly_chart(fig_conn, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_conn, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("Conectar las temporadas con flechas muestra cuándo un jugador sube a su pico y cuándo entra en declive.", "Connecting seasons with arrows highlights breakout peaks and gradual decline in one view.", lang),
                 what_it_does=tx("Eje X = peligro esperado sin penaltis/90; eje Y = impacto posicional ajustado por liga; color = nivel posicional.", "X = expected non-penalty threat/90; Y = league-adjusted positional impact; color = positional tier.", lang),
@@ -469,7 +468,7 @@ def render_view_player_360(
                 fig_kde = go.Figure(data=[go.Scatter(x=[0.85], y=[0.50], mode="markers", marker={"size": 10, "color": theme["benchmark"]})])
                 kde_finding = tx("Perfil predominantemente defensivo o sin volumen mínimo de tiros registrados.", "Defensive profile or insufficient recorded shot volume.", lang)
             apply_stadium_plotly_layout(fig_kde, theme, height=390, show_legend=False)
-            st.plotly_chart(fig_kde, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_kde, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("El mapa de calor 2D resume cientos de tiros en una lectura clara sin redundar con gráficos 3D que repiten los mismos ejes.", "A 2D heatmap summarizes hundreds of shots cleanly without duplicating an identical 3D surface.", lang),
                 what_it_does=tx("Muestra desde qué zona del campo rival remata más y con mayor peligro esperado (xG); la estrella marca el centro promedio de disparo.", "Displays where the player shoots most dangerously in attack; the star marks their average shot location.", lang),
@@ -537,7 +536,7 @@ def render_view_player_360(
             fig_r.add_trace(go.Scatterpolar(r=v1 + [v1[0]], theta=radar_names + [radar_names[0]], fill="toself", name=p1_name, line={"color": theme["home"], "width": 2.4}))
             fig_r.add_trace(go.Scatterpolar(r=v2 + [v2[0]], theta=radar_names + [radar_names[0]], fill="toself", name=p2_name, line={"color": theme["away"], "width": 2.4}))
             apply_stadium_plotly_layout(fig_r, theme, height=390)
-            st.plotly_chart(fig_r, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_r, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("El radar superpuesto compara de un vistazo las fortalezas de dos futbolistas en una misma escala 0–100.", "An overlaid radar compares two players' strengths on a shared 0–100 scale.", lang),
                 what_it_does=tx("Verde representa al jugador principal y azul al rival elegido en 6 facetas ofensivas.", "Green shows the primary player and blue the selected rival across 6 facets.", lang),
@@ -574,7 +573,7 @@ def render_view_player_360(
             fig_lol.add_vline(x=0, line_width=1.5, line_dash="dash", line_color=theme["border"])
             fig_lol.update_xaxes(title_text=f"← {p2_name} | {p1_name} →")
             apply_stadium_plotly_layout(fig_lol, theme, height=390, show_legend=False)
-            st.plotly_chart(fig_lol, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_lol, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("Las líneas divergentes eliminan la confusión de áreas solapadas en radares mostrando la brecha exacta.", "Diverging lines remove visual overlap and highlight the exact dimension-by-dimension gap.", lang),
                 what_it_does=tx("Hacia la derecha (verde) domina el jugador 1; hacia la izquierda (azul) domina el jugador 2.", "Right (green) favors Player 1; left (blue) favors Player 2.", lang),
@@ -596,7 +595,7 @@ def render_view_player_360(
         fig_duel.update_xaxes(title_text=tx("Temporada", "Season", lang))
         fig_duel.update_yaxes(title_text=tx("Impacto Posicional (Z-Score)", "Positional Impact (Z-Score)", lang))
         apply_stadium_plotly_layout(fig_duel, theme, height=350)
-        st.plotly_chart(fig_duel, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_duel, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Comparar ambas curvas en la misma línea de tiempo distingue dominio prolongado de picos aislados.", "Comparing both series on the same timeline separates sustained dominance from single-season peaks.", lang),
             what_it_does=tx("Grafica el impacto posicional ajustado por liga en todas las campañas calificadas (>= 900 min).", "Plots league-adjusted positional Z-Score across all qualified seasons (>= 900 min).", lang),
@@ -702,128 +701,114 @@ def render_view_club_360(
         dep_lbl = str(latest_dep["dependency_label"]) if latest_dep is not None else tx("Sin cobertura plantel", "No squad coverage", lang)
         render_kpi_card(tx("Cuota Estrella Top-1 (G+A)", "Top-1 Star Share (G+A)", lang), dep_val, dep_lbl, "away", theme=theme)
 
-    # Chart 1: Elo / PPG Timeline with Prime Dynasty Stars
+    # Chart 1: Elo / PPG Timeline with Prime Dynasty Stars (100% Full Width)
     ycol = "elo_season_peak" if "Elo" in metric_sel else "ppg"
-    col_ch, col_st = st.columns([1.85, 1.0])
-    with col_ch:
-        is_classic = cmode == "⚔️ Clásico 1 vs 1"
-        title_str = (
-            f"{tx('Clásico Histórico', 'Historical Classic', lang)} ({win_sel}): {ca_c['team_name']} vs. {cc_sorted[cc_sorted['team_id']==lbl_to_tid[cb_lbl]].iloc[0]['team_name']}"
-            if is_classic
-            else f"{tx('Evolución de', 'Trajectory of', lang)} {ca_c['team_name']} ({win_sel}) {tx('con temporadas Prime', 'with Prime Dynasty seasons', lang)}"
-        )
-        render_chart_header(
-            conclusion_title=title_str,
-            subtitle=tx("Las estrellas doradas destacan temporadas de dominio histórico (Prime Dynasty).", "Gold stars highlight Prime Dynasty seasons.", lang),
-            kicker=tx("DINASTÍAS DE CLUBES", "CLUB DYNASTIES"),
-            theme=theme,
-        )
-        fig_c = go.Figure()
-        fig_c.add_trace(go.Scatter(x=ca_s["season_label"], y=ca_s[ycol], mode="lines+markers", name=str(ca_c["team_name"]), line={"color": theme["home"], "width": 2.6}, marker={"size": 7}))
-        prime_a = ca_s[ca_s["is_prime_dynasty"]]
-        if len(prime_a) > 0:
-            fig_c.add_trace(go.Scatter(x=prime_a["season_label"], y=prime_a[ycol], mode="markers", name=f"Prime {ca_c['team_name']}", marker={"size": 12, "symbol": "star", "color": theme["model"]}))
-        if is_classic:
-            tid_b = lbl_to_tid[cb_lbl]
-            cb_c = cc_sorted[cc_sorted["team_id"] == tid_b].iloc[0]
-            cb_s = cs[(cs["team_id"] == tid_b) & (cs["season_start_year"] >= min_yr)].sort_values("season_start_year")
-            fig_c.add_trace(go.Scatter(x=cb_s["season_label"], y=cb_s[ycol], mode="lines+markers", name=str(cb_c["team_name"]), line={"color": theme["away"], "width": 2.6}, marker={"size": 7}))
-        fig_c.update_xaxes(title_text=tx("Temporada", "Season", lang))
-        fig_c.update_yaxes(title_text=metric_sel)
-        apply_stadium_plotly_layout(fig_c, theme, height=380)
-        st.plotly_chart(fig_c, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(
-            why_chart=tx("Ver la trayectoria filtrada por ventana (5, 10, 15 años o histórico) distingue ciclos recientes de legado histórico.", "Viewing the curve across 5-, 10-, 15-year or all-time windows separates recent eras from historical legacy.", lang),
-            what_it_does=tx("Grafica Elo pico o PPG por campaña; las estrellas doradas señalan temporadas campeonas o en el percentil superior de su historia.", "Plots peak Elo or PPG by season; gold stars flag title or top-percentile campaigns.", lang),
-            key_finding=tx(f"{ca_c['team_name']} suma {int(ca_s['is_prime_dynasty'].sum())} campañas Prime en la ventana {win_sel} con media de {float(ca_s['ppg'].mean()):.2f} PPG.", f"{ca_c['team_name']} posts {int(ca_s['is_prime_dynasty'].sum())} Prime seasons in the {win_sel} window averaging {float(ca_s['ppg'].mean()):.2f} PPG.", lang),
-            theme=theme,
-            lang=lang,
-        )
+    is_classic = cmode == "⚔️ Clásico 1 vs 1"
+    title_str = (
+        f"{tx('Clásico Histórico', 'Historical Classic', lang)} ({win_sel}): {ca_c['team_name']} vs. {cc_sorted[cc_sorted['team_id']==lbl_to_tid[cb_lbl]].iloc[0]['team_name']}"
+        if is_classic
+        else f"{tx('Evolución de', 'Trajectory of', lang)} {ca_c['team_name']} ({win_sel}) {tx('con temporadas Prime', 'with Prime Dynasty seasons', lang)}"
+    )
+    render_chart_header(
+        conclusion_title=title_str,
+        subtitle=tx("Las estrellas doradas destacan temporadas de dominio histórico (Prime Dynasty).", "Gold stars highlight Prime Dynasty seasons.", lang),
+        kicker=tx("DINASTÍAS DE CLUBES", "CLUB DYNASTIES"),
+        theme=theme,
+    )
+    fig_c = go.Figure()
+    fig_c.add_trace(go.Scatter(x=ca_s["season_label"], y=ca_s[ycol], mode="lines+markers", name=str(ca_c["team_name"]), line={"color": theme["home"], "width": 2.6}, marker={"size": 7}))
+    prime_a = ca_s[ca_s["is_prime_dynasty"]]
+    if len(prime_a) > 0:
+        fig_c.add_trace(go.Scatter(x=prime_a["season_label"], y=prime_a[ycol], mode="markers", name=f"Prime {ca_c['team_name']}", marker={"size": 12, "symbol": "star", "color": theme["model"]}))
+    if is_classic:
+        tid_b = lbl_to_tid[cb_lbl]
+        cb_c = cc_sorted[cc_sorted["team_id"] == tid_b].iloc[0]
+        cb_s = cs[(cs["team_id"] == tid_b) & (cs["season_start_year"] >= min_yr)].sort_values("season_start_year")
+        fig_c.add_trace(go.Scatter(x=cb_s["season_label"], y=cb_s[ycol], mode="lines+markers", name=str(cb_c["team_name"]), line={"color": theme["away"], "width": 2.6}, marker={"size": 7}))
+    fig_c.update_xaxes(title_text=tx("Temporada", "Season", lang))
+    fig_c.update_yaxes(title_text=metric_sel)
+    apply_stadium_plotly_layout(fig_c, theme, height=380)
+    st.plotly_chart(fig_c, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tx("Ver la trayectoria filtrada por ventana (5, 10, 15 años o histórico) distingue ciclos recientes de legado histórico.", "Viewing the curve across 5-, 10-, 15-year or all-time windows separates recent eras from historical legacy.", lang),
+        what_it_does=tx("Grafica Elo pico o PPG por campaña; las estrellas doradas señalan temporadas campeonas o en el percentil superior de su historia.", "Plots peak Elo or PPG by season; gold stars flag title or top-percentile campaigns.", lang),
+        key_finding=tx(f"{ca_c['team_name']} suma {_safe_int(ca_s['is_prime_dynasty'].sum())} campañas Prime en la ventana {win_sel} con media de {_safe_float(ca_s['ppg'].mean()):.2f} PPG.", f"{ca_c['team_name']} posts {_safe_int(ca_s['is_prime_dynasty'].sum())} Prime seasons in the {win_sel} window averaging {_safe_float(ca_s['ppg'].mean()):.2f} PPG.", lang),
+        theme=theme,
+        lang=lang,
+        simple_md=tx(
+            "Cambia la **Ventana Temporal** (`5 / 10 / 15 años / Histórico`) para ver si el club vive una etapa ganadora hoy o depende de su pasado. Abajo verás si sus goles dependen de una sola estrella o de todo el equipo.",
+            "Switch the **Time Window** (`5 / 10 / 15 yrs / All-Time`) to separate current form from historical legacy. Below, see whether goals rely on a single superstar or collective play.",
+            lang,
+        ),
+        tech_md=tx(
+            "Una campaña es Prime cuando finaliza 1° o supera simultáneamente el percentil 70 propio y el percentil 80 de liga. El bloque inferior calcula `Gini` y `HHI` sobre la distribución de `G+A` del plantel.",
+            "A season is Prime when finishing 1st or beating both club P70 and league P80. The panel below computes `Gini` and `HHI` across squad `G+A` shares.",
+            lang,
+        ),
+    )
 
-    with col_st:
-        render_dual_explainer(
-            simple_md=tx(
-                "Cambia la **Ventana Temporal** (`5 / 10 / 15 años / Histórico`) para ver si el club vive una etapa ganadora hoy o depende de su pasado. Abajo verás si sus goles dependen de una sola estrella o de todo el equipo.",
-                "Switch the **Time Window** (`5 / 10 / 15 yrs / All-Time`) to separate current form from historical legacy. Below, see whether goals rely on a single superstar or collective play.",
-                lang,
-            ),
-            tech_md=tx(
-                "Una campaña es Prime cuando finaliza 1° o supera simultáneamente el percentil 70 propio y el percentil 80 de liga. El bloque inferior calcula `Gini` y `HHI` sobre la distribución de `G+A` del plantel.",
-                "A season is Prime when finishing 1st or beating both club P70 and league P80. The panel below computes `Gini` and `HHI` across squad `G+A` shares.",
-                lang,
-            ),
-            lang=lang,
-        )
-
-    # Chart 2 (NEW v7.0, replaces duplicate UMAP): Star Dependency vs. Collective Team (Gini / Top-1 Share)
-    col_dep, col_dep_ex = st.columns([1.85, 1.0])
-    with col_dep:
-        render_chart_header(
-            conclusion_title=tx(f"Dependencia de Estrella vs. Juego Colectivo en {ca_c['team_name']} ({win_sel})", f"Star Dependency vs. Collective Team Play — {ca_c['team_name']} ({win_sel})", lang),
-            subtitle=tx("Barras = % de Goles+Asistencias concentrados por el líder del plantel (Top-1) · Línea = Índice Gini de desigualdad ofensiva.", "Bars = % of squad G+A produced by the #1 player · Line = Offensive Gini concentration index.", lang),
-            kicker=tx("DEPENDENCIA DE ESTRELLA VS. EQUIPO COLECTIVO", "STAR DEPENDENCY VS. COLLECTIVE TEAM"),
-            theme=theme,
-        )
-        fig_dep = go.Figure()
-        if not dep_win.empty:
-            fig_dep.add_trace(
-                go.Bar(
-                    x=dep_win["season_label"].astype(str),
-                    y=dep_win["top1_ga_share"] * 100.0,
-                    name=tx("Cuota Top-1 G+A (%)", "Top-1 G+A Share (%)", lang),
-                    marker={"color": [theme["danger"] if v >= 0.28 else (theme["model"] if v >= 0.22 else theme["home"]) for v in dep_win["top1_ga_share"]]},
-                    text=dep_win["top1_player"].astype(str).str.split().str[-1] + " (" + (dep_win["top1_ga_share"] * 100.0).round(1).astype(str) + "%)",
-                    textposition="outside",
-                    customdata=np.stack([dep_win["top1_player"].astype(str), dep_win["dependency_label"].astype(str), (dep_win["gini_ga"] * 100.0).round(1)], axis=-1),
-                    hovertemplate="<b>%{x}</b> · %{customdata[0]}<br>Cuota Top-1: %{y:.1f}% · Gini: %{customdata[2]}%<br>%{customdata[1]}<extra></extra>",
-                )
+    # Chart 2 (NEW v7.0, replaces duplicate UMAP): Star Dependency vs. Collective Team (100% Full Width)
+    render_chart_header(
+        conclusion_title=tx(f"Dependencia de Estrella vs. Juego Colectivo en {ca_c['team_name']} ({win_sel})", f"Star Dependency vs. Collective Team Play — {ca_c['team_name']} ({win_sel})", lang),
+        subtitle=tx("Barras = % de Goles+Asistencias concentrados por el líder del plantel (Top-1) · Línea = Índice Gini de desigualdad ofensiva.", "Bars = % of squad G+A produced by the #1 player · Line = Offensive Gini concentration index.", lang),
+        kicker=tx("DEPENDENCIA DE ESTRELLA VS. EQUIPO COLECTIVO", "STAR DEPENDENCY VS. COLLECTIVE TEAM"),
+        theme=theme,
+    )
+    fig_dep = go.Figure()
+    if not dep_win.empty:
+        fig_dep.add_trace(
+            go.Bar(
+                x=dep_win["season_label"].astype(str),
+                y=dep_win["top1_ga_share"] * 100.0,
+                name=tx("Cuota Top-1 G+A (%)", "Top-1 G+A Share (%)", lang),
+                marker={"color": [theme["danger"] if _safe_float(v) >= 0.28 else (theme["model"] if _safe_float(v) >= 0.22 else theme["home"]) for v in dep_win["top1_ga_share"]]},
+                text=dep_win["top1_player"].astype(str).str.split().str[-1] + " (" + (dep_win["top1_ga_share"] * 100.0).round(1).astype(str) + "%)",
+                textposition="outside",
+                customdata=np.stack([dep_win["top1_player"].astype(str), dep_win["dependency_label"].astype(str), (dep_win["gini_ga"] * 100.0).round(1)], axis=-1),
+                hovertemplate="<b>%{x}</b> · %{customdata[0]}<br>Cuota Top-1: %{y:.1f}% · Gini: %{customdata[2]}%<br>%{customdata[1]}<extra></extra>",
             )
-            fig_dep.add_trace(
-                go.Scatter(
-                    x=dep_win["season_label"].astype(str),
-                    y=dep_win["gini_ga"] * 100.0,
-                    mode="lines+markers",
-                    name=tx("Concentración Gini (%)", "Gini Concentration (%)", lang),
-                    line={"color": theme["away"], "width": 2.4},
-                    marker={"size": 7},
-                )
-            )
-            max_dep = dep_win.sort_values("top1_ga_share", ascending=False).iloc[0]
-            min_dep = dep_win.sort_values("top1_ga_share", ascending=True).iloc[0]
-            dep_find = tx(
-                f"Mayor dependencia: {max_dep['season_label']} ({max_dep['top1_player']}, {float(max_dep['top1_ga_share'])*100:.1f}% G+A, {max_dep['dependency_label']}). Versión más colectiva: {min_dep['season_label']} ({float(min_dep['top1_ga_share'])*100:.1f}%).",
-                f"Highest dependency: {max_dep['season_label']} ({max_dep['top1_player']}, {float(max_dep['top1_ga_share'])*100:.1f}% G+A). Most collective: {min_dep['season_label']} ({float(min_dep['top1_ga_share'])*100:.1f}%).",
-                lang,
-            )
-        else:
-            fig_dep.add_trace(go.Bar(x=[str(ca_c["team_name"])], y=[0.0], marker={"color": theme["benchmark"]}, name=tx("Sin datos de plantel", "No squad data", lang)))
-            dep_find = tx("Este club no cuenta con desglose completo de plantilla en el bloque 2012–2026.", "Full squad breakdown not available for this club in 2012–2026.", lang)
-        fig_dep.update_xaxes(title_text=tx("Temporada", "Season", lang))
-        fig_dep.update_yaxes(title_text="% (0–100)", range=[0, 100])
-        apply_stadium_plotly_layout(fig_dep, theme, height=390)
-        st.plotly_chart(fig_dep, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(
-            why_chart=tx("Medir cuánto produce la estrella #1 frente al índice Gini muestra si un club gana por una súper figura o por un ataque coral.", "Pairing the #1 star share with the Gini index shows whether a club wins via one superstar or balanced collective output.", lang),
-            what_it_does=tx("Barras rojas (>=28%) señalan alta dependencia de estrella; barras verdes (<22%) reflejan bloque colectivo equilibrado.", "Red bars (>=28%) flag high star reliance; green bars (<22%) reflect balanced collective scoring.", lang),
-            key_finding=dep_find,
-            theme=theme,
-            lang=lang,
         )
-
-    with col_dep_ex:
-        render_dual_explainer(
-            simple_md=tx(
-                "Por ejemplo, el **Barcelona 2011/12** o el **PSG 2021/22** concentraban altísima cuota ofensiva en sus súper estrellas, mientras el **Real Madrid 2016/17** o el **PSG 2024/25** repartieron goles entre muchos jugadores.",
-                "For instance, **Barcelona 2011/12** or **PSG 2021/22** concentrated huge shares in a single icon, whereas **Real Madrid 2016/17** or **PSG 2024/25** distributed goals across the squad.",
-                lang,
-            ),
-            tech_md=tx(
-                "Combina `top1_ga_share`, `top2_ga_share`, coeficiente de `Gini` y concentración `HHI` sobre todos los futbolistas con minutos en el plantel (`3,364` club-temporadas `2012–2026`).",
-                "Combines `top1_ga_share`, `top2_ga_share`, `Gini` coefficient and `HHI` across all squad contributors (`3,364` club-seasons `2012–2026`).",
-                lang,
-            ),
-            lang=lang,
+        fig_dep.add_trace(
+            go.Scatter(
+                x=dep_win["season_label"].astype(str),
+                y=dep_win["gini_ga"] * 100.0,
+                mode="lines+markers",
+                name=tx("Concentración Gini (%)", "Gini Concentration (%)", lang),
+                line={"color": theme["away"], "width": 2.4},
+                marker={"size": 7},
+            )
         )
+        max_dep = dep_win.sort_values("top1_ga_share", ascending=False).iloc[0]
+        min_dep = dep_win.sort_values("top1_ga_share", ascending=True).iloc[0]
+        dep_find = tx(
+            f"Mayor dependencia: {max_dep['season_label']} ({max_dep['top1_player']}, {_safe_float(max_dep['top1_ga_share'])*100:.1f}% G+A, {max_dep['dependency_label']}). Versión más colectiva: {min_dep['season_label']} ({_safe_float(min_dep['top1_ga_share'])*100:.1f}%).",
+            f"Highest dependency: {max_dep['season_label']} ({max_dep['top1_player']}, {_safe_float(max_dep['top1_ga_share'])*100:.1f}% G+A). Most collective: {min_dep['season_label']} ({_safe_float(min_dep['top1_ga_share'])*100:.1f}%).",
+            lang,
+        )
+    else:
+        fig_dep.add_trace(go.Bar(x=[str(ca_c["team_name"])], y=[0.0], marker={"color": theme["benchmark"]}, name=tx("Sin datos de plantel", "No squad data", lang)))
+        dep_find = tx("Este club no cuenta con desglose completo de plantilla en el bloque 2012–2026.", "Full squad breakdown not available for this club in 2012–2026.", lang)
+    fig_dep.update_xaxes(title_text=tx("Temporada", "Season", lang))
+    fig_dep.update_yaxes(title_text="% (0–100)", range=[0, 100])
+    apply_stadium_plotly_layout(fig_dep, theme, height=390)
+    st.plotly_chart(fig_dep, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tx("Medir cuánto produce la estrella #1 frente al índice Gini muestra si un club gana por una súper figura o por un ataque coral.", "Pairing the #1 star share with the Gini index shows whether a club wins via one superstar or balanced collective output.", lang),
+        what_it_does=tx("Barras rojas (>=28%) señalan alta dependencia de estrella; barras verdes (<22%) reflejan bloque colectivo equilibrado.", "Red bars (>=28%) flag high star reliance; green bars (<22%) reflect balanced collective scoring.", lang),
+        key_finding=dep_find,
+        theme=theme,
+        lang=lang,
+        simple_md=tx(
+            "Por ejemplo, el **Barcelona 2011/12** o el **PSG 2021/22** concentraban altísima cuota ofensiva en sus súper estrellas, mientras el **Real Madrid 2016/17** o el **PSG 2024/25** repartieron goles entre muchos jugadores.",
+            "For instance, **Barcelona 2011/12** or **PSG 2021/22** concentrated huge shares in a single icon, whereas **Real Madrid 2016/17** or **PSG 2024/25** distributed goals across the squad.",
+            lang,
+        ),
+        tech_md=tx(
+            "Combina `top1_ga_share`, `top2_ga_share`, coeficiente de `Gini` y concentración `HHI` sobre todos los futbolistas con minutos en el plantel (`3,364` club-temporadas `2012–2026`).",
+            "Combines `top1_ga_share`, `top2_ga_share`, `Gini` coefficient and `HHI` across all squad contributors (`3,364` club-seasons `2012–2026`).",
+            lang,
+        ),
+    )
 
     # Combined Club + Star Dependency Table
     ca_show = ca_s.sort_values("season_start_year", ascending=False).head(15).copy()
@@ -946,7 +931,7 @@ def render_view_rankings_tiers(
         fig_bee.update_yaxes(tickvals=[0, 1, 2, 3], ticktext=pos_order, title_text=tx("Posición", "Position", lang))
         fig_bee.update_xaxes(title_text=tx("Impacto Posicional (Z-Score)", "Positional Impact (Z-Score)", lang))
         apply_stadium_plotly_layout(fig_bee, theme, height=400)
-        st.plotly_chart(fig_bee, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_bee, width="stretch", theme=None, config=PLOTLY_CONFIG)
         n_gal = int((sub[band_col] == "Galáctico").sum())
         n_est = int((sub[band_col] == "Estrella").sum())
         render_chart_guide(
@@ -1003,7 +988,7 @@ def render_view_rankings_tiers(
         fig_reg.update_xaxes(title_text="npxG + xA / 90")
         fig_reg.update_yaxes(title_text="npG + Asist. / 90")
         apply_stadium_plotly_layout(fig_reg, theme, height=400)
-        st.plotly_chart(fig_reg, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_reg, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Filtrar los extremos por volumen mínimo (>= 1,800 min) y posición impide que muestras parciales eclipsen a titulares de campaña completa.", "Filtering outliers by consolidated minutes (>= 1,800) and position prevents short-sample bursts from overshadowing full-season stars.", lang),
             what_it_does=tx("Arriba de la línea punteada están quienes anotan/asisten por encima de lo esperado según la calidad de sus ocasiones.", "Points above the dashed trend convert goals and assists above expected chance quality.", lang),
@@ -1046,7 +1031,7 @@ def render_view_rankings_tiers(
 def render_view_goat_longevity(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.0.0",
+    cache_version: str = "v7.0.1",
     lang: str = "es",
 ) -> None:
     gb = analytics["goat_bench"].copy()
@@ -1137,7 +1122,7 @@ def render_view_goat_longevity(
         fig_bump.update_yaxes(autorange="reversed", dtick=1, title_text=tx("Posición (1° arriba)", "Rank (1st top)", lang))
         fig_bump.update_xaxes(title_text=tx("Temporada", "Season", lang) if is_season else tx("Año Calendario", "Calendar Year", lang))
         apply_stadium_plotly_layout(fig_bump, theme, height=380)
-        st.plotly_chart(fig_bump, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_bump, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Ver el puesto relativo año a año muestra quién lideró cada ciclo y cuánto duró su hegemonía.", "Tracking year-by-year relative rank shows who dominated each era and for how long.", lang),
             what_it_does=tx("Alterna entre Temporada (agosto-mayo) y Año Calendario (enero-diciembre) con los 2,630 goles exactos.", "Switches cleanly between Season and Calendar Year over all 2,630 exact-date goals.", lang),
@@ -1164,7 +1149,7 @@ def render_view_goat_longevity(
         fig_st.update_xaxes(title_text=tx("Temporada", "Season", lang) if is_season else tx("Año Calendario", "Calendar Year", lang))
         fig_st.update_yaxes(title_text=tx("Goles de Club", "Club Goals", lang))
         apply_stadium_plotly_layout(fig_st, theme, height=380)
-        st.plotly_chart(fig_st, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_st, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Las áreas apiladas comunican a la vez la producción total de la generación y la cuota de cada figura.", "Stacked areas convey both generational output and each icon's share simultaneously.", lang),
             what_it_does=tx("El grosor de cada franja indica los goles anotados en ese período sin perder ningún gol al cambiar de vista.", "Each band's thickness shows club goals scored with exact conservation across groupings.", lang),
@@ -1174,63 +1159,56 @@ def render_view_goat_longevity(
         )
 
     p99_df = gb[gb["granularity"] == "cohort_p99_season"].sort_values("period_year")
-    col_p99, col_gex = st.columns([1.85, 1.0])
-    with col_p99:
-        render_chart_header(
-            conclusion_title=tx("¿Es hoy más exigente entrar al Top 1% de Europa? Evolución anual del umbral P99", "Is Top-1% Europe harder today? Annual Top-1% threshold trend", lang),
-            subtitle=tx("Muestra cómo subió la exigencia del 1% superior en las 5 grandes ligas desde 2014/15.", "Tracks how the Top-1% bar evolved across Europe's Top-5 leagues since 2014/15.", lang),
-            kicker=tx("EXIGENCIA DEL TOP 1% POR TEMPORADA", "ANNUAL TOP-1% THRESHOLD"),
-            theme=theme,
+    render_chart_header(
+        conclusion_title=tx("¿Es hoy más exigente entrar al Top 1% de Europa? Evolución anual del umbral P99", "Is Top-1% Europe harder today? Annual Top-1% threshold trend", lang),
+        subtitle=tx("Muestra cómo subió la exigencia del 1% superior en las 5 grandes ligas desde 2014/15.", "Tracks how the Top-1% bar evolved across Europe's Top-5 leagues since 2014/15.", lang),
+        kicker=tx("EXIGENCIA DEL TOP 1% POR TEMPORADA", "ANNUAL TOP-1% THRESHOLD"),
+        theme=theme,
+    )
+    fig_p99 = go.Figure()
+    fig_p99.add_trace(
+        go.Scatter(
+            x=p99_df["period_label"],
+            y=p99_df["cohort_p99_weighted_score"],
+            mode="lines+markers+text",
+            text=[f"{v:.2f}" for v in p99_df["cohort_p99_weighted_score"]],
+            textposition="top center",
+            name=tx("Corte Top 1% (Score)", "Top 1% Cutoff (Score)", lang),
+            line={"color": theme["model"], "width": 2.8},
+            marker={"size": 9},
         )
-        fig_p99 = go.Figure()
-        fig_p99.add_trace(
-            go.Scatter(
-                x=p99_df["period_label"],
-                y=p99_df["cohort_p99_weighted_score"],
-                mode="lines+markers+text",
-                text=[f"{v:.2f}" for v in p99_df["cohort_p99_weighted_score"]],
-                textposition="top center",
-                name=tx("Corte Top 1% (Score)", "Top 1% Cutoff (Score)", lang),
-                line={"color": theme["model"], "width": 2.8},
-                marker={"size": 9},
-            )
+    )
+    fig_p99.add_trace(
+        go.Scatter(
+            x=p99_df["period_label"],
+            y=p99_df["cohort_p99_zscore"],
+            mode="lines+markers",
+            name=tx("Corte Top 1% (Z-Score)", "Top 1% Cutoff (Z-Score)", lang),
+            line={"color": theme["primary"], "width": 2.2, "dash": "dash"},
+            marker={"size": 7},
         )
-        fig_p99.add_trace(
-            go.Scatter(
-                x=p99_df["period_label"],
-                y=p99_df["cohort_p99_zscore"],
-                mode="lines+markers",
-                name=tx("Corte Top 1% (Z-Score)", "Top 1% Cutoff (Z-Score)", lang),
-                line={"color": theme["primary"], "width": 2.2, "dash": "dash"},
-                marker={"size": 7},
-            )
-        )
-        fig_p99.update_xaxes(title_text=tx("Temporada", "Season", lang))
-        fig_p99.update_yaxes(title_text=tx("Umbral Top 1% (P99)", "Top 1% Threshold (P99)", lang))
-        apply_stadium_plotly_layout(fig_p99, theme, height=360)
-        st.plotly_chart(fig_p99, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(
-            why_chart=tx("Seguir el umbral Top 1% año a año evita comparar goles crudos de eras distintas sin considerar el nivel medio de la élite.", "Tracking the Top-1% threshold annually prevents unfair raw-goal comparisons across different eras.", lang),
-            what_it_does=tx("Compara el corte necesario para entrar al 1% superior de Europa en Score ponderado (dorado) y Z-Score (verde).", "Compares the cutoff needed to enter Europe's Top 1% in Weighted Score (gold) and Z-Score (green).", lang),
-            key_finding=tx("El listón del Top 1% creció +17.0% entre 2014/15 (3.43) y 2024/25 (4.01).", "The Top-1% bar rose +17.0% from 2014/15 (3.43) to 2024/25 (4.01).", lang),
-            theme=theme,
-            lang=lang,
-        )
-
-    with col_gex:
-        render_dual_explainer(
-            simple_md=tx(
-                "Esta tabla final distingue **dinastías sostenidas (10+ años en la cima)** de **picos brillantes pero cortos**, separando siempre temporada y año calendario.",
-                "The table below separates **10+ year dynasties** from **short bright peaks**, always keeping season and calendar year distinct.",
-                lang,
-            ),
-            tech_md=tx(
-                "Conservación exacta (`diff = 0`) sobre `2,630` goles oficiales con fecha real, combinando racha galáctica consecutiva y pico de 3 años.",
-                "Exact conservation (`diff = 0`) across `2,630` dated club goals combining consecutive galactic streaks and 3-year peak intensity.",
-                lang,
-            ),
-            lang=lang,
-        )
+    )
+    fig_p99.update_xaxes(title_text=tx("Temporada", "Season", lang))
+    fig_p99.update_yaxes(title_text=tx("Umbral Top 1% (P99)", "Top 1% Threshold (P99)", lang))
+    apply_stadium_plotly_layout(fig_p99, theme, height=360)
+    st.plotly_chart(fig_p99, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tx("Seguir el umbral Top 1% año a año evita comparar goles crudos de eras distintas sin considerar el nivel medio de la élite.", "Tracking the Top-1% threshold annually prevents unfair raw-goal comparisons across different eras.", lang),
+        what_it_does=tx("Compara el corte necesario para entrar al 1% superior de Europa en Score ponderado (dorado) y Z-Score (verde).", "Compares the cutoff needed to enter Europe's Top 1% in Weighted Score (gold) and Z-Score (green).", lang),
+        key_finding=tx("El listón del Top 1% creció +17.0% entre 2014/15 (3.43) y 2024/25 (4.01).", "The Top-1% bar rose +17.0% from 2014/15 (3.43) to 2024/25 (4.01).", lang),
+        theme=theme,
+        lang=lang,
+        simple_md=tx(
+            "Esta tabla final distingue **dinastías sostenidas (10+ años en la cima)** de **picos brillantes pero cortos**, separando siempre temporada y año calendario.",
+            "The table below separates **10+ year dynasties** from **short bright peaks**, always keeping season and calendar year distinct.",
+            lang,
+        ),
+        tech_md=tx(
+            "Conservación exacta (`diff = 0`) sobre `2,630` goles oficiales con fecha real, combinando racha galáctica consecutiva y pico de 3 años.",
+            "Exact conservation (`diff = 0`) across `2,630` dated club goals combining consecutive galactic streaks and 3-year peak intensity.",
+            lang,
+        ),
+    )
 
     pan = gb[gb["granularity"] == "season"].drop_duplicates(subset=["player_id"]).sort_values("longevity_dominance_score", ascending=False)
     tbl_pan = pd.DataFrame(
@@ -1324,62 +1302,55 @@ def render_view_clustering_ml(
     df_cl["knn_dist"] = dist
     knn_df = df_cl[df_cl["item_lbl"] != target_item].sort_values("knn_dist").head(8)
 
-    col_emb, col_story = st.columns([1.85, 1.0])
-    with col_emb:
-        render_chart_header(
-            conclusion_title=tx(f"Mapa de similitud táctica ({proj_sel} · {pos_f}): gemelos de {target_item[:36]}", f"Tactical similarity map ({proj_sel} · {pos_f}): twins of {target_item[:36]}", lang),
-            subtitle=tx(f"Estrella dorada = jugador elegido ({t_row['cluster_label']}); diamantes = sus 8 perfiles más parecidos.", f"Gold star = selected player ({t_row['cluster_label']}); diamonds = 8 closest tactical twins.", lang),
-            kicker=tx("MAPA DE GEMELOS TÁCTICOS (KNN)", "TACTICAL TWIN MAP (KNN)"),
-            theme=theme,
-        )
-        plot_df = df_cl if len(df_cl) <= 2500 else df_cl.sample(2500, random_state=42)
-        fig_emb = go.Figure()
-        cl_labels = sorted(df_cl["cluster_label"].unique().tolist())
-        x_col = "pca_x" if "PCA" in proj_sel else "umap_x"
-        y_col = "pca_y" if "PCA" in proj_sel else "umap_y"
+    render_chart_header(
+        conclusion_title=tx(f"Mapa de similitud táctica ({proj_sel} · {pos_f}): gemelos de {target_item[:36]}", f"Tactical similarity map ({proj_sel} · {pos_f}): twins of {target_item[:36]}", lang),
+        subtitle=tx(f"Estrella dorada = jugador elegido ({t_row['cluster_label']}); diamantes = sus 8 perfiles más parecidos.", f"Gold star = selected player ({t_row['cluster_label']}); diamonds = 8 closest tactical twins.", lang),
+        kicker=tx("MAPA DE GEMELOS TÁCTICOS (KNN)", "TACTICAL TWIN MAP (KNN)"),
+        theme=theme,
+    )
+    plot_df = df_cl if len(df_cl) <= 2500 else df_cl.sample(2500, random_state=42)
+    fig_emb = go.Figure()
+    cl_labels = sorted(df_cl["cluster_label"].unique().tolist())
+    x_col = "pca_x" if "PCA" in proj_sel else "umap_x"
+    y_col = "pca_y" if "PCA" in proj_sel else "umap_y"
 
-        for i_c, cl in enumerate(cl_labels):
-            csub = plot_df[plot_df["cluster_label"] == cl]
-            clr = ARCHETYPE_PALETTE[i_c % len(ARCHETYPE_PALETTE)]
-            if "3D" in proj_sel:
-                fig_emb.add_trace(go.Scatter3d(x=csub["umap_x"], y=csub["umap_y"], z=csub["umap_z"], mode="markers", name=cl, marker={"size": 3.5, "color": clr, "opacity": 0.45}, text=csub["item_lbl"], hovertemplate="<b>%{text}</b><br>" + cl + "<extra></extra>"))
-            else:
-                fig_emb.add_trace(go.Scatter(x=csub[x_col], y=csub[y_col], mode="markers", name=cl, marker={"size": 6, "color": clr, "opacity": 0.42}, text=csub["item_lbl"], hovertemplate="<b>%{text}</b><br>" + cl + "<extra></extra>"))
-
+    for i_c, cl in enumerate(cl_labels):
+        csub = plot_df[plot_df["cluster_label"] == cl]
+        clr = ARCHETYPE_PALETTE[i_c % len(ARCHETYPE_PALETTE)]
         if "3D" in proj_sel:
-            fig_emb.add_trace(go.Scatter3d(x=[float(t_row["umap_x"])], y=[float(t_row["umap_y"])], z=[float(t_row["umap_z"])], mode="markers", name=tx("Jugador Elegido", "Selected Player", lang), marker={"size": 9, "color": theme["model"], "symbol": "diamond"}, text=[target_item]))
-            fig_emb.update_layout(scene={"xaxis": {"title": "Eje 1"}, "yaxis": {"title": "Eje 2"}, "zaxis": {"title": "Eje 3"}})
+            fig_emb.add_trace(go.Scatter3d(x=csub["umap_x"], y=csub["umap_y"], z=csub["umap_z"], mode="markers", name=cl, marker={"size": 3.5, "color": clr, "opacity": 0.45}, text=csub["item_lbl"], hovertemplate="<b>%{text}</b><br>" + cl + "<extra></extra>"))
         else:
-            fig_emb.add_trace(go.Scatter(x=knn_df[x_col], y=knn_df[y_col], mode="markers", name=tx("Top-8 Gemelos", "Top-8 Twins", lang), marker={"size": 10, "color": theme["accent"], "symbol": "diamond"}, text=knn_df["item_lbl"]))
-            fig_emb.add_trace(go.Scatter(x=[float(t_row[x_col])], y=[float(t_row[y_col])], mode="markers", name=tx("Jugador Elegido", "Selected Player", lang), marker={"size": 14, "color": theme["model"], "symbol": "star"}, text=[target_item]))
-            add_top5_outlier_labels(fig_emb, plot_df, x_col, y_col, "item_lbl", theme, max_labels=5, minutes_col="minutes", min_minutes=1800)
-            fig_emb.update_xaxes(title_text=x_col.upper())
-            fig_emb.update_yaxes(title_text=y_col.upper())
-        apply_stadium_plotly_layout(fig_emb, theme, height=440)
-        st.plotly_chart(fig_emb, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(
-            why_chart=tx("Agrupar jugadores por cercanía estadística permite descubrir reemplazos de fichaje de estilo equivalente aunque jueguen en otra liga.", "Grouping players by statistical proximity uncovers like-for-like transfer replacements across leagues.", lang),
-            what_it_does=tx("Dos puntos cercanos comparten volumen de tiro, pase clave y participación; la estrella marca al jugador elegido y los diamantes sus 8 gemelos.", "Nearby dots share shooting, creativity and buildup patterns; the gold star marks your player and diamonds mark their 8 closest twins.", lang),
-            key_finding=tx(f"En {pos_f}, los {df_cl['cluster_label'].nunique()} estilos alcanzan cohesión Silhouette={sil_v:.2f}; el perfil más cercano a {target_item[:28]} es {knn_df.iloc[0]['item_lbl']}.", f"In {pos_f}, the {df_cl['cluster_label'].nunique()} styles achieve Silhouette={sil_v:.2f}; closest twin to {target_item[:28]} is {knn_df.iloc[0]['item_lbl']}.", lang),
-            theme=theme,
-            lang=lang,
-        )
+            fig_emb.add_trace(go.Scatter(x=csub[x_col], y=csub[y_col], mode="markers", name=cl, marker={"size": 6, "color": clr, "opacity": 0.42}, text=csub["item_lbl"], hovertemplate="<b>%{text}</b><br>" + cl + "<extra></extra>"))
 
-    with col_story:
-        render_dual_explainer(
-            simple_md=tx(
-                "Cuanto más cerca aparecen dos futbolistas en este mapa, **más parecido juegan en el campo**. Es una herramienta directa para scouting de reemplazos.",
-                "The closer two players appear on this map, the **more similarly they play on the pitch**. Ideal for scouting replacements.",
-                lang,
-            ),
-            tech_md=tx(
-                "Proyecciones `UMAP (3D)` y `PCA (2D)` precalculadas offline tras `StandardScaler` por posición (`< 50 ms` de respuesta interactiva).",
-                "`UMAP (3D)` and `PCA (2D)` projections precomputed offline after positional `StandardScaler` (`< 50 ms` query time).",
-                lang,
-            ),
-            latex_formula=r"d_{\text{KNN}}(i,j) = \sqrt{(x_i-x_j)^2 + (y_i-y_j)^2 + (z_i-z_j)^2}",
-            lang=lang,
-        )
+    if "3D" in proj_sel:
+        fig_emb.add_trace(go.Scatter3d(x=[_safe_float(t_row["umap_x"])], y=[_safe_float(t_row["umap_y"])], z=[_safe_float(t_row["umap_z"])], mode="markers", name=tx("Jugador Elegido", "Selected Player", lang), marker={"size": 9, "color": theme["model"], "symbol": "diamond"}, text=[target_item]))
+        fig_emb.update_layout(scene={"xaxis": {"title": "Eje 1"}, "yaxis": {"title": "Eje 2"}, "zaxis": {"title": "Eje 3"}})
+    else:
+        fig_emb.add_trace(go.Scatter(x=knn_df[x_col], y=knn_df[y_col], mode="markers", name=tx("Top-8 Gemelos", "Top-8 Twins", lang), marker={"size": 10, "color": theme["accent"], "symbol": "diamond"}, text=knn_df["item_lbl"]))
+        fig_emb.add_trace(go.Scatter(x=[_safe_float(t_row[x_col])], y=[_safe_float(t_row[y_col])], mode="markers", name=tx("Jugador Elegido", "Selected Player", lang), marker={"size": 14, "color": theme["model"], "symbol": "star"}, text=[target_item]))
+        add_top5_outlier_labels(fig_emb, plot_df, x_col, y_col, "item_lbl", theme, max_labels=5, minutes_col="minutes", min_minutes=1800)
+        fig_emb.update_xaxes(title_text=x_col.upper())
+        fig_emb.update_yaxes(title_text=y_col.upper())
+    apply_stadium_plotly_layout(fig_emb, theme, height=440)
+    st.plotly_chart(fig_emb, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tx("Agrupar jugadores por cercanía estadística permite descubrir reemplazos de fichaje de estilo equivalente aunque jueguen en otra liga.", "Grouping players by statistical proximity uncovers like-for-like transfer replacements across leagues.", lang),
+        what_it_does=tx("Dos puntos cercanos comparten volumen de tiro, pase clave y participación; la estrella marca al jugador elegido y los diamantes sus 8 gemelos.", "Nearby dots share shooting, creativity and buildup patterns; the gold star marks your player and diamonds mark their 8 closest twins.", lang),
+        key_finding=tx(f"En {pos_f}, los {df_cl['cluster_label'].nunique()} estilos alcanzan cohesión Silhouette={sil_v:.2f}; el perfil más cercano a {target_item[:28]} es {knn_df.iloc[0]['item_lbl']}.", f"In {pos_f}, the {df_cl['cluster_label'].nunique()} styles achieve Silhouette={sil_v:.2f}; closest twin to {target_item[:28]} is {knn_df.iloc[0]['item_lbl']}.", lang),
+        theme=theme,
+        lang=lang,
+        simple_md=tx(
+            "Cuanto más cerca aparecen dos futbolistas en este mapa, **más parecido juegan en el campo**. Es una herramienta directa para scouting de reemplazos.",
+            "The closer two players appear on this map, the **more similarly they play on the pitch**. Ideal for scouting replacements.",
+            lang,
+        ),
+        tech_md=tx(
+            "Proyecciones `UMAP (3D)` y `PCA (2D)` precalculadas offline tras `StandardScaler` por posición (`< 50 ms` de respuesta interactiva).",
+            "`UMAP (3D)` and `PCA (2D)` projections precomputed offline after positional `StandardScaler` (`< 50 ms` query time).",
+            lang,
+        ),
+        latex_formula=r"d_{\text{KNN}}(i,j) = \sqrt{(x_i-x_j)^2 + (y_i-y_j)^2 + (z_i-z_j)^2}",
+    )
 
     # Chart 2: Attacking Role Triangle (formerly Ternary Plot) + Top-8 KNN Table
     col_ter, col_knn = st.columns([1.2, 1.0])
@@ -1421,7 +1392,7 @@ def render_view_clustering_ml(
             }
         )
         apply_stadium_plotly_layout(fig_ter, theme, height=400)
-        st.plotly_chart(fig_ter, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_ter, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Un triángulo de composición muestra en un solo plano si un futbolista vive del gol, del último pase o de iniciar jugadas.", "A role triangle shows in one view whether a player thrives on finishing, final passes, or buildup.", lang),
             what_it_does=tx("Cada esquina representa 100% de Remate, Asistencia o Construcción; el color diferencia delanteros (rojo), medios (dorado) y defensas (azul).", "Each corner represents 100% Finishing, Creation, or Buildup; colors distinguish FW (red), MF (gold), and DF (blue).", lang),
@@ -1505,88 +1476,81 @@ def render_view_youth_development(
             key="youth_arch_sel",
         )
 
-    # Chart 1: Aging Curve with P25-P75 band + Log-Linear regression + Lamine Yamal & Youth trajectories
-    col_ag, col_ag_s = st.columns([1.85, 1.0])
-    with col_ag:
-        curve_rows = cohort_curves.get("cohort_curves_by_position", {}).get(pos_age, {}).get(metric_age, [])
-        cdf = pd.DataFrame(curve_rows)
-        reg_key = "logarithmic_age_curve_zscore" if metric_age == "opta_adjusted_zscore" else "logarithmic_age_curve_npxg_xa_90"
-        lreg = cohort_curves.get("regressions_by_position", {}).get(pos_age, {}).get(reg_key, {})
-        peak_lbl = f"{tx('Pico medio', 'Typical peak', lang)}: {lreg['implied_peak_age']} {tx('años', 'yrs', lang)}" if lreg.get("implied_peak_age") else tx("Tendencia por edad", "Aging trend", lang)
+    # Chart 1: Aging Curve with P25-P75 band + Log-Linear regression + Lamine Yamal (100% Full Width)
+    curve_rows = cohort_curves.get("cohort_curves_by_position", {}).get(pos_age, {}).get(metric_age, [])
+    cdf = pd.DataFrame(curve_rows)
+    reg_key = "logarithmic_age_curve_zscore" if metric_age == "opta_adjusted_zscore" else "logarithmic_age_curve_npxg_xa_90"
+    lreg = cohort_curves.get("regressions_by_position", {}).get(pos_age, {}).get(reg_key, {})
+    peak_lbl = f"{tx('Pico medio', 'Typical peak', lang)}: {lreg['implied_peak_age']} {tx('años', 'yrs', lang)}" if lreg.get("implied_peak_age") else tx("Tendencia por edad", "Aging trend", lang)
 
-        render_chart_header(
-            conclusion_title=tx(f"Curva de evolución por edad ({pos_age}) con {sel_youth} y trayectorias Sub-21", f"Positional aging curve ({pos_age}) featuring {sel_youth} & U-21 peers", lang),
-            subtitle=f"{peak_lbl} · {tx('Franja verde = rango habitual (P25–P75) · Estrella dorada =', 'Green band = typical range (P25–P75) · Gold star =', lang)} {sel_youth}.",
-            kicker=tx("CURVAS DE EDAD (17–38 AÑOS)", "AGING CURVES (AGES 17–38)"),
-            theme=theme,
-        )
-        fig_age = go.Figure()
-        if not cdf.empty:
-            p75_s = cdf["P75"].rolling(3, center=True, min_periods=1).mean()
-            p25_s = cdf["P25"].rolling(3, center=True, min_periods=1).mean()
-            p50_s = cdf["P50"].rolling(3, center=True, min_periods=1).mean()
+    render_chart_header(
+        conclusion_title=tx(f"Curva de evolución por edad ({pos_age}) con {sel_youth} y trayectorias Sub-21", f"Positional aging curve ({pos_age}) featuring {sel_youth} & U-21 peers", lang),
+        subtitle=f"{peak_lbl} · {tx('Franja verde = rango habitual (P25–P75) · Estrella dorada =', 'Green band = typical range (P25–P75) · Gold star =', lang)} {sel_youth}.",
+        kicker=tx("CURVAS DE EDAD (17–38 AÑOS)", "AGING CURVES (AGES 17–38)"),
+        theme=theme,
+    )
+    fig_age = go.Figure()
+    if not cdf.empty:
+        p75_s = cdf["P75"].rolling(3, center=True, min_periods=1).mean()
+        p25_s = cdf["P25"].rolling(3, center=True, min_periods=1).mean()
+        p50_s = cdf["P50"].rolling(3, center=True, min_periods=1).mean()
 
-            fig_age.add_trace(go.Scatter(x=cdf["age"], y=p75_s, mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
-            fig_age.add_trace(go.Scatter(x=cdf["age"], y=p25_s, mode="lines", fill="tonexty", fillcolor="rgba(16, 185, 129, 0.16)", line={"width": 0}, name=tx("Rango Habitual P25–P75", "Typical Range P25–P75", lang)))
-            fig_age.add_trace(go.Scatter(x=cdf["age"], y=p50_s, mode="lines", name=tx("Mediana P50", "Median P50", lang), line={"color": theme["primary"], "width": 2.4}))
-            if lreg:
-                ag_x = np.linspace(17.0, 38.0, 60)
-                ag_y = float(lreg.get("a", 0.0)) + float(lreg.get("b_ln_age", 0.0)) * np.log(ag_x) + float(lreg.get("c_age", 0.0)) * ag_x
-                fig_age.add_trace(go.Scatter(x=ag_x, y=ag_y, mode="lines", name=tx("Curva Esperada por Edad", "Expected Age Curve", lang), line={"color": theme["text_secondary"], "width": 2.0, "dash": "dash"}))
+        fig_age.add_trace(go.Scatter(x=cdf["age"], y=p75_s, mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
+        fig_age.add_trace(go.Scatter(x=cdf["age"], y=p25_s, mode="lines", fill="tonexty", fillcolor="rgba(16, 185, 129, 0.16)", line={"width": 0}, name=tx("Rango Habitual P25–P75", "Typical Range P25–P75", lang)))
+        fig_age.add_trace(go.Scatter(x=cdf["age"], y=p50_s, mode="lines", name=tx("Mediana P50", "Median P50", lang), line={"color": theme["primary"], "width": 2.4}))
+        if lreg:
+            ag_x = np.linspace(17.0, 38.0, 60)
+            ag_y = _safe_float(lreg.get("a"), 0.0) + _safe_float(lreg.get("b_ln_age"), 0.0) * np.log(ag_x) + _safe_float(lreg.get("c_age"), 0.0) * ag_x
+            fig_age.add_trace(go.Scatter(x=ag_x, y=ag_y, mode="lines", name=tx("Curva Esperada por Edad", "Expected Age Curve", lang), line={"color": theme["text_secondary"], "width": 2.0, "dash": "dash"}))
 
-        # Highlight selected young player (default: Lamine Yamal)
-        yp_tr = ps[(ps["player_disp"] == sel_youth) & (ps[metric_age].notna()) & (ps["minutes"] >= 450)].sort_values("age_at_season_peak")
-        if not yp_tr.empty:
-            fig_age.add_trace(
-                go.Scatter(
-                    x=yp_tr["age_at_season_peak"],
-                    y=yp_tr[metric_age],
-                    mode="lines+markers+text",
-                    text=[f"{s[-4:]}" for s in yp_tr["season_label"].astype(str)],
-                    textposition="top center",
-                    name=f"⭐ {sel_youth}",
-                    line={"color": theme["model"], "width": 3.2},
-                    marker={"size": 11, "symbol": "star", "color": theme["model"]},
-                )
+    # Highlight selected young player (default: Lamine Yamal)
+    yp_tr = ps[(ps["player_disp"] == sel_youth) & (ps[metric_age].notna()) & (ps["minutes"] >= 450)].sort_values("age_at_season_peak")
+    if not yp_tr.empty:
+        fig_age.add_trace(
+            go.Scatter(
+                x=yp_tr["age_at_season_peak"],
+                y=yp_tr[metric_age],
+                mode="lines+markers+text",
+                text=[f"{s[-4:]}" for s in yp_tr["season_label"].astype(str)],
+                textposition="top center",
+                name=f"⭐ {sel_youth}",
+                line={"color": theme["model"], "width": 3.2},
+                marker={"size": 11, "symbol": "star", "color": theme["model"]},
             )
-
-        yd_arch = yd[yd["trajectory_archetype"] == arch_sel]
-        if pos_age != "ALL":
-            yd_arch = yd_arch[yd_arch["primary_position"] == pos_age]
-        top_pids = yd_arch.drop_duplicates("player_id").sort_values(["peak_zscore", "years_in_elite"], ascending=[False, False]).head(3)["player_id"].tolist()
-        for i_p, pid in enumerate(top_pids):
-            p_tr = yd_arch[(yd_arch["player_id"] == pid) & (yd_arch["opta_adjusted_zscore"].notna())].sort_values("age")
-            if p_tr.empty:
-                continue
-            fig_age.add_trace(go.Scatter(x=p_tr["age"], y=p_tr[metric_age], mode="lines+markers", name=str(p_tr["player"].iloc[0]), line={"color": ARCHETYPE_PALETTE[(i_p + 1) % len(ARCHETYPE_PALETTE)], "width": 2.0}, marker={"size": 6}))
-
-        fig_age.update_xaxes(title_text=tx("Edad (años)", "Age (years)", lang), range=[16.0, 38.5])
-        fig_age.update_yaxes(title_text="Z-Score" if metric_age == "opta_adjusted_zscore" else "npxG+xA/90")
-        apply_stadium_plotly_layout(fig_age, theme, height=410)
-        st.plotly_chart(fig_age, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(
-            why_chart=tx("Situar a jóvenes como Lamine Yamal sobre la banda P25–P75 de su posición revela cuán adelantados están frente a la curva normal de maduración.", "Overlaying talents like Lamine Yamal onto the positional P25–P75 band reveals how far ahead of normal maturity curves they sit.", lang),
-            what_it_does=tx("El eje X recorre edades de 17 a 38 años; la franja verde marca el desempeño normal, las estrellas doradas al joven elegido y las líneas sólidas a referentes Sub-21.", "X spans ages 17–38; green band shows typical performance, gold stars highlight the chosen prospect, and solid lines show U-21 benchmarks.", lang),
-            key_finding=tx(f"En {pos_age} ({peak_lbl}), los porteros extienden su techo hasta ~28.5 años mientras mediocampistas y defensas maduran cerca de los 25.2 años.", f"In {pos_age} ({peak_lbl}), goalkeepers extend their peak to ~28.5 years while midfielders and defenders peak near 25.2.", lang),
-            theme=theme,
-            lang=lang,
         )
 
-    with col_ag_s:
-        render_dual_explainer(
-            simple_md=tx(
-                f"Las estrellas doradas muestran el rendimiento real de **{sel_youth}** comparado con lo esperado a su edad. Estar muy por encima de la banda verde a los 17–19 años es una señal atípica de talento generacional.",
-                f"Gold stars show **{sel_youth}**'s actual output vs. age expectations. Sitting well above the green band at ages 17–19 signals rare generational talent.",
-                lang,
-            ),
-            tech_md=tx(
-                "Curva log-lineal (`y = a + b·ln(edad) + c·edad`) ajustada sobre `18,022` jugador-temporadas, sin sesgo de supervivencia en las `889` trayectorias Sub-21.",
-                "Log-linear aging curve (`y = a + b·ln(age) + c·age`) fit across `18,022` player-seasons with zero survivorship bias on `889` U-21 paths.",
-                lang,
-            ),
-            latex_formula=r"\hat{y}(\text{edad}) = \alpha + \beta \ln(\text{edad}) + \gamma \cdot \text{edad}",
-            lang=lang,
-        )
+    yd_arch = yd[yd["trajectory_archetype"] == arch_sel]
+    if pos_age != "ALL":
+        yd_arch = yd_arch[yd_arch["primary_position"] == pos_age]
+    top_pids = yd_arch.drop_duplicates("player_id").sort_values(["peak_zscore", "years_in_elite"], ascending=[False, False]).head(3)["player_id"].tolist()
+    for i_p, pid in enumerate(top_pids):
+        p_tr = yd_arch[(yd_arch["player_id"] == pid) & (yd_arch["opta_adjusted_zscore"].notna())].sort_values("age")
+        if p_tr.empty:
+            continue
+        fig_age.add_trace(go.Scatter(x=p_tr["age"], y=p_tr[metric_age], mode="lines+markers", name=str(p_tr["player"].iloc[0]), line={"color": ARCHETYPE_PALETTE[(i_p + 1) % len(ARCHETYPE_PALETTE)], "width": 2.0}, marker={"size": 6}))
+
+    fig_age.update_xaxes(title_text=tx("Edad (años)", "Age (years)", lang), range=[16.0, 38.5])
+    fig_age.update_yaxes(title_text="Z-Score" if metric_age == "opta_adjusted_zscore" else "npxG+xA/90")
+    apply_stadium_plotly_layout(fig_age, theme, height=410)
+    st.plotly_chart(fig_age, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tx("Situar a jóvenes como Lamine Yamal sobre la banda P25–P75 de su posición revela cuán adelantados están frente a la curva normal de maduración.", "Overlaying talents like Lamine Yamal onto the positional P25–P75 band reveals how far ahead of normal maturity curves they sit.", lang),
+        what_it_does=tx("El eje X recorre edades de 17 a 38 años; la franja verde marca el desempeño normal, las estrellas doradas al joven elegido y las líneas sólidas a referentes Sub-21.", "X spans ages 17–38; green band shows typical performance, gold stars highlight the chosen prospect, and solid lines show U-21 benchmarks.", lang),
+        key_finding=tx(f"En {pos_age} ({peak_lbl}), los porteros extienden su techo hasta ~28.5 años mientras mediocampistas y defensas maduran cerca de los 25.2 años.", f"In {pos_age} ({peak_lbl}), goalkeepers extend their peak to ~28.5 years while midfielders and defenders peak near 25.2.", lang),
+        theme=theme,
+        lang=lang,
+        simple_md=tx(
+            f"Las estrellas doradas muestran el rendimiento real de **{sel_youth}** comparado con lo esperado a su edad. Estar muy por encima de la banda verde a los 17–19 años es una señal atípica de talento generacional.",
+            f"Gold stars show **{sel_youth}**'s actual output vs. age expectations. Sitting well above the green band at ages 17–19 signals rare generational talent.",
+            lang,
+        ),
+        tech_md=tx(
+            "Curva log-lineal (`y = a + b·ln(edad) + c·edad`) ajustada sobre `18,022` jugador-temporadas, sin sesgo de supervivencia en las `889` trayectorias Sub-21.",
+            "Log-linear aging curve (`y = a + b·ln(age) + c·age`) fit across `18,022` player-seasons with zero survivorship bias on `889` U-21 paths.",
+            lang,
+        ),
+        latex_formula=r"\hat{y}(\text{edad}) = \alpha + \beta \ln(\text{edad}) + \gamma \cdot \text{edad}",
+    )
 
     # Chart 2 & Chart 3: Youth-Developing Clubs + Leagues
     clubs_lift = lift[lift["entity_type"] == "club"].sort_values("development_lift_z", ascending=False)
@@ -1617,7 +1581,7 @@ def render_view_youth_development(
         fig_lift.add_vline(x=0, line_width=1.4, line_color=theme["border"])
         fig_lift.update_xaxes(title_text=tx("Impulso Juvenil Neto (Δ Z-Score en 2 años)", "Net Youth Boost (2-Yr Δ Z-Score)", lang))
         apply_stadium_plotly_layout(fig_lift, theme, height=430, show_legend=False)
-        st.plotly_chart(fig_lift, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_lift, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Barras centradas en cero distinguen clubes formadores que mejoran a sus jóvenes de entornos que frenan su progresión.", "Zero-centered bars separate talent-accelerating clubs from environments where prospects stall.", lang),
             what_it_does=tx("Mide cuánto creció cada debutante Sub-21 en los 2 años siguientes frente a lo esperado para su edad y posición.", "Measures 2-year growth of U-21 debutants above age-and-position baseline expectations.", lang),
@@ -1648,7 +1612,7 @@ def render_view_youth_development(
         fig_lg.add_hline(y=0, line_width=1.4, line_color=theme["border"])
         fig_lg.update_yaxes(title_text=tx("Impulso Juvenil Neto", "Net Youth Boost", lang))
         apply_stadium_plotly_layout(fig_lg, theme, height=430, show_legend=False)
-        st.plotly_chart(fig_lg, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_lg, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Comparar el impulso promedio por liga revela qué campeonatos dan mejor plataforma de crecimiento tras el debut.", "Comparing average boost by league identifies which competitions provide the best post-debut growth platform.", lang),
             what_it_does=tx("Cada barra muestra el crecimiento neto promedio de todos los debutantes Sub-21 de esa liga (penalizando salidas tempranas).", "Each bar shows average net growth of U-21 debutants in that league (penalizing drop-outs).", lang),

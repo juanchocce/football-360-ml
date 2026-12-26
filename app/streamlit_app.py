@@ -31,14 +31,17 @@ import streamlit as st
 from scipy.stats import norm
 
 PROJECT_ROOT = ROOT_DIR
+ASSET_CACHE_VERSION = "v7.0.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "PLOTLY_CONFIG"):
+    if getattr(_ui_theme_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from app.ui_theme import (
         PLOTLY_CONFIG,
+        _safe_float,
+        _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
         get_theme,
@@ -58,10 +61,12 @@ try:
 except ImportError:
     import ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "PLOTLY_CONFIG"):
+    if getattr(_ui_theme_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from ui_theme import (
         PLOTLY_CONFIG,
+        _safe_float,
+        _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
         get_theme,
@@ -80,9 +85,32 @@ except ImportError:
     )
 
 try:
+    import app.views_v5_addons as _v5_addons_mod
+
+    if getattr(_v5_addons_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
+        _v5_addons_mod = importlib.reload(_v5_addons_mod)
+    from app.views_v5_addons import (
+        load_club_fit_player_catalog,
+        load_club_fit_slice,
+        render_cyclical_corroboration_block,
+        tx,
+    )
+except ImportError:
+    import views_v5_addons as _v5_addons_mod
+
+    if getattr(_v5_addons_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
+        _v5_addons_mod = importlib.reload(_v5_addons_mod)
+    from views_v5_addons import (
+        load_club_fit_player_catalog,
+        load_club_fit_slice,
+        render_cyclical_corroboration_block,
+        tx,
+    )
+
+try:
     import app.views_v4_explore as _v4_explore_mod
 
-    if not hasattr(_v4_explore_mod, "render_view_player_360"):
+    if getattr(_v4_explore_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
         _v4_explore_mod = importlib.reload(_v4_explore_mod)
     from app.views_v4_explore import (
         ARCHETYPE_PALETTE,
@@ -97,7 +125,7 @@ try:
 except ImportError:
     import views_v4_explore as _v4_explore_mod
 
-    if not hasattr(_v4_explore_mod, "render_view_player_360"):
+    if getattr(_v4_explore_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
         _v4_explore_mod = importlib.reload(_v4_explore_mod)
     from views_v4_explore import (
         ARCHETYPE_PALETTE,
@@ -111,32 +139,9 @@ except ImportError:
     )
 
 try:
-    import app.views_v5_addons as _v5_addons_mod
-
-    if not hasattr(_v5_addons_mod, "load_club_fit_slice"):
-        _v5_addons_mod = importlib.reload(_v5_addons_mod)
-    from app.views_v5_addons import (
-        load_club_fit_player_catalog,
-        load_club_fit_slice,
-        render_cyclical_corroboration_block,
-        tx,
-    )
-except ImportError:
-    import views_v5_addons as _v5_addons_mod
-
-    if not hasattr(_v5_addons_mod, "load_club_fit_slice"):
-        _v5_addons_mod = importlib.reload(_v5_addons_mod)
-    from views_v5_addons import (
-        load_club_fit_player_catalog,
-        load_club_fit_slice,
-        render_cyclical_corroboration_block,
-        tx,
-    )
-
-try:
     import app.views_v6_live as _v6_live_mod
 
-    if not hasattr(_v6_live_mod, "render_view_tactical_clash_v7"):
+    if getattr(_v6_live_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
         _v6_live_mod = importlib.reload(_v6_live_mod)
     from app.views_v6_live import (
         render_view_stars_tracker_v7,
@@ -146,7 +151,7 @@ try:
 except ImportError:
     import views_v6_live as _v6_live_mod
 
-    if not hasattr(_v6_live_mod, "render_view_tactical_clash_v7"):
+    if getattr(_v6_live_mod, "MODULE_VERSION", None) != ASSET_CACHE_VERSION:
         _v6_live_mod = importlib.reload(_v6_live_mod)
     from views_v6_live import (
         render_view_stars_tracker_v7,
@@ -154,7 +159,6 @@ except ImportError:
         render_view_upcoming_and_sim_v7,
     )
 
-ASSET_CACHE_VERSION = "v7.0.0"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 APP_ASSETS_DIR = PROJECT_ROOT / "app" / "assets"
 INTERIM_DIR = PROJECT_ROOT / "data" / "interim"
@@ -431,37 +435,40 @@ def render_view_guide(
     with c4:
         render_kpi_card(tr("v1.kpi4_lbl", lang), f"{telemetry['total_mb']:.1f} MB", tr("v1.kpi4_delta", lang, runtime_mb=telemetry["runtime_mb"], max_mb=telemetry["max_mb"]), "away", tr("v1.kpi4_tip", lang), theme)
 
-    col_chart, col_story = st.columns([1.85, 1.0])
-    with col_chart:
-        render_chart_header(conclusion_title=tr("v1.arch_title", lang), subtitle=tr("v1.arch_sub", lang), kicker=tr("v1.arch_kicker", lang), theme=theme)
-        labels = [
-            tx("<b>I. Exploración (V1–V5)</b><br>Jugadores · Clubes · Rankings<br>Niveles por Posición · Leyendas", "<b>I. Exploration (V1–V5)</b><br>Players · Clubs · Rankings<br>Positional Tiers · Legends", lang),
-            tx("<b>II. Scouting (V6–V9)</b><br>Gemelos KNN · Choque 4×4<br>Curvas Edad · Encaje Liga/Club", "<b>II. Scouting (V6–V9)</b><br>KNN Twins · 4×4 Clashes<br>Aging · League & Club Fit", lang),
-            tx("<b>III. En Vivo 26/27 (V10–V12)</b><br>Agenda Real + Simulador<br>Estrellas 26/27 · Promesas U23", "<b>III. Live 26/27 (V10–V12)</b><br>Schedule + Simulator<br>26/27 Stars · U-23 Radar", lang),
-            tx("<b>IV. Auditoría (V13–V14)</b><br>Monte Carlo 10k · Metas Liga<br>ML/SHAP · Kelly · Closed-Loop", "<b>IV. Audit (V13–V14)</b><br>Monte Carlo 10k · Targets<br>ML/SHAP · Kelly · Closed-Loop", lang),
-        ]
-        fig_arch = go.Figure()
-        fig_arch.add_trace(
-            go.Scatter(
-                x=[1, 2, 3, 4],
-                y=[1, 1, 1, 1],
-                mode="lines+markers+text",
-                text=labels,
-                textposition="top center",
-                textfont={"color": theme["text_primary"], "size": 11},
-                line={"color": theme["primary"], "width": 4},
-                marker={"size": 26, "color": [theme["home"], theme["away"], theme["model"], theme["danger"]], "line": {"color": theme["border"], "width": 2}},
-                hoverinfo="skip",
-            )
+    render_chart_header(conclusion_title=tr("v1.arch_title", lang), subtitle=tr("v1.arch_sub", lang), kicker=tr("v1.arch_kicker", lang), theme=theme)
+    labels = [
+        tx("<b>I. Exploración (V1–V5)</b><br>Jugadores · Clubes · Rankings<br>Niveles por Posición · Leyendas", "<b>I. Exploration (V1–V5)</b><br>Players · Clubs · Rankings<br>Positional Tiers · Legends", lang),
+        tx("<b>II. Scouting (V6–V9)</b><br>Gemelos KNN · Choque 4×4<br>Curvas Edad · Encaje Liga/Club", "<b>II. Scouting (V6–V9)</b><br>KNN Twins · 4×4 Clashes<br>Aging · League & Club Fit", lang),
+        tx("<b>III. En Vivo 26/27 (V10–V12)</b><br>Agenda Real + Simulador<br>Estrellas 26/27 · Promesas U23", "<b>III. Live 26/27 (V10–V12)</b><br>Schedule + Simulator<br>26/27 Stars · U-23 Radar", lang),
+        tx("<b>IV. Auditoría (V13–V14)</b><br>Monte Carlo 10k · Metas Liga<br>ML/SHAP · Kelly · Closed-Loop", "<b>IV. Audit (V13–V14)</b><br>Monte Carlo 10k · Targets<br>ML/SHAP · Kelly · Closed-Loop", lang),
+    ]
+    fig_arch = go.Figure()
+    fig_arch.add_trace(
+        go.Scatter(
+            x=[1, 2, 3, 4],
+            y=[1, 1, 1, 1],
+            mode="lines+markers+text",
+            text=labels,
+            textposition="top center",
+            textfont={"color": theme["text_primary"], "size": 11},
+            line={"color": theme["primary"], "width": 4},
+            marker={"size": 26, "color": [theme["home"], theme["away"], theme["model"], theme["danger"]], "line": {"color": theme["border"], "width": 2}},
+            hoverinfo="skip",
         )
-        fig_arch.update_xaxes(visible=False, range=[0.4, 4.6])
-        fig_arch.update_yaxes(visible=False, range=[0.6, 1.75])
-        apply_stadium_plotly_layout(fig_arch, theme, height=330, show_legend=False)
-        st.plotly_chart(fig_arch, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(why_chart=tr("v1.guide_why", lang), what_it_does=tr("v1.guide_what", lang), key_finding=tr("v1.guide_find", lang), theme=theme, lang=lang)
-
-    with col_story:
-        render_dual_explainer(simple_md=tr("v1.simple_md", lang), tech_md=tr("v1.tech_md", lang), lang=lang)
+    )
+    fig_arch.update_xaxes(visible=False, range=[0.4, 4.6])
+    fig_arch.update_yaxes(visible=False, range=[0.6, 1.75])
+    apply_stadium_plotly_layout(fig_arch, theme, height=330, show_legend=False)
+    st.plotly_chart(fig_arch, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tr("v1.guide_why", lang),
+        what_it_does=tr("v1.guide_what", lang),
+        key_finding=tr("v1.guide_find", lang),
+        theme=theme,
+        lang=lang,
+        simple_md=tr("v1.simple_md", lang),
+        tech_md=tr("v1.tech_md", lang),
+    )
 
     funnel_tbl = pd.DataFrame(
         [
@@ -594,46 +601,39 @@ def render_view_transfer_fit_v7(
         pid = lbl_to_pid[sel_lbl]
         p_mat = mat[mat["player_id"] == pid].sort_values("league_fit_score", ascending=False).copy()
 
-        col_bar, col_story = st.columns([1.85, 1.0])
-        with col_bar:
-            render_chart_header(
-                conclusion_title=tx(f"Compatibilidad de {p_mat['player_disp'].iloc[0]} en 11 ligas destino", f"{p_mat['player_disp'].iloc[0]} compatibility across 11 target leagues", lang),
-                subtitle=tx("Verde = Encaje Óptimo · Dorado = Adaptación Moderada · Rojo = Alto Riesgo.", "Green = Optimal Fit · Gold = Moderate Adaptation · Red = High Risk.", lang),
-                kicker=tx("COMPATIBILIDAD POR LIGA (0–100)", "LEAGUE FIT SCORE (0–100)"),
-                theme=theme,
-            )
-            risk_colors = {"Encaje Óptimo": theme["home"], "Adaptación Moderada": theme["model"], "Alto Riesgo Táctico/Físico": theme["danger"]}
-            fig_fit = go.Figure(
-                data=[
-                    go.Bar(
-                        x=p_mat["league_fit_score"],
-                        y=p_mat["target_league_name"] + " (" + p_mat["target_league"] + ")",
-                        orientation="h",
-                        marker={"color": [risk_colors.get(str(r), theme["primary"]) for r in p_mat["adaptation_risk_label"]]},
-                        text=[f"{v:.1f}" for v in p_mat["league_fit_score"]],
-                        textposition="outside",
-                    )
-                ]
-            )
-            fig_fit.update_yaxes(autorange="reversed")
-            fig_fit.update_xaxes(title_text=tx("Índice de Compatibilidad (0–100)", "Compatibility Score (0–100)", lang), range=[0, 108])
-            apply_stadium_plotly_layout(fig_fit, theme, height=410, show_legend=False)
-            st.plotly_chart(fig_fit, width="stretch", config=PLOTLY_CONFIG)
-            render_chart_guide(
-                why_chart=tx("Barras horizontales con semáforo muestran de inmediato en qué ligas encaja mejor el estilo físico y técnico del jugador.", "Color-coded horizontal bars immediately rank which leagues fit the player's physical and technical profile.", lang),
-                what_it_does=tx("Evalúa 11 campeonatos de 0 a 100 considerando similitud táctica, salto de dificultad y choque físico.", "Scores 11 leagues from 0–100 factoring tactical similarity, difficulty jump, and physical friction.", lang),
-                key_finding=tx(f"Para {p_mat['player_disp'].iloc[0]}, el encaje líder es {p_mat['target_league_name'].iloc[0]} ({float(p_mat['league_fit_score'].iloc[0]):.1f}/100).", f"Top league fit for {p_mat['player_disp'].iloc[0]} is {p_mat['target_league_name'].iloc[0]} ({float(p_mat['league_fit_score'].iloc[0]):.1f}/100).", lang),
-                theme=theme,
-                lang=lang,
-            )
-
-        with col_story:
-            best_r = p_mat.iloc[0]
-            render_dual_explainer(
-                simple_md=tx(f"El destino con mejor encaje para **{best_r['player_disp']}** es **{best_r['target_league_name']}** (**{float(best_r['league_fit_score']):.1f}/100**, *{best_r['adaptation_risk_label']}*).", f"Best destination for **{best_r['player_disp']}** is **{best_r['target_league_name']}** (**{float(best_r['league_fit_score']):.1f}/100**).", lang),
-                tech_md=tx("Combina similitud coseno en 4 dimensiones tácticas con penalización por brecha de nivel Opta y cambio de intensidad física.", "Combines 4D tactical cosine similarity with Opta level gap and physical friction penalties.", lang),
-                lang=lang,
-            )
+        best_r = p_mat.iloc[0]
+        render_chart_header(
+            conclusion_title=tx(f"Compatibilidad de {p_mat['player_disp'].iloc[0]} en 11 ligas destino", f"{p_mat['player_disp'].iloc[0]} compatibility across 11 target leagues", lang),
+            subtitle=tx("Verde = Encaje Óptimo · Dorado = Adaptación Moderada · Rojo = Alto Riesgo.", "Green = Optimal Fit · Gold = Moderate Adaptation · Red = High Risk.", lang),
+            kicker=tx("COMPATIBILIDAD POR LIGA (0–100)", "LEAGUE FIT SCORE (0–100)"),
+            theme=theme,
+        )
+        risk_colors = {"Encaje Óptimo": theme["home"], "Adaptación Moderada": theme["model"], "Alto Riesgo Táctico/Físico": theme["danger"]}
+        fig_fit = go.Figure(
+            data=[
+                go.Bar(
+                    x=p_mat["league_fit_score"],
+                    y=p_mat["target_league_name"] + " (" + p_mat["target_league"] + ")",
+                    orientation="h",
+                    marker={"color": [risk_colors.get(str(r), theme["primary"]) for r in p_mat["adaptation_risk_label"]]},
+                    text=[f"{v:.1f}" for v in p_mat["league_fit_score"]],
+                    textposition="outside",
+                )
+            ]
+        )
+        fig_fit.update_yaxes(autorange="reversed")
+        fig_fit.update_xaxes(title_text=tx("Índice de Compatibilidad (0–100)", "Compatibility Score (0–100)", lang), range=[0, 108])
+        apply_stadium_plotly_layout(fig_fit, theme, height=410, show_legend=False)
+        st.plotly_chart(fig_fit, width="stretch", theme=None, config=PLOTLY_CONFIG)
+        render_chart_guide(
+            why_chart=tx("Barras horizontales con semáforo muestran de inmediato en qué ligas encaja mejor el estilo físico y técnico del jugador.", "Color-coded horizontal bars immediately rank which leagues fit the player's physical and technical profile.", lang),
+            what_it_does=tx("Evalúa 11 campeonatos de 0 a 100 considerando similitud táctica, salto de dificultad y choque físico.", "Scores 11 leagues from 0–100 factoring tactical similarity, difficulty jump, and physical friction.", lang),
+            key_finding=tx(f"Para {p_mat['player_disp'].iloc[0]}, el encaje líder es {p_mat['target_league_name'].iloc[0]} ({float(p_mat['league_fit_score'].iloc[0]):.1f}/100).", f"Top league fit for {p_mat['player_disp'].iloc[0]} is {p_mat['target_league_name'].iloc[0]} ({float(p_mat['league_fit_score'].iloc[0]):.1f}/100).", lang),
+            theme=theme,
+            lang=lang,
+            simple_md=tx(f"El destino con mejor encaje para **{best_r['player_disp']}** es **{best_r['target_league_name']}** (**{float(best_r['league_fit_score']):.1f}/100**, *{best_r['adaptation_risk_label']}*).", f"Best destination for **{best_r['player_disp']}** is **{best_r['target_league_name']}** (**{float(best_r['league_fit_score']):.1f}/100**).", lang),
+            tech_md=tx("Combina similitud coseno en 4 dimensiones tácticas con penalización por brecha de nivel Opta y cambio de intensidad física.", "Combines 4D tactical cosine similarity with Opta level gap and physical friction penalties.", lang),
+        )
 
         tbl_f = pd.DataFrame(
             {
@@ -723,7 +723,7 @@ def render_view_transfer_fit_v7(
             fig_cf.update_yaxes(autorange="reversed")
             fig_cf.update_xaxes(title_text=tx("Encaje de Club (0–100)", "Club Fit Score (0–100)", lang), range=[0, 108])
             apply_stadium_plotly_layout(fig_cf, theme, height=430, show_legend=False)
-            st.plotly_chart(fig_cf, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_cf, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("Bajar del nivel de liga al club concreto muestra dónde encaja tácticamente el jugador según presión, posesión y reparto de protagonismo.", "Drilling from league down to specific clubs reveals where a player truly fits style, pressing, and squad hierarchy.", lang),
                 what_it_does=tx("Ordena los 12 clubes de mayor compatibilidad (0–100) dentro de la ventana temporal elegida.", "Ranks the 12 most compatible clubs (0–100) within the chosen historical window.", lang),
@@ -788,7 +788,7 @@ def render_view_transfer_fit_v7(
                 vals = [float(row.iloc[0][c]) for c in axes_cols]
                 fig_dna.add_trace(go.Scatterpolar(r=vals + [vals[0]], theta=axes_lbls + [axes_lbls[0]], name=f"{lcode} ({row.iloc[0]['league_name']})", line={"color": ARCHETYPE_PALETTE[idx_l % len(ARCHETYPE_PALETTE)], "width": 2.4}))
             apply_stadium_plotly_layout(fig_dna, theme, height=400)
-            st.plotly_chart(fig_dna, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_dna, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("Comparar el ADN de 4 dimensiones anticipa por qué un jugador técnico puede sufrir al pasar a una liga mucho más física.", "Comparing 4D league DNA explains why technical players can struggle when jumping to high-friction leagues.", lang),
                 what_it_does=tx("Superpone hasta 6 ligas de 0 a 100 en Fricción Física, Ritmo, Rigor Táctico y Posesión.", "Overlays up to 6 leagues from 0–100 across Physical Friction, Pace, Tactical Rigor, and Possession.", lang),
@@ -821,7 +821,7 @@ def render_view_transfer_fit_v7(
             fig_db.add_trace(go.Scatter(x=db_df["score_after"], y=db_df["lbl"], mode="markers", name=tx("Después", "After", lang), marker={"size": 10, "color": [theme["home"] if d >= 0 else theme["danger"] for d in db_df["score_delta"]]}))
             fig_db.update_xaxes(title_text="Score 360")
             apply_stadium_plotly_layout(fig_db, theme, height=400)
-            st.plotly_chart(fig_db, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_db, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("Conectar el rendimiento previo (gris) y posterior (verde/rojo) prueba que fichar justo tras un pico aislado suele producir caídas.", "Connecting pre-transfer (gray) and post-transfer (green/red) output shows why buying at isolated peaks often leads to regression.", lang),
                 what_it_does=tx("Muestra los 8 mayores saltos y 8 mayores descensos de rendimiento tras cambiar de club.", "Displays the 8 largest performance surges and 8 steepest drops following a transfer.", lang),
@@ -906,60 +906,53 @@ def render_view_sub23_radar(
 
     render_callout_box(tx("Factores Principales del Pronóstico (SHAP)", "Top Forecast Drivers (SHAP)", lang), str(prow["top3_shap_drivers"]), tone="primary", theme=theme)
 
-    col_fan, col_st = st.columns([1.85, 1.0])
-    with col_fan:
-        pos_key = str(prow["primary_position"]) if str(prow["primary_position"]) in ("FW", "MF", "DF", "GK") else "ALL"
-        c_rows = cohort_curves.get("cohort_curves_by_position", {}).get(pos_key, {}).get("opta_adjusted_zscore", [])
-        cdf = pd.DataFrame(c_rows)
-        cdf = cdf[cdf["age"].between(17, 29)] if not cdf.empty else cdf
+    pos_key = str(prow["primary_position"]) if str(prow["primary_position"]) in ("FW", "MF", "DF", "GK") else "ALL"
+    c_rows = cohort_curves.get("cohort_curves_by_position", {}).get(pos_key, {}).get("opta_adjusted_zscore", [])
+    cdf = pd.DataFrame(c_rows)
+    cdf = cdf[cdf["age"].between(17, 29)] if not cdf.empty else cdf
 
-        render_chart_header(
-            conclusion_title=tx(f"Proyección a 3 años para {prow['player_disp']} ({pos_key}) frente a su generación", f"3-year projection for {prow['player_disp']} ({pos_key}) vs. cohort", lang),
-            subtitle=tx("Rango esperado P10–P90 de su posición entre los 17 y 29 años.", "Expected P10–P90 positional range from ages 17 to 29.", lang),
-            kicker=tx("ABANICO DE PROYECCIÓN (P10 / P50 / P90)", "PROJECTION FAN (P10 / P50 / P90)"),
-            theme=theme,
-        )
-        fig_fan = go.Figure()
-        if not cdf.empty:
-            fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P90"], mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
-            fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P10"], mode="lines", fill="tonexty", fillcolor="rgba(59, 130, 246, 0.14)", line={"width": 0}, name=tx("Rango 80% Cohorte", "80% Cohort Range", lang)))
-            fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P90"], mode="lines", name=tx("Techo Élite P90", "Elite Ceiling P90", lang), line={"color": theme["model"], "width": 1.8, "dash": "dot"}))
-            fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P50"], mode="lines", name=tx("Mediana P50", "Median P50", lang), line={"color": theme["text_secondary"], "width": 2.0, "dash": "dash"}))
-            fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P10"], mode="lines", name=tx("Piso P10", "Floor P10", lang), line={"color": theme["danger"], "width": 1.6, "dash": "dot"}))
+    render_chart_header(
+        conclusion_title=tx(f"Proyección a 3 años para {prow['player_disp']} ({pos_key}) frente a su generación", f"3-year projection for {prow['player_disp']} ({pos_key}) vs. cohort", lang),
+        subtitle=tx("Rango esperado P10–P90 de su posición entre los 17 y 29 años.", "Expected P10–P90 positional range from ages 17 to 29.", lang),
+        kicker=tx("ABANICO DE PROYECCIÓN (P10 / P50 / P90)", "PROJECTION FAN (P10 / P50 / P90)"),
+        theme=theme,
+    )
+    fig_fan = go.Figure()
+    if not cdf.empty:
+        fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P90"], mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
+        fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P10"], mode="lines", fill="tonexty", fillcolor="rgba(59, 130, 246, 0.14)", line={"width": 0}, name=tx("Rango 80% Cohorte", "80% Cohort Range", lang)))
+        fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P90"], mode="lines", name=tx("Techo Élite P90", "Elite Ceiling P90", lang), line={"color": theme["model"], "width": 1.8, "dash": "dot"}))
+        fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P50"], mode="lines", name=tx("Mediana P50", "Median P50", lang), line={"color": theme["text_secondary"], "width": 2.0, "dash": "dash"}))
+        fig_fan.add_trace(go.Scatter(x=cdf["age"], y=cdf["P10"], mode="lines", name=tx("Piso P10", "Floor P10", lang), line={"color": theme["danger"], "width": 1.6, "dash": "dot"}))
 
-        cur_age = float(prow["age_in_season"])
-        cur_z = float(prow["opta_adjusted_zscore"])
-        proj_z = float(prow["projected_peak_zscore"])
-        fig_fan.add_trace(
-            go.Scatter(
-                x=[cur_age, min(cur_age + 3.0, 28.0)],
-                y=[cur_z, proj_z],
-                mode="lines+markers+text",
-                text=[f"{tx('Hoy', 'Now', lang)} ({cur_z:+.2f})", f"+3a ({proj_z:+.2f})"],
-                textposition="top center",
-                name=str(prow["player_disp"]),
-                line={"color": theme["home"], "width": 3.2},
-                marker={"size": 11, "symbol": ["circle", "star"]},
-            )
+    cur_age = _safe_float(prow["age_in_season"], 20.0)
+    cur_z = _safe_float(prow["opta_adjusted_zscore"], 0.0)
+    proj_z = _safe_float(prow["projected_peak_zscore"], 0.0)
+    fig_fan.add_trace(
+        go.Scatter(
+            x=[cur_age, min(cur_age + 3.0, 28.0)],
+            y=[cur_z, proj_z],
+            mode="lines+markers+text",
+            text=[f"{tx('Hoy', 'Now', lang)} ({cur_z:+.2f})", f"+3a ({proj_z:+.2f})"],
+            textposition="top center",
+            name=str(prow["player_disp"]),
+            line={"color": theme["home"], "width": 3.2},
+            marker={"size": 11, "symbol": ["circle", "star"]},
         )
-        fig_fan.update_xaxes(title_text=tx("Edad (años)", "Age (years)", lang))
-        fig_fan.update_yaxes(title_text=tx("Impacto Posicional (Z-Score)", "Positional Impact (Z-Score)", lang))
-        apply_stadium_plotly_layout(fig_fan, theme, height=390)
-        st.plotly_chart(fig_fan, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(
-            why_chart=tx("Un abanico P10–P90 muestra la incertidumbre real del desarrollo juvenil en lugar de prometer un único número.", "A P10–P90 fan communicates real developmental uncertainty instead of a false single-point promise.", lang),
-            what_it_does=tx("Compara el salto proyectado a 3 años del futbolista (línea verde) frente al techo P90 y mediana P50 de su posición.", "Compares the player's projected 3-year jump (green) against positional P90 ceiling and P50 median.", lang),
-            key_finding=tx(f"{prow['player_disp']} proyecta pico Z={proj_z:+.2f} (Potencial {float(prow['crack_potential_score']):.1f}/100, {float(prow['elite_breakout_prob'])*100:.1f}% prob. élite).", f"{prow['player_disp']} projects to Z={proj_z:+.2f} (Score {float(prow['crack_potential_score']):.1f}/100, {float(prow['elite_breakout_prob'])*100:.1f}% elite odds).", lang),
-            theme=theme,
-            lang=lang,
-        )
-
-    with col_st:
-        render_dual_explainer(
-            simple_md=tx(f"Si la estrella verde de **{prow['player_disp']}** supera la línea dorada **P90**, el modelo proyecta rendimiento de élite mundial en su posición durante los próximos 3 años.", f"If **{prow['player_disp']}**'s green star clears the gold **P90** line, the model projects world-class positional impact within 3 years.", lang),
-            tech_md=tx("Modelo recalibrado en v7.0 sobre niveles estrictamente posicionales (`GK/DF/MF/FW`) incorporando disponibilidad `%`, momentos clave `>=75'` y solidez defensiva del equipo.", "Recalibrated in v7.0 on strictly positional tiers (`GK/DF/MF/FW`), adding availability `%`, 75'+ clutch plays, and team defensive solidity.", lang),
-            lang=lang,
-        )
+    )
+    fig_fan.update_xaxes(title_text=tx("Edad (años)", "Age (years)", lang))
+    fig_fan.update_yaxes(title_text=tx("Impacto Posicional (Z-Score)", "Positional Impact (Z-Score)", lang))
+    apply_stadium_plotly_layout(fig_fan, theme, height=390)
+    st.plotly_chart(fig_fan, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tx("Un abanico P10–P90 muestra la incertidumbre real del desarrollo juvenil en lugar de prometer un único número.", "A P10–P90 fan communicates real developmental uncertainty instead of a false single-point promise.", lang),
+        what_it_does=tx("Compara el salto proyectado a 3 años del futbolista (línea verde) frente al techo P90 y mediana P50 de su posición.", "Compares the player's projected 3-year jump (green) against positional P90 ceiling and P50 median.", lang),
+        key_finding=tx(f"{prow['player_disp']} proyecta pico Z={proj_z:+.2f} (Potencial {_safe_float(prow['crack_potential_score']):.1f}/100, {_safe_float(prow['elite_breakout_prob'])*100:.1f}% prob. élite).", f"{prow['player_disp']} projects to Z={proj_z:+.2f} (Score {_safe_float(prow['crack_potential_score']):.1f}/100, {_safe_float(prow['elite_breakout_prob'])*100:.1f}% elite odds).", lang),
+        theme=theme,
+        lang=lang,
+        simple_md=tx(f"Si la estrella verde de **{prow['player_disp']}** supera la línea dorada **P90**, el modelo proyecta rendimiento de élite mundial en su posición durante los próximos 3 años.", f"If **{prow['player_disp']}**'s green star clears the gold **P90** line, the model projects world-class positional impact within 3 years.", lang),
+        tech_md=tx("Modelo recalibrado en v7.0 sobre niveles estrictamente posicionales (`GK/DF/MF/FW`) incorporando disponibilidad `%`, momentos clave `>=75'` y solidez defensiva del equipo.", "Recalibrated in v7.0 on strictly positional tiers (`GK/DF/MF/FW`), adding availability `%`, 75'+ clutch plays, and team defensive solidity.", lang),
+    )
 
     sub_tbl = live_sorted if pos_f == "Todas" else live_sorted[live_sorted["primary_position"] == pos_f]
     col_sc, col_tb = st.columns([1.25, 1.0])
@@ -986,7 +979,7 @@ def render_view_sub23_radar(
         fig_u.update_xaxes(title_text=tx("Impacto Actual (Z-Score)", "Current Impact (Z-Score)", lang))
         fig_u.update_yaxes(title_text=tx("Puntaje Potencial (0–100)", "Potential Score (0–100)", lang))
         apply_stadium_plotly_layout(fig_u, theme, height=390, show_legend=False)
-        st.plotly_chart(fig_u, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_u, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Cruzar rendimiento actual y potencial futuro separa cracks ya consolidados de apuestas emergentes por descubrir.", "Crossing current output with future ceiling separates proven prodigies from emerging gems.", lang),
             what_it_does=tx("Eje X = nivel actual; eje Y = puntaje potencial (0–100); color = probabilidad calibrada de alcanzar nivel Estrella o Galáctico.", "X = current level; Y = potential score (0–100); color = calibrated odds of reaching Estrella/Galáctico.", lang),
@@ -1055,47 +1048,40 @@ def render_view_monte_carlo(
 
     sub = mc[(mc["league_code"] == lg_sel) & (mc["season_start_year"] == ssn_sel)].sort_values("pts_mean", ascending=False).reset_index(drop=True)
 
-    # Chart 1: Simulated Points Curves (no Ridgeline jargon!)
-    col_rg, col_st = st.columns([1.85, 1.0])
-    with col_rg:
-        render_chart_header(
-            conclusion_title=tx(f"Curvas de puntos simulados (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_sel}/{ssn_sel+1}", f"Simulated points curves (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_sel}/{ssn_sel+1}", lang),
-            subtitle=tx("Cada montaña muestra el rango probable de puntos (P10–P90); el diamante dorado marca los puntos reales.", "Each curve shows the likely points range (P10–P90); the gold diamond marks actual points.", lang),
-            kicker=tx("CURVAS DE PUNTOS SIMULADOS (10,000)", "SIMULATED POINTS CURVES (10,000)"),
-            theme=theme,
-        )
-        top10 = sub.head(10).iloc[::-1].reset_index(drop=True)
-        fig_rg = go.Figure()
-        x_grid = np.linspace(max(10.0, float(top10["pts_p10"].min()) - 8), float(top10["pts_p90"].max()) + 8, 120)
-        for i_r, r in enumerate(top10.itertuples(index=False)):
-            mu = float(r.pts_mean)
-            sigma = max((float(r.pts_p90) - float(r.pts_p10)) / 2.563, 2.2)
-            dens = norm.pdf(x_grid, mu, sigma)
-            dens_scaled = (dens / max(dens.max(), 1e-6)) * 0.85
-            y_base = float(i_r)
-            clr = ARCHETYPE_PALETTE[i_r % len(ARCHETYPE_PALETTE)]
-            fig_rg.add_trace(go.Scatter(x=x_grid, y=np.full_like(x_grid, y_base), mode="lines", line={"width": 0.5, "color": theme["border"]}, showlegend=False, hoverinfo="skip"))
-            fig_rg.add_trace(go.Scatter(x=x_grid, y=y_base + dens_scaled, mode="lines", fill="tonexty", line={"color": clr, "width": 2.0}, name=str(r.team_name), hovertemplate=f"<b>{r.team_name}</b><br>Media: {mu:.1f} pts (P10={r.pts_p10:.0f}, P90={r.pts_p90:.0f})<extra></extra>"))
-            if pd.notna(r.actual_pts):
-                fig_rg.add_trace(go.Scatter(x=[float(r.actual_pts)], y=[y_base + 0.15], mode="markers", marker={"size": 8, "color": theme["model"], "symbol": "diamond"}, showlegend=False, hovertemplate=f"<b>{r.team_name} Real:</b> {int(r.actual_pts)} pts<extra></extra>"))
-        fig_rg.update_yaxes(tickvals=list(range(len(top10))), ticktext=top10["team_name"].tolist(), title_text="Club (Top-10)")
-        fig_rg.update_xaxes(title_text=tx("Puntos Finales Simulados", "Simulated Final Points", lang))
-        apply_stadium_plotly_layout(fig_rg, theme, height=430, show_legend=False)
-        st.plotly_chart(fig_rg, width="stretch", config=PLOTLY_CONFIG)
-        render_chart_guide(
-            why_chart=tx("Ver la curva completa de puntos posibles refleja la incertidumbre real de una liga de 38 jornadas mucho mejor que un solo promedio.", "Showing the full distribution of possible points captures 38-matchday variance far better than a single average.", lang),
-            what_it_does=tx("Cada curva representa la densidad de puntos finales en 10,000 simulaciones y el diamante dorado el resultado real observado.", "Each curve shows simulated final-point density across 10,000 runs and the gold diamond the actual finish.", lang),
-            key_finding=tx(f"El favorito proyectado ({sub.iloc[0]['team_name']}, {float(sub.iloc[0]['pts_mean']):.1f} pts) lidera con {float(sub.iloc[0]['prob_title'])*100:.1f}% de título.", f"Projected favorite ({sub.iloc[0]['team_name']}, {float(sub.iloc[0]['pts_mean']):.1f} pts) leads at {float(sub.iloc[0]['prob_title'])*100:.1f}% title odds.", lang),
-            theme=theme,
-            lang=lang,
-        )
-
-    with col_st:
-        render_dual_explainer(
-            simple_md=tx("Cuanto más se superponen dos curvas, más abierta está la pelea por el título o clasificación europea.", "The more two curves overlap, the tighter the race for the title or European spots.", lang),
-            tech_md=tx("Reconstrucción gaussiana a partir de `(pts_mean, pts_p10, pts_p90)` provenientes de `10,000` iteraciones Monte Carlo vectorizadas.", "Distribution reconstructed from `(pts_mean, pts_p10, pts_p90)` across `10,000` vectorized Monte Carlo runs.", lang),
-            lang=lang,
-        )
+    # Chart 1: Simulated Points Curves (100% Full Width)
+    render_chart_header(
+        conclusion_title=tx(f"Curvas de puntos simulados (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_sel}/{ssn_sel+1}", f"Simulated points curves (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_sel}/{ssn_sel+1}", lang),
+        subtitle=tx("Cada montaña muestra el rango probable de puntos (P10–P90); el diamante dorado marca los puntos reales.", "Each curve shows the likely points range (P10–P90); the gold diamond marks actual points.", lang),
+        kicker=tx("CURVAS DE PUNTOS SIMULADOS (10,000)", "SIMULATED POINTS CURVES (10,000)"),
+        theme=theme,
+    )
+    top10 = sub.head(10).iloc[::-1].reset_index(drop=True)
+    fig_rg = go.Figure()
+    x_grid = np.linspace(max(10.0, float(top10["pts_p10"].min()) - 8), float(top10["pts_p90"].max()) + 8, 120)
+    for i_r, r in enumerate(top10.itertuples(index=False)):
+        mu = _safe_float(r.pts_mean, 50.0)
+        sigma = max((_safe_float(r.pts_p90, mu + 5.0) - _safe_float(r.pts_p10, mu - 5.0)) / 2.563, 2.2)
+        dens = norm.pdf(x_grid, mu, sigma)
+        dens_scaled = (dens / max(dens.max(), 1e-6)) * 0.85
+        y_base = float(i_r)
+        clr = ARCHETYPE_PALETTE[i_r % len(ARCHETYPE_PALETTE)]
+        fig_rg.add_trace(go.Scatter(x=x_grid, y=np.full_like(x_grid, y_base), mode="lines", line={"width": 0.5, "color": theme["border"]}, showlegend=False, hoverinfo="skip"))
+        fig_rg.add_trace(go.Scatter(x=x_grid, y=y_base + dens_scaled, mode="lines", fill="tonexty", line={"color": clr, "width": 2.0}, name=str(r.team_name), hovertemplate=f"<b>{r.team_name}</b><br>Media: {mu:.1f} pts (P10={r.pts_p10:.0f}, P90={r.pts_p90:.0f})<extra></extra>"))
+        if pd.notna(r.actual_pts):
+            fig_rg.add_trace(go.Scatter(x=[_safe_float(r.actual_pts)], y=[y_base + 0.15], mode="markers", marker={"size": 8, "color": theme["model"], "symbol": "diamond"}, showlegend=False, hovertemplate=f"<b>{r.team_name} Real:</b> {_safe_int(r.actual_pts)} pts<extra></extra>"))
+    fig_rg.update_yaxes(tickvals=list(range(len(top10))), ticktext=top10["team_name"].tolist(), title_text="Club (Top-10)")
+    fig_rg.update_xaxes(title_text=tx("Puntos Finales Simulados", "Simulated Final Points", lang))
+    apply_stadium_plotly_layout(fig_rg, theme, height=430, show_legend=False)
+    st.plotly_chart(fig_rg, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    render_chart_guide(
+        why_chart=tx("Ver la curva completa de puntos posibles refleja la incertidumbre real de una liga de 38 jornadas mucho mejor que un solo promedio.", "Showing the full distribution of possible points captures 38-matchday variance far better than a single average.", lang),
+        what_it_does=tx("Cada curva representa la densidad de puntos finales en 10,000 simulaciones y el diamante dorado el resultado real observado.", "Each curve shows simulated final-point density across 10,000 runs and the gold diamond the actual finish.", lang),
+        key_finding=tx(f"El favorito proyectado ({sub.iloc[0]['team_name']}, {_safe_float(sub.iloc[0]['pts_mean']):.1f} pts) lidera con {_safe_float(sub.iloc[0]['prob_title'])*100:.1f}% de título.", f"Projected favorite ({sub.iloc[0]['team_name']}, {_safe_float(sub.iloc[0]['pts_mean']):.1f} pts) leads at {_safe_float(sub.iloc[0]['prob_title'])*100:.1f}% title odds.", lang),
+        theme=theme,
+        lang=lang,
+        simple_md=tx("Cuanto más se superponen dos curvas, más abierta está la pelea por el título o clasificación europea.", "The more two curves overlap, the tighter the race for the title or European spots.", lang),
+        tech_md=tx("Reconstrucción gaussiana a partir de `(pts_mean, pts_p10, pts_p90)` provenientes de `10,000` iteraciones Monte Carlo vectorizadas.", "Distribution reconstructed from `(pts_mean, pts_p10, pts_p90)` across `10,000` vectorized Monte Carlo runs.", lang),
+    )
 
     # Chart 2: Probabilities of Title / Top-4 / Relegation
     render_chart_header(
@@ -1111,7 +1097,7 @@ def render_view_monte_carlo(
     fig_mc.update_layout(barmode="group")
     fig_mc.update_yaxes(title_text=tx("Probabilidad (%)", "Probability (%)", lang), range=[0, 105])
     apply_stadium_plotly_layout(fig_mc, theme, height=350)
-    st.plotly_chart(fig_mc, width="stretch", config=PLOTLY_CONFIG)
+    st.plotly_chart(fig_mc, width="stretch", theme=None, config=PLOTLY_CONFIG)
     render_chart_guide(
         why_chart=tx("Permite comparar simultáneamente opciones de título, clasificación europea y riesgo de descenso para toda la liga.", "Compares title, European qualification, and relegation odds across the entire table in one view.", lang),
         what_it_does=tx("Barras doradas = campeón, verdes = Top-4 y rojas = descenso en 10,000 temporadas simuladas.", "Gold = title, green = Top-4, red = relegation across 10,000 simulated seasons.", lang),
@@ -1153,7 +1139,7 @@ def render_view_monte_carlo(
     fig_th.update_xaxes(title_text=tx("Temporada", "Season", lang))
     fig_th.update_yaxes(title_text=tx("Puntos", "Points", lang))
     apply_stadium_plotly_layout(fig_th, theme, height=360)
-    st.plotly_chart(fig_th, width="stretch", config=PLOTLY_CONFIG)
+    st.plotly_chart(fig_th, width="stretch", theme=None, config=PLOTLY_CONFIG)
     render_chart_guide(
         why_chart=tx("Poner junto al simulador Monte Carlo cuántos puntos han hecho falta históricamente da contexto inmediato a las metas de la temporada.", "Placing historical point cutoffs next to Monte Carlo odds grounds every season target in real history.", lang),
         what_it_does=tx("Muestra los puntos reales que logró el campeón, el 4° puesto y la zona de descenso desde 1993.", "Tracks historical points for 1st place, 4th place, and relegation since 1993.", lang),
@@ -1252,7 +1238,7 @@ def render_view_technical_audit_v7(
             fig_ll.update_yaxes(autorange="reversed")
             fig_ll.update_xaxes(title_text=tx("Log-Loss (Menor es Mejor)", "Log-Loss (Lower is Better)", lang), range=[0.85, max(1.12, float(ll_df["Log-Loss"].max()) + 0.04)])
             apply_stadium_plotly_layout(fig_ll, theme, height=390, show_legend=False)
-            st.plotly_chart(fig_ll, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_ll, width="stretch", theme=None, config=PLOTLY_CONFIG)
             best_own = float(ll_df[~ll_df["Modelo"].str.contains("Mercado|Market")]["Log-Loss"].min())
             render_chart_guide(
                 why_chart=tx("El Log-Loss mide si las probabilidades están bien calibradas, penalizando la falsa confianza mucho mejor que el acierto simple.", "Log-Loss measures probability calibration, penalizing overconfidence far better than raw accuracy.", lang),
@@ -1281,7 +1267,7 @@ def render_view_technical_audit_v7(
             else:
                 fig_sh = go.Figure()
             apply_stadium_plotly_layout(fig_sh, theme, height=390, show_legend=False)
-            st.plotly_chart(fig_sh, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_sh, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("SHAP muestra con transparencia cuánto influye cada variable previa al partido en la predicción final.", "SHAP transparently measures how much each pre-match input shifts the final forecast.", lang),
                 what_it_does=tx("Ordena las 10 señales con mayor peso promedio (todas estrictamente previas al pitazo inicial).", "Ranks the 10 strongest pre-match features by average contribution.", lang),
@@ -1318,7 +1304,7 @@ def render_view_technical_audit_v7(
             fig_ba.update_xaxes(title_text=tx("Probabilidad Promedio (%)", "Average Probability (%)", lang))
             fig_ba.update_yaxes(title_text=tx("Diferencia Modelo − Mercado (pp)", "Difference Model − Market (pp)", lang))
             apply_stadium_plotly_layout(fig_ba, theme, height=390, show_legend=False)
-            st.plotly_chart(fig_ba, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_ba, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("Comparar las diferencias frente al promedio detecta inmediatamente si el modelo sobreestima o subestima favoritos.", "Plotting differences against averages immediately reveals whether the model systematically over- or under-prices favorites.", lang),
                 what_it_does=tx("La línea verde central indica el sesgo medio y las rojas el rango donde cae el 95% de las diferencias.", "The center green line shows mean bias and red dashed lines cover 95% of disagreements.", lang),
@@ -1342,7 +1328,7 @@ def render_view_technical_audit_v7(
             fig_k.update_xaxes(title_text=tx("Fecha", "Date", lang))
             fig_k.update_yaxes(title_text=tx("Capital Relativo (Base 1.0)", "Relative Bankroll (Base 1.0)", lang))
             apply_stadium_plotly_layout(fig_k, theme, height=390)
-            st.plotly_chart(fig_k, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_k, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
                 why_chart=tx("Ver la trayectoria diaria del capital revela el riesgo real de ruina que un porcentaje de retorno oculta.", "Daily bankroll paths expose real drawdown and ruin risk hidden by aggregate ROI.", lang),
                 what_it_does=tx("Compara políticas de tamaño de apuesta desde Full Kelly (agresivo) hasta Kelly Fraccional 0.25x (prudente).", "Compares stake-sizing rules from aggressive Full Kelly to conservative 0.25x Fractional Kelly.", lang),
@@ -1412,7 +1398,7 @@ def render_view_technical_audit_v7(
         else:
             fig_cl.add_trace(go.Bar(x=[tx("Sin registros", "Empty", lang)], y=[0.0], marker={"color": theme["benchmark"]}))
         apply_stadium_plotly_layout(fig_cl, theme, height=340)
-        st.plotly_chart(fig_cl, width="stretch", config=PLOTLY_CONFIG)
+        st.plotly_chart(fig_cl, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tx("Un registro inmutable pre-partido evita el sesgo retrospectivo y mide la precisión real día tras día.", "An immutable pre-match ledger prevents hindsight bias and tracks real day-by-day accuracy.", lang),
             what_it_does=tx("Agrupa las predicciones guardadas en predictions_ledger.parquet por liga y estado (pendiente vs. liquidada).", "Groups logged predictions in predictions_ledger.parquet by league and status (pending vs. settled).", lang),

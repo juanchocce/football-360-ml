@@ -33,6 +33,8 @@
     "14. Technical Audit: ML Models, Market, Kelly & Closed-Loop"
   ],
   "ui": {
+    "chart_guide_expander": "ℹ️ Chart guide, takeaway & math",
+    "dual_explainer_expander": "📘 Plain-English explanation & math logic",
     "why_chart": "🎯 Why did we choose this chart?",
     "what_it_does": "⚙️ What does it do & how to read it?",
     "key_finding": "💡 What did we discover here?",

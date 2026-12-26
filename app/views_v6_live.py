@@ -14,6 +14,7 @@ Strict UI Invariants:
 from __future__ import annotations
 
 import html
+import importlib
 import json
 from typing import Any
 
@@ -23,9 +24,17 @@ import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import poisson
 
+MODULE_VERSION = "v7.0.1"
+
 try:
+    import app.ui_theme as _ui_theme_mod
+
+    if getattr(_ui_theme_mod, "MODULE_VERSION", None) != MODULE_VERSION:
+        _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from app.ui_theme import (
         PLOTLY_CONFIG,
+        _safe_float,
+        _safe_int,
         apply_stadium_plotly_layout,
         render_callout_box,
         render_centered_table,
@@ -39,8 +48,14 @@ try:
         tr,
     )
 except ImportError:
+    import ui_theme as _ui_theme_mod
+
+    if getattr(_ui_theme_mod, "MODULE_VERSION", None) != MODULE_VERSION:
+        _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from ui_theme import (
         PLOTLY_CONFIG,
+        _safe_float,
+        _safe_int,
         apply_stadium_plotly_layout,
         render_callout_box,
         render_centered_table,
@@ -293,7 +308,7 @@ def render_view_tactical_clash_v7(
     fig_hm.update_xaxes(title_text=_tx("Estilo del Visitante (B)", "Away Tactical Style (B)", lang))
     fig_hm.update_yaxes(title_text=_tx("Estilo del Local (A)", "Home Tactical Style (A)", lang), autorange="reversed")
     apply_stadium_plotly_layout(fig_hm, theme, height=420, show_legend=False)
-    st.plotly_chart(fig_hm, width="stretch", config=PLOTLY_CONFIG)
+    st.plotly_chart(fig_hm, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
     top_cases = tactical_summary.get("clearest_neutralization_cases", [])
     top_case_str = top_cases[0]["tactical_insight_en" if lang == "en" else "tactical_insight_es"] if top_cases else "—"
@@ -432,7 +447,7 @@ def render_view_tactical_clash_v7(
     fig_cv.update_yaxes(autorange="reversed")
     fig_cv.update_xaxes(title_text=_tx("Distribución de Resultados (%)", "Outcome Share (%)", lang), range=[0, 102])
     apply_stadium_plotly_layout(fig_cv, theme, height=340)
-    st.plotly_chart(fig_cv, width="stretch", config=PLOTLY_CONFIG)
+    st.plotly_chart(fig_cv, width="stretch", theme=None, config=PLOTLY_CONFIG)
     render_chart_guide(
         why_chart=_tx(
             "Las barras apiladas al 100% muestran de un vistazo el reparto real de victorias, empates y derrotas del club ante cada estilo rival.",
@@ -702,7 +717,7 @@ def render_view_upcoming_and_sim_v7(
             fig_rank.update_xaxes(title_text=_tx("Probabilidad Calibrada (%)", "Calibrated Probability (%)", lang), range=[0, 108])
             fig_rank.update_yaxes(title_text="")
             apply_stadium_plotly_layout(fig_rank, theme, height=340, show_legend=False)
-            st.plotly_chart(fig_rank, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_rank, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
             insight_txt = str(sel_row["tactical_insight_en"] if lang == "en" else sel_row["tactical_insight_es"])
             render_chart_guide(
@@ -817,66 +832,59 @@ def render_view_upcoming_and_sim_v7(
                 theme=theme,
             )
 
-        c_hm, c_ex = st.columns([1.65, 1.0])
-        with c_hm:
-            render_chart_header(
-                conclusion_title=_tx(f"Matriz exacta de marcadores: {h_row['team_name']} vs. {a_row['team_name']}", f"Exact scoreline probability matrix: {h_row['team_name']} vs. {a_row['team_name']}", lang),
-                subtitle=f"{style_note} · {_tx('Probabilidad (%) de cada marcador 0–6 goles.', 'Probability (%) for every 0–6 scoreline.', lang)}",
-                kicker=_tx("MATRIZ EXACTA 7×7 (DIXON-COLES + 4×4)", "EXACT 7×7 MATRIX (DIXON-COLES + 4×4)", lang),
-                theme=theme,
-            )
-            fig_sim = go.Figure(
-                data=[
-                    go.Heatmap(
-                        z=mat * 100.0,
-                        x=[str(x) for x in g],
-                        y=[str(y) for y in g],
-                        colorscale="Viridis",
-                        text=np.round(mat * 100.0, 1),
-                        texttemplate="%{text}%",
-                        colorbar={"title": {"text": "Prob. (%)"}},
-                    )
-                ]
-            )
-            fig_sim.update_xaxes(title_text=f"{_tx('Goles', 'Goals', lang)} {a_row['team_name']}")
-            fig_sim.update_yaxes(title_text=f"{_tx('Goles', 'Goals', lang)} {h_row['team_name']}")
-            apply_stadium_plotly_layout(fig_sim, theme, height=400, show_legend=False)
-            st.plotly_chart(fig_sim, width="stretch", config=PLOTLY_CONFIG)
-            render_chart_guide(
-                why_chart=_tx(
-                    "Un mapa de calor 7×7 muestra la probabilidad de todos los marcadores exactos a la vez, evitando repetir un gráfico de barras redundante con las tarjetas 1X2 superiores.",
-                    "A 7×7 heatmap shows every exact scoreline probability simultaneously without duplicating the 1X2 KPI cards above.",
-                    lang,
-                ),
-                what_it_does=_tx(
-                    "Las filas indican los goles del local, las columnas los del visitante y cada celda el % exacto corregido por empate bajo y choque táctico 4×4.",
-                    "Rows show home goals, columns show away goals, and each cell shows the calibrated scoreline probability adjusted by low-score draw correlation and 4×4 style clash.",
-                    lang,
-                ),
-                key_finding=_tx(
-                    f"El resultado más probable es {best_i}–{best_j} ({mat[best_i, best_j]*100:.1f}%), con goles esperados {lam_h:.2f}–{lam_a:.2f}, >2.5 goles al {p_o25*100:.1f}% y ambos anotan al {p_btts*100:.1f}%.",
-                    f"The likeliest score is {best_i}–{best_j} ({mat[best_i, best_j]*100:.1f}%), with expected goals {lam_h:.2f}–{lam_a:.2f}, Over 2.5 at {p_o25*100:.1f}% and BTTS at {p_btts*100:.1f}%.",
-                    lang,
-                ),
-                theme=theme,
-                lang=lang,
-            )
-
-        with c_ex:
-            render_dual_explainer(
-                simple_md=_tx(
-                    "Mueve la **Ventaja Local** a `0` para simular una final en cancha neutral. Este simulador usa el mismo motor de goles + choque de estilos 4×4 que la Agenda Real.",
-                    "Move **Home Advantage** to `0` to simulate a neutral-venue final. This simulator runs the exact same goal + 4×4 style engine as the Real Schedule.",
-                    lang,
-                ),
-                tech_md=_tx(
-                    "Combina regresión Poisson GLM (Elo + forma reciente 5 partidos) con multiplicador empírico de choque de estilos 4×4 y corrección de correlación de empates bajos (Dixon-Coles).",
-                    "Combines Poisson GLM (Elo + recent 5-match form) with the empirical 4×4 tactical multiplier and Dixon-Coles low-score draw correction.",
-                    lang,
-                ),
-                latex_formula=r"P(X=i, Y=j) = \tau_{\lambda,\mu,\rho}(i,j)\cdot \text{Pois}(i;\lambda)\cdot \text{Pois}(j;\mu)",
-                lang=lang,
-            )
+        render_chart_header(
+            conclusion_title=_tx(f"Matriz exacta de marcadores: {h_row['team_name']} vs. {a_row['team_name']}", f"Exact scoreline probability matrix: {h_row['team_name']} vs. {a_row['team_name']}", lang),
+            subtitle=f"{style_note} · {_tx('Probabilidad (%) de cada marcador 0–6 goles.', 'Probability (%) for every 0–6 scoreline.', lang)}",
+            kicker=_tx("MATRIZ EXACTA 7×7 (DIXON-COLES + 4×4)", "EXACT 7×7 MATRIX (DIXON-COLES + 4×4)", lang),
+            theme=theme,
+        )
+        fig_sim = go.Figure(
+            data=[
+                go.Heatmap(
+                    z=mat * 100.0,
+                    x=[str(x) for x in g],
+                    y=[str(y) for y in g],
+                    colorscale="Viridis",
+                    text=np.round(mat * 100.0, 1),
+                    texttemplate="%{text}%",
+                    colorbar={"title": {"text": "Prob. (%)"}},
+                )
+            ]
+        )
+        fig_sim.update_xaxes(title_text=f"{_tx('Goles', 'Goals', lang)} {a_row['team_name']}")
+        fig_sim.update_yaxes(title_text=f"{_tx('Goles', 'Goals', lang)} {h_row['team_name']}")
+        apply_stadium_plotly_layout(fig_sim, theme, height=400, show_legend=False)
+        st.plotly_chart(fig_sim, width="stretch", theme=None, config=PLOTLY_CONFIG)
+        render_chart_guide(
+            why_chart=_tx(
+                "Un mapa de calor 7×7 muestra la probabilidad de todos los marcadores exactos a la vez, evitando repetir un gráfico de barras redundante con las tarjetas 1X2 superiores.",
+                "A 7×7 heatmap shows every exact scoreline probability simultaneously without duplicating the 1X2 KPI cards above.",
+                lang,
+            ),
+            what_it_does=_tx(
+                "Las filas indican los goles del local, las columnas los del visitante y cada celda el % exacto corregido por empate bajo y choque táctico 4×4.",
+                "Rows show home goals, columns show away goals, and each cell shows the calibrated scoreline probability adjusted by low-score draw correlation and 4×4 style clash.",
+                lang,
+            ),
+            key_finding=_tx(
+                f"El resultado más probable es {best_i}–{best_j} ({mat[best_i, best_j]*100:.1f}%), con goles esperados {lam_h:.2f}–{lam_a:.2f}, >2.5 goles al {p_o25*100:.1f}% y ambos anotan al {p_btts*100:.1f}%.",
+                f"The likeliest score is {best_i}–{best_j} ({mat[best_i, best_j]*100:.1f}%), with expected goals {lam_h:.2f}–{lam_a:.2f}, Over 2.5 at {p_o25*100:.1f}% and BTTS at {p_btts*100:.1f}%.",
+                lang,
+            ),
+            theme=theme,
+            lang=lang,
+            simple_md=_tx(
+                "Mueve la **Ventaja Local** a `0` para simular una final en cancha neutral. Este simulador usa el mismo motor de goles + choque de estilos 4×4 que la Agenda Real.",
+                "Move **Home Advantage** to `0` to simulate a neutral-venue final. This simulator runs the exact same goal + 4×4 style engine as the Real Schedule.",
+                lang,
+            ),
+            tech_md=_tx(
+                "Combina regresión Poisson GLM (Elo + forma reciente 5 partidos) con multiplicador empírico de choque de estilos 4×4 y corrección de correlación de empates bajos (Dixon-Coles).",
+                "Combines Poisson GLM (Elo + recent 5-match form) with the empirical 4×4 tactical multiplier and Dixon-Coles low-score draw correction.",
+                lang,
+            ),
+            latex_formula=r"P(X=i, Y=j) = \tau_{\lambda,\mu,\rho}(i,j)\cdot \text{Pois}(i;\lambda)\cdot \text{Pois}(j;\mu)",
+        )
 
 
 # =============================================================================
@@ -1007,7 +1015,7 @@ def render_view_stars_tracker_v7(
     fig_stars.update_xaxes(title_text=_tx("Goles por 90 min (2026/27)", "Goals per 90 min (2026/27)", lang))
     fig_stars.update_yaxes(title_text=_tx("Asistencias por 90 min (2026/27)", "Assists per 90 min (2026/27)", lang))
     apply_stadium_plotly_layout(fig_stars, theme, height=410)
-    st.plotly_chart(fig_stars, width="stretch", config=PLOTLY_CONFIG)
+    st.plotly_chart(fig_stars, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
     avg_proj = float(feat["projected_goals_season"].dropna().mean()) if not feat.empty else 0.0
     l_row = sub.sort_values("goal_contributions", ascending=False).iloc[0]

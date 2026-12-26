@@ -33,6 +33,8 @@
     "14. Auditoría Técnica: Modelos ML, Mercado, Kelly y Closed-Loop"
   ],
   "ui": {
+    "chart_guide_expander": "ℹ️ Guía de lectura, hallazgo y lógica matemática",
+    "dual_explainer_expander": "📘 Explicación simple y lógica matemática",
     "why_chart": "🎯 ¿Por qué elegimos esta gráfica?",
     "what_it_does": "⚙️ ¿Qué hace y cómo leerla?",
     "key_finding": "💡 ¿Qué descubrimos aquí?",

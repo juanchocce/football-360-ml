@@ -83,7 +83,7 @@ def test_i18n_catalogs_symmetry_and_tr_helper() -> None:
 
 
 def test_v5_ast_triple_parity_cache_version_hygiene_and_budget() -> None:
-    assert ASSET_CACHE_VERSION in {"v5.0.0", "v6.0.0", "v7.0.0"}
+    assert ASSET_CACHE_VERSION in {"v5.0.0", "v6.0.0", "v7.0.1"}
     assert len(NAV_SECTIONS) >= 14
 
     total_plotly = total_layout = total_guides = 0
@@ -151,7 +151,7 @@ def test_v5_cloud_clean_subprocess_boot_no_pythonpath() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v5.0.0', 'v6.0.0', 'v7.0.0'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v5.0.0', 'v6.0.0', 'v7.0.1'}; "
             "assert len(streamlit_app.NAV_SECTIONS) >= 14",
         ],
         cwd=str(PROJECT_ROOT),

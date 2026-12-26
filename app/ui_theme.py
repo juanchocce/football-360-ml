@@ -21,16 +21,58 @@ import plotly.graph_objects as go
 import streamlit as st
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-_I18N_CACHE: dict[str, dict[str, Any]] = {}
+_I18N_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
+MODULE_VERSION = "v7.0.1"
+
+
+def safe_float(val: Any, default: float = 0.0) -> float:
+    """Safely coerce any scalar (None, NaN, pd.NA, category, empty/non-numeric string) to finite float."""
+    if val is None or isinstance(val, bool):
+        return float(default)
+    if isinstance(val, (int, float, np.integer, np.floating)):
+        fval = float(val)
+        return fval if np.isfinite(fval) else float(default)
+    try:
+        if pd.isna(val):
+            return float(default)
+    except Exception:
+        pass
+    s = str(val).strip()
+    if not s or s.lower() in {"nan", "none", "null", "na", "n/a", "-", "—", "--"}:
+        return float(default)
+    try:
+        fval = float(s.replace(",", ""))
+        return fval if np.isfinite(fval) else float(default)
+    except (ValueError, TypeError):
+        return float(default)
+
+
+def safe_int(val: Any, default: int = 0) -> int:
+    """Safely coerce any scalar to int via safe_float without raising ValueError."""
+    fval = safe_float(val, default=float(default))
+    try:
+        return int(round(fval))
+    except (ValueError, TypeError, OverflowError):
+        return int(default)
+
+
+_safe_float = safe_float
+_safe_int = safe_int
 
 
 def load_i18n_catalog(lang: str = "es") -> dict[str, Any]:
-    """Load and cache compact ES/EN i18n JSON catalog from app/assets/."""
+    """Load and cache compact ES/EN i18n JSON catalog from app/assets/ keyed by file mtime."""
     code = "en" if str(lang).lower().startswith("en") else "es"
-    if code not in _I18N_CACHE:
-        fpath = _ASSETS_DIR / f"i18n_{code}.json"
-        _I18N_CACHE[code] = json.loads(fpath.read_text(encoding="utf-8")) if fpath.exists() else {}
-    return _I18N_CACHE[code]
+    fpath = _ASSETS_DIR / f"i18n_{code}.json"
+    if not fpath.exists():
+        return {}
+    mtime_ns = fpath.stat().st_mtime_ns
+    cache_key = (code, mtime_ns)
+    if cache_key not in _I18N_CACHE:
+        for old_k in [k for k in _I18N_CACHE if k[0] == code]:
+            _I18N_CACHE.pop(old_k, None)
+        _I18N_CACHE[cache_key] = json.loads(fpath.read_text(encoding="utf-8"))
+    return _I18N_CACHE[cache_key]
 
 
 def tr(key: str, lang: str = "es", default: str | None = None, **kwargs: Any) -> Any:
@@ -330,6 +372,9 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
     grid_bg = theme["grid_bg"]
     table_hover = theme["table_hover"]
     badge_bg = theme["badge_bg"]
+    is_light = theme.get("mode") == "light"
+    select_bg = "#FFFFFF" if is_light else bg_card
+    select_hover = "#EFF3F8" if is_light else table_hover
 
     raw_css = f"""
     <style>
@@ -403,31 +448,50 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
     [data-testid="stRadio"] p {{
         color: {text_primary} !important;
     }}
+    [data-testid="stSelectbox"] [data-baseweb="select"],
+    [data-testid="stSelectbox"] [data-baseweb="select"] > div,
+    [data-testid="stSelectbox"] [data-baseweb="select"] > div > div,
+    [data-testid="stMultiSelect"] [data-baseweb="select"],
+    [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
+    [data-testid="stMultiSelect"] [data-baseweb="select"] > div > div,
     [data-baseweb="select"] > div {{
-        background-color: {bg_card} !important;
+        background-color: {select_bg} !important;
         border-color: {border} !important;
         color: {text_primary} !important;
     }}
+    [data-baseweb="select"] input,
     [data-baseweb="select"] span,
+    [data-baseweb="select"] div,
     [data-baseweb="select"] svg {{
         color: {text_primary} !important;
         fill: {text_primary} !important;
+        -webkit-text-fill-color: {text_primary} !important;
     }}
     [data-baseweb="popover"],
     [data-baseweb="popover"] > div,
+    [data-baseweb="menu"],
+    [data-baseweb="menu"] > div,
     [role="listbox"],
-    [role="listbox"] ul {{
-        background-color: {bg_main} !important;
+    [role="listbox"] ul,
+    ul[role="listbox"] {{
+        background-color: {select_bg} !important;
         color: {text_primary} !important;
         border: 1px solid {border} !important;
     }}
-    [role="option"] {{
-        background-color: {bg_main} !important;
+    [role="option"],
+    [role="option"] div,
+    [role="option"] span,
+    li[role="option"] {{
+        background-color: {select_bg} !important;
         color: {text_primary} !important;
     }}
     [role="option"]:hover,
-    [role="option"][aria-selected="true"] {{
-        background-color: {bg_card} !important;
+    [role="option"]:hover div,
+    [role="option"]:hover span,
+    [role="option"][aria-selected="true"],
+    [role="option"][aria-selected="true"] div,
+    [role="option"][aria-selected="true"] span {{
+        background-color: {select_hover} !important;
         color: {primary} !important;
     }}
     [data-baseweb="tag"] {{
@@ -658,18 +722,17 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
     :fullscreen,
     :-webkit-full-screen,
     ::backdrop,
-    ::-webkit-backdrop {{
+    ::-webkit-backdrop,
+    [data-testid="stFullScreenFrame"]:fullscreen,
+    [data-testid="stFullScreenFrame"]:-webkit-full-screen,
+    [data-testid="stFullScreenFrame"][class*="fullScreen"] {{
         background-color: {bg_main} !important;
         color: {text_primary} !important;
     }}
-    [data-testid="stFullScreenFrame"],
-    [data-testid="stFullScreenFrame"] > div,
-    [data-testid="stFullScreenFrame"] > div > div {{
-        background-color: {bg_main} !important;
-        color: {text_primary} !important;
-    }}
-    [data-testid="stFullScreenFrame"] button,
-    [data-testid="stFullScreenFrame"] button svg {{
+    [data-testid="stFullScreenFrame"]:fullscreen button,
+    [data-testid="stFullScreenFrame"]:fullscreen button svg,
+    [data-testid="stFullScreenFrame"][class*="fullScreen"] button,
+    [data-testid="stFullScreenFrame"][class*="fullScreen"] button svg {{
         background-color: {bg_card} !important;
         color: {text_primary} !important;
         fill: {text_primary} !important;
@@ -700,9 +763,6 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
     .modebar-btn:hover path,
     .modebar-btn.active path {{
         fill: {primary} !important;
-    }}
-    .js-plotly-plot .plotly .main-svg {{
-        background-color: {bg_main} !important;
     }}
     </style>
     """
@@ -777,8 +837,12 @@ def render_chart_guide(
     key_finding: str,
     theme: dict[str, str] | str | None = None,
     lang: str | None = None,
+    simple_md: str | None = None,
+    tech_md: str | None = None,
+    latex_formula: str | None = None,
+    code_snippet: str | None = None,
 ) -> None:
-    """Render a compact, dual-theme self-explanatory guide card below every Plotly figure."""
+    """Render a compact, collapsible st.expander(expanded=False) guide & optional math explainer below every chart."""
     if isinstance(theme, str):
         th = DARK_THEME if theme.lower().startswith("dark") else LIGHT_THEME
     elif isinstance(theme, dict):
@@ -790,6 +854,11 @@ def render_chart_guide(
     lbl_why = tr("ui.why_chart", active_lang, "🎯 ¿Por qué elegimos esta gráfica?")
     lbl_what = tr("ui.what_it_does", active_lang, "⚙️ ¿Qué hace y cómo leerla?")
     lbl_find = tr("ui.key_finding", active_lang, "💡 ¿Qué descubrimos aquí?")
+    exp_lbl = tr(
+        "ui.chart_guide_expander",
+        active_lang,
+        "ℹ️ Guía de lectura, hallazgo y lógica matemática",
+    )
     block = f"""
     <div class="bp-chart-guide" style="border-left-color: {accent};">
     <div class="bp-cg-row"><strong>{html.escape(lbl_why)}</strong> {html.escape(why_chart)}</div>
@@ -797,7 +866,22 @@ def render_chart_guide(
     <div class="bp-cg-row"><strong>{html.escape(lbl_find)}</strong> {html.escape(key_finding)}</div>
     </div>
     """
-    render_html(block)
+    with st.expander(exp_lbl, expanded=False):
+        render_html(block)
+        if simple_md or tech_md or latex_formula or code_snippet:
+            tab_simple, tab_tech = st.tabs([
+                tr("ui.tab_simple", active_lang, "💡 ¿Qué significa en simple?"),
+                tr("ui.tab_tech", active_lang, "📐 Lógica Matemática y Técnica"),
+            ])
+            with tab_simple:
+                st.markdown(simple_md or key_finding)
+            with tab_tech:
+                if tech_md:
+                    st.markdown(tech_md)
+                if latex_formula:
+                    st.latex(latex_formula)
+                if code_snippet:
+                    st.code(code_snippet, language="python")
 
 
 def render_callout_box(
@@ -824,19 +908,22 @@ def render_dual_explainer(
     code_snippet: str | None = None,
     lang: str | None = None,
 ) -> None:
-    """35% story panel with Simple vs. Technical tabs + collapsed math/code accordion."""
+    """Compact collapsible Simple vs. Technical explainer accordion (expanded=False)."""
     active_lang = _resolve_lang(lang)
-    tab_simple, tab_tech = st.tabs([
-        tr("ui.tab_simple", active_lang, "💡 ¿Qué significa en simple?"),
-        tr("ui.tab_tech", active_lang, "📐 Lógica Matemática y Técnica"),
-    ])
-    with tab_simple:
-        st.markdown(simple_md)
-    with tab_tech:
-        st.markdown(tech_md)
-
-    if latex_formula or code_snippet:
-        with st.expander(tr("ui.expander_math", active_lang, "📐 Ver formulación matemática y código Python"), expanded=False):
+    exp_lbl = tr(
+        "ui.dual_explainer_expander",
+        active_lang,
+        "📘 Explicación simple y lógica matemática",
+    )
+    with st.expander(exp_lbl, expanded=False):
+        tab_simple, tab_tech = st.tabs([
+            tr("ui.tab_simple", active_lang, "💡 ¿Qué significa en simple?"),
+            tr("ui.tab_tech", active_lang, "📐 Lógica Matemática y Técnica"),
+        ])
+        with tab_simple:
+            st.markdown(simple_md)
+        with tab_tech:
+            st.markdown(tech_md)
             if latex_formula:
                 st.latex(latex_formula)
             if code_snippet:
