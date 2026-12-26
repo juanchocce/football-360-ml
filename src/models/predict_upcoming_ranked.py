@@ -40,6 +40,189 @@ from src.ingestion.paths import MODELS_DIR, PROCESSED_DIR, resolve_matches_canon
 from src.models.poisson_baseline import POISSON_FEATURES, dixon_coles_matrix_probs
 
 
+MARKET_MODEL_VERSION = "v7.0_dc_elo_4x4"
+
+LEDGER_COLUMNS: list[str] = [
+    "match_date", "kickoff_utc", "league_code",
+    "home_team_id", "away_team_id", "home_team_name", "away_team_name",
+    "market_model_version", "predicted_at_utc",
+    "prob_1", "prob_x", "prob_2", "prob_1x", "prob_x2",
+    "prob_over25", "prob_under25", "prob_btts_yes", "prob_btts_no",
+    "top1_market_key", "top1_market_label", "top1_prob",
+    "status", "settled_at_utc",
+    "actual_home_goals", "actual_away_goals", "actual_result",
+    "top1_hit", "brier_score", "log_loss",
+]
+
+
+def evaluate_market_hit(market_key: str, hg: int, ag: int) -> bool:
+    """Evaluate whether a predicted market_key won given actual score (hg, ag)."""
+    mk = str(market_key or "").strip().upper()
+    if mk == "1":
+        return hg > ag
+    if mk == "X":
+        return hg == ag
+    if mk == "2":
+        return hg < ag
+    if mk == "1X":
+        return hg >= ag
+    if mk == "X2":
+        return hg <= ag
+    if mk == "O25":
+        return (hg + ag) >= 3
+    if mk == "U25":
+        return (hg + ag) <= 2
+    if mk == "BTTS_YES":
+        return (hg >= 1) and (ag >= 1)
+    if mk == "BTTS_NO":
+        return (hg == 0) or (ag == 0)
+    return False
+
+
+def append_predictions_to_ledger(
+    preds_df: pd.DataFrame,
+    ledger_path: Path,
+    model_version: str = MARKET_MODEL_VERSION,
+) -> pd.DataFrame:
+    """Append pre-match prediction snapshots to append-only predictions_ledger.parquet without overwriting settled rows."""
+    existing = pd.read_parquet(ledger_path) if ledger_path.exists() else pd.DataFrame(columns=LEDGER_COLUMNS)
+    if preds_df.empty:
+        if not ledger_path.exists():
+            existing.to_parquet(ledger_path, index=False, compression="zstd", compression_level=9)
+        return existing
+
+    new_rows: list[dict[str, Any]] = []
+    for rec in preds_df.to_dict(orient="records"):
+        top1_key = "1"
+        try:
+            ranked = json.loads(str(rec.get("market_ranking_json") or "[]"))
+            if ranked:
+                top1_key = str(ranked[0].get("market_key", "1"))
+        except Exception:
+            pass
+        new_rows.append({
+            "match_date": str(rec.get("match_date", ""))[:10],
+            "kickoff_utc": str(rec.get("kickoff_utc", "")),
+            "league_code": str(rec.get("league_code", "")),
+            "home_team_id": str(rec.get("home_team_id", "")),
+            "away_team_id": str(rec.get("away_team_id", "")),
+            "home_team_name": str(rec.get("home_team_name", "")),
+            "away_team_name": str(rec.get("away_team_name", "")),
+            "market_model_version": str(model_version),
+            "predicted_at_utc": str(rec.get("predicted_at_utc", datetime.now(timezone.utc).isoformat())),
+            "prob_1": np.float32(rec.get("prob_1", np.nan)),
+            "prob_x": np.float32(rec.get("prob_x", np.nan)),
+            "prob_2": np.float32(rec.get("prob_2", np.nan)),
+            "prob_1x": np.float32(rec.get("prob_1x", np.nan)),
+            "prob_x2": np.float32(rec.get("prob_x2", np.nan)),
+            "prob_over25": np.float32(rec.get("prob_over25", np.nan)),
+            "prob_under25": np.float32(rec.get("prob_under25", np.nan)),
+            "prob_btts_yes": np.float32(rec.get("prob_btts_yes", np.nan)),
+            "prob_btts_no": np.float32(rec.get("prob_btts_no", np.nan)),
+            "top1_market_key": top1_key,
+            "top1_market_label": str(rec.get("top1_market_label", "")),
+            "top1_prob": np.float32(rec.get("top1_prob", np.nan)),
+            "status": "pending",
+            "settled_at_utc": None,
+            "actual_home_goals": np.float32(np.nan),
+            "actual_away_goals": np.float32(np.nan),
+            "actual_result": None,
+            "top1_hit": pd.NA,
+            "brier_score": np.float32(np.nan),
+            "log_loss": np.float32(np.nan),
+        })
+
+    new_df = pd.DataFrame(new_rows)
+    dedup_cols = ["match_date", "home_team_name", "away_team_name", "market_model_version"]
+    if existing.empty:
+        combined = new_df[LEDGER_COLUMNS].drop_duplicates(subset=dedup_cols, keep="last").reset_index(drop=True)
+    else:
+        # Preserve already-settled rows verbatim; update pending rows with latest pre-match snapshot
+        settled = existing[existing["status"] == "settled"].copy()
+        settled_keys = set(zip(settled["match_date"], settled["home_team_name"], settled["away_team_name"], settled["market_model_version"]))
+        pending_old = existing[existing["status"] != "settled"].copy()
+        new_filtered = new_df[
+            ~new_df.apply(lambda r: (r["match_date"], r["home_team_name"], r["away_team_name"], r["market_model_version"]) in settled_keys, axis=1)
+        ]
+        pending_merged = pd.concat([pending_old, new_filtered], ignore_index=True).drop_duplicates(subset=dedup_cols, keep="last")
+        combined = pd.concat([settled, pending_merged], ignore_index=True)
+        combined = combined[LEDGER_COLUMNS].sort_values(["match_date", "league_code", "home_team_name"]).reset_index(drop=True)
+
+    combined["top1_hit"] = combined["top1_hit"].astype("boolean")
+    combined.to_parquet(ledger_path, index=False, compression="zstd", compression_level=9)
+    return combined
+
+
+def settle_predictions_ledger(
+    recent_results_df: pd.DataFrame,
+    ledger_path: Path,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Settle pending predictions in predictions_ledger.parquet against finished match outcomes."""
+    if not ledger_path.exists():
+        return pd.DataFrame(columns=LEDGER_COLUMNS), {"settled_now": 0, "total_settled": 0, "hit_rate_pct": None}
+    ledger = pd.read_parquet(ledger_path)
+    if ledger.empty or recent_results_df is None or recent_results_df.empty:
+        tot_s = int((ledger["status"] == "settled").sum()) if not ledger.empty else 0
+        return ledger, {"settled_now": 0, "total_settled": tot_s, "hit_rate_pct": None}
+
+    # Build lookup by (match_date, home_team_id, away_team_id) and fallback (match_date, home_team_name, away_team_name)
+    res_by_id: dict[tuple[str, str, str], tuple[int, int, str]] = {}
+    res_by_name: dict[tuple[str, str, str], tuple[int, int, str]] = {}
+    for rec in recent_results_df.to_dict(orient="records"):
+        hg, ag = rec.get("home_goals"), rec.get("away_goals")
+        if pd.isna(hg) or pd.isna(ag):
+            continue
+        hgi, agi = int(round(float(hg))), int(round(float(ag)))
+        ftr = "H" if hgi > agi else ("A" if hgi < agi else "D")
+        ymd = str(rec.get("match_date", ""))[:10]
+        res_by_id[(ymd, str(rec.get("home_team_id", "")), str(rec.get("away_team_id", "")))] = (hgi, agi, ftr)
+        res_by_name[(ymd, str(rec.get("home_team_name", "")).strip().lower(), str(rec.get("away_team_name", "")).strip().lower())] = (hgi, agi, ftr)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    settled_now = 0
+    ledger = ledger.copy()
+    ledger["top1_hit"] = ledger["top1_hit"].astype("boolean")
+
+    for idx, row in ledger.iterrows():
+        if str(row.get("status")) == "settled":
+            continue
+        ymd = str(row["match_date"])[:10]
+        hit = res_by_id.get((ymd, str(row["home_team_id"]), str(row["away_team_id"])))
+        if hit is None:
+            hit = res_by_name.get((ymd, str(row["home_team_name"]).strip().lower(), str(row["away_team_name"]).strip().lower()))
+        if hit is None:
+            continue
+        hgi, agi, ftr = hit
+        p1, px, p2 = float(row["prob_1"]), float(row["prob_x"]), float(row["prob_2"])
+        yh, yd, ya = (1.0 if ftr == "H" else 0.0), (1.0 if ftr == "D" else 0.0), (1.0 if ftr == "A" else 0.0)
+        brier = (p1 - yh) ** 2 + (px - yd) ** 2 + (p2 - ya) ** 2
+        p_act = p1 if ftr == "H" else (px if ftr == "D" else p2)
+        ll = -float(np.log(max(min(p_act, 1.0), 1e-6)))
+        t1_hit = evaluate_market_hit(str(row["top1_market_key"]), hgi, agi)
+
+        ledger.at[idx, "status"] = "settled"
+        ledger.at[idx, "settled_at_utc"] = now_iso
+        ledger.at[idx, "actual_home_goals"] = np.float32(hgi)
+        ledger.at[idx, "actual_away_goals"] = np.float32(agi)
+        ledger.at[idx, "actual_result"] = ftr
+        ledger.at[idx, "top1_hit"] = t1_hit
+        ledger.at[idx, "brier_score"] = np.float32(round(brier, 4))
+        ledger.at[idx, "log_loss"] = np.float32(round(ll, 4))
+        settled_now += 1
+
+    ledger.to_parquet(ledger_path, index=False, compression="zstd", compression_level=9)
+    s_df = ledger[ledger["status"] == "settled"]
+    stats = {
+        "settled_now": settled_now,
+        "total_settled": int(len(s_df)),
+        "total_pending": int((ledger["status"] != "settled").sum()),
+        "hit_rate_pct": round(float(s_df["top1_hit"].astype(float).mean() * 100.0), 1) if len(s_df) > 0 else None,
+        "mean_brier": round(float(s_df["brier_score"].mean()), 4) if len(s_df) > 0 else None,
+        "mean_log_loss": round(float(s_df["log_loss"].mean()), 4) if len(s_df) > 0 else None,
+    }
+    return ledger, stats
+
+
 KNOCKOUT_STAGE_TOKENS = (
     "knockout",
     "playoff",
@@ -535,6 +718,8 @@ def run_upcoming_predictions(
 
     out_path = proc_dir / "live_upcoming_predictions.parquet"
     out_df.to_parquet(out_path, index=False, compression="zstd", compression_level=9)
+    # Closed-Loop: append pre-match snapshot into append-only predictions_ledger.parquet
+    append_predictions_to_ledger(out_df, proc_dir / "predictions_ledger.parquet")
     return out_df
 
 

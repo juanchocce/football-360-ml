@@ -112,7 +112,7 @@ def build_season_leaderboards() -> tuple[pd.DataFrame, dict[str, Any]]:
         "goals", "np_goals", "penalties", "assists", "xg", "npxg", "xa", "xg_chain",
         "npg_90", "assists_90", "npxg_90", "xa_90",
         "clutch_weighted_goals", "points_won_estimate",
-        "personal_era", "global_tier", "market_value_eur",
+        "personal_era", "global_tier", "performance_band_v7", "market_value_eur",
     ]
     out = lb[keep_cols].sort_values(
         ["season_start_year", "season_rank_global"], ascending=[False, True]

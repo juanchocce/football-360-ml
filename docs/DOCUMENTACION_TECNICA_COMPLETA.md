@@ -1,8 +1,8 @@
-# Documentación Técnica Completa — `football-360-ml` (v6.0.0)
+# Documentación Técnica Completa — `football-360-ml` (v7.0.0)
 
 > **Autor:** Juan Miguel Chocce Puma — Systems Engineer & BI/DS Analyst  
 > **Stack:** Python 3.12 · Pandas / PyArrow · LightGBM · PyTorch · UMAP / Scikit-Learn · SHAP · SciPy · Plotly · Streamlit  
-> **Estado:** Producción v6.0.0 verificada (`94/94` tests en fases 1–25, soporte bilingüe `ES`/`EN` × `Dark`/`Light` en 15 vistas, `44/44/44` paridad AST, peso combinado `data/processed/ + models/` = `28.15 MB`, archivo individual máximo `5.10 MB < 50.0 MB`, runtime eager UI `~11.6 MB < 25.0 MB`).
+> **Estado:** Producción `v7.0.0` verificada (`112/112` tests en fases 1–30, soporte bilingüe `ES`/`EN` × `Dark`/`Light` en 14 vistas limpias, `44/44/44` paridad AST, `19/19` tablas con leyenda y formateo decimal estricto, peso combinado `data/processed/ + models/` = `34.16 MB`, archivo individual máximo `5.10 MB < 50.0 MB`, runtime eager UI `11.78 MB < 25.0 MB`).
 
 ---
 
@@ -113,6 +113,15 @@ Cinco invariantes rigen todo el repositorio:
 - **Motor Empírico de Choque de Estilos `4×4`, Rankeador Multi-Mercado y Estrellas `2026/27` (Fase 24):** `src/analytics/build_tactical_matchup_matrix.py` genera `tactical_style_matchup_4x4.parquet` (`16` pares sobre `21,439` partidos `2014–2025`) y `app/assets/tactical_matchup_summary.json`. `src/models/predict_upcoming_ranked.py` combina `poisson_global.joblib` + `team_elo_current.parquet` + choque `4×4` + **Modo Torneo Corto** generando `live_upcoming_predictions.parquet` (`51` partidos, 6 mercados ordenados `#1→#6`, `P(1)+P(X)+P(2)==1.0`, `P(O2.5)+P(U2.5)==1.0`, `edge_vs_market_pct` sin Pinnacle). `src/analytics/build_active_stars_tracker.py` consolida `live_stars_tracker_2627.parquet` (`30` jugadores: CR7 `KSA`, Messi `USA`, Mbappé `SP1`, Haaland `E0`, Lamine Yamal `SP1` y Top-25 con fallback offline).
 - **UI `v6.0.0` (15 Vistas) y Gate QA `94/94` (Fase 25):** `ASSET_CACHE_VERSION = "v6.0.0"`, nueva Vista 13 (`app/views_v6_live.py`) con filtros de liga, toggle `🏆 Modo Torneo Corto`, escudos vía proxy Bzzoiro, barras horizontales `#1→#6`, Heatmap `4×4`, tablero de estrellas `2026/27` y botón seguro bajo demanda `🔄 Actualizar Datos (Delta)` en el sidebar (cero llamadas API al abrir). Triple paridad AST **`44/44/44` (`100%`)**, arranque Cloud limpio sin `PYTHONPATH`, auditoría `git ls-files` limpia y **`94/94`** tests en verde (`AppTest` 15 vistas × 4 modos).
 
+### Fases 26–30 — Reingeniería `v7.0.0`: Tiers Posicionales, Rivales/Torneos Separados, Club Fit, Sinergia, Closed-Loop y UI Limpia de 14 Vistas
+- **Auditoría Forense Integral `v6.0` (Fase 26):** Diagnóstico exhaustivo en solo lectura identificando sesgo de tiers globales sobre `GK`/`DF`, bug visual Fullscreen en Light Mode (`paper_bgcolor` transparente sobre `base="dark"`), ruido decimal `float32` en tablas HTML, outliers de bajo volumen (`Deniz Undav`), fusión de rivales `A+B` y vistas sobrecargadas/duplicadas.
+- **Tiers Estrictamente Posicionales, Competencias/Rivales Separados, Clutch `>=75'` y Sub-23 Recalibrado (Fase 27):** Incorporación de solidez defensiva real (`team_ga_90`, `clean_sheet_rate`) y cálculo estricto de `performance_band_v7` dentro de `(season_start_year, primary_position)` garantizando `~1%` `Galáctico` y `~4%` `Estrella` en `GK`, `DF`, `MF` y `FW`. Nuevo módulo `src/analytics/build_competitions_and_clutch_360.py` (`player_competitions_clutch_360.parquet`, `70,773` filas, `2.65 MB`) separando `Top 5 / 6–10 / 11–15 / 16–20`, torneos (`Liga`, `UCL Grupos`, `UCL KO`, `Europa/Conf.`, `Copas`, `Supercopas` con coincidencia exacta `round == "final"`), `availability_pct`, `consistency_index` y `clutch_goals_75plus + clutch_assists_75plus`. Recalibración temporal de `sub23_crack_lgbm.joblib` (`0.145 MB`) balanceando `FW/MF/DF/GK` con `#1 Lamine Yamal`.
+- **Dependencia de Estrella (`Gini/HHI`), Ecosistema de Socios, `Club Fit` (`5/10/15/Hist`), Vulnerabilidad por Club y `Closed-Loop` (Fase 28):**
+  - `src/analytics/build_star_dependency_and_synergy.py` -> `club_star_dependency_360.parquet` (`3,364` filas, `0.13 MB`) y `player_teammate_synergy_360.parquet` (`30,270` filas, `1.48 MB`).
+  - `src/analytics/build_club_fit_and_matchups.py` -> `player_club_fit_matrix.parquet` (`165,168` filas en 4 ventanas con `style_data_basis` honesto, `0.98 MB`) y `club_style_vulnerability_360.parquet` (`641` filas sobre `165` clubes, `0.04 MB`).
+  - Arquitectura `Closed-Loop` en `src/models/predict_upcoming_ranked.py` + `src/ingestion/sync_daily_live.py` (`predictions_ledger.parquet`, `0.02 MB`, append-only con liquidación automática y actualización secuencial de `team_elo_current.parquet`) + `src/ingestion/backfill_2627_xg.py` con guardia `--max-requests`.
+- **Refactorización UI/UX `v7.0.0` (14 Vistas) y Gate QA Final (Fases 29–30):** `ASSET_CACHE_VERSION = "v7.0.0"`, fix definitivo de Fullscreen en Light Mode (fondos Plotly opacos + CSS `:fullscreen`/`::backdrop`/`stFullScreenFrame`/`stElementToolbar`/`.modebar-btn`), formateador numérico estricto sin ruido `float32`, filtro de volumen `>=1,800 min` en outliers, lenguaje humano claro ES/EN, defaults obligatorios (**Cristiano Ronaldo** y **Lamine Yamal**), paridad AST `44/44/44`, `19/19` tablas con leyenda, runtime `11.78 MB < 25.0 MB` y **`112/112`** tests en verde (`tests/test_phase29_v7_ui.py`).
+
 ---
 
 ## 3. Ejecución Local y Pruebas
@@ -121,7 +130,7 @@ Cinco invariantes rigen todo el repositorio:
 # Instalar dependencias
 pip install -r requirements.txt
 
-# Ejecutar suite completa de verificación (Fases 1 a 25 -> 94/94 PASSED)
+# Ejecutar suite completa de verificación (Fases 1 a 30 -> 112/112 PASSED)
 python -m pytest -v
 
 # Iniciar aplicación web interactiva Streamlit (14 vistas bilingües ES/EN Dual Light/Dark)

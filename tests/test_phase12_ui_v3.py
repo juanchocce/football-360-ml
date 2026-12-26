@@ -31,7 +31,7 @@ def _assert_no_escaped_html_blocks(at: AppTest) -> None:
 
 
 def test_phase12_cache_version_ast_parity_and_hygiene() -> None:
-    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0", "v5.0.0", "v6.0.0"}
+    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0", "v5.0.0", "v6.0.0", "v7.0.0"}
     assert len(NAV_SECTIONS) >= 12
 
     plotly_calls = 0
@@ -96,21 +96,21 @@ def test_phase12_interactive_controls_views_6_7_10_11_12() -> None:
     at = AppTest.from_file(APP_PATH, default_timeout=45)
     at.run()
 
-    # View 14 (v4.0): Verify methodology & audit docs load in viewer
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[14]).run()
+    # View 14 (v7.0): Verify methodology & audit docs load in viewer
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[13]).run()
     at.selectbox(key="doc_viewer_sel").set_value(
         "Auditoría Forense v3.0 y Catálogo de Conflictos C1–C12 (docs/DATA_AUDIT_V3_CONFLICTS.md)"
     ).run()
     _assert_no_escaped_html_blocks(at)
 
-    # View 4 (v4.0): Top-50 Season Leaderboard selectors
+    # View 4 (v7.0): Top-50 Season Leaderboard selectors
     at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[3]).run()
     at.selectbox(key="lb_season_sel").set_value("2018/2019").run()
     at.selectbox(key="lb_pos_sel").set_value("FW").run()
     _assert_no_escaped_html_blocks(at)
 
-    # View 9 (v4.0): Sub-23 Radar quick buttons & position filter
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[8]).run()
+    # View 12 (v7.0): Sub-23 Radar quick buttons & position filter
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[11]).run()
     _assert_no_escaped_html_blocks(at)
     for btn_key in ("btn_u23_1", "btn_u23_2", "btn_u23_3"):
         at.button(key=btn_key).click().run()
@@ -118,19 +118,18 @@ def test_phase12_interactive_controls_views_6_7_10_11_12() -> None:
     at.selectbox(key="u23_pos_sel").set_value("MF").run()
     _assert_no_escaped_html_blocks(at)
 
-    # View 8 & View 10 (v4.0): League DNA multiselect + League Fit quick buttons
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[7]).run()
+    # View 9 (v7.0): League DNA multiselect + League Fit quick buttons
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[8]).run()
     _assert_no_escaped_html_blocks(at)
     at.multiselect(key="dna_leagues_ms").set_value(["E0", "D1", "I1"]).run()
     _assert_no_escaped_html_blocks(at)
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[9]).run()
     for btn_key in ("btn_fit_1", "btn_fit_2", "btn_fit_3"):
         at.button(key=btn_key).click().run()
         _assert_no_escaped_html_blocks(at)
     assert "Lamine Yamal" in str(at.session_state["fit_player_sel"])
 
-    # View 7 (v4.0): GOAT Laboratory filters
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[6]).run()
+    # View 5 (v7.0): GOAT Laboratory filters
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[4]).run()
     _assert_no_escaped_html_blocks(at)
     at.selectbox(key="goat_comp_sel").set_value("UEFA Champions League").run()
     _assert_no_escaped_html_blocks(at)

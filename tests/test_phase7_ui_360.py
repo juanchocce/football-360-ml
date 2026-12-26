@@ -43,7 +43,7 @@ def test_polar_radar_layout_theme_enforcement() -> None:
             ]
         )
         apply_stadium_plotly_layout(fig, theme, height=390)
-        assert fig.layout.polar.bgcolor == "rgba(0,0,0,0)"
+        assert fig.layout.polar.bgcolor == theme["bg_card"]
         assert list(fig.layout.polar.radialaxis.range) == [0, 100]
         assert fig.layout.polar.radialaxis.tickfont.color == theme["text_secondary"]
         assert fig.layout.polar.angularaxis.tickfont.color == theme["text_primary"]
@@ -95,19 +95,21 @@ def test_phase7_quick_duels_clubs_and_league_transfers_controls() -> None:
     at.selectbox(key="club_metric_sel").set_value("Puntos por Partido (PPG)").run()
     _assert_no_escaped_html_blocks(at)
 
-    # View 8 (v4.0): League selector + Transfer filter
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[7]).run()
+    # View 9 (v7.0): Transfer filter + View 13 (v7.0): League thresholds selector
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[8]).run()
+    _assert_no_escaped_html_blocks(at)
+    for tf in ("Solo Cambio de Liga", "Misma Liga"):
+        at.selectbox(key="tr_filter_sel").set_value(tf).run()
+        _assert_no_escaped_html_blocks(at)
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[12]).run()
     _assert_no_escaped_html_blocks(at)
     for lg in ("SP1", "ARG"):
         at.selectbox(key="th_league_sel").set_value(lg).run()
         _assert_no_escaped_html_blocks(at)
-    for tf in ("Solo Cambio de Liga", "Misma Liga"):
-        at.selectbox(key="tr_filter_sel").set_value(tf).run()
-        _assert_no_escaped_html_blocks(at)
 
 
 def test_phase7_cache_version_ast_parity_and_budget_under_65mb() -> None:
-    assert ASSET_CACHE_VERSION in {"v2.0.0", "v3.0.0", "v4.0.0", "v5.0.0", "v6.0.0"}
+    assert ASSET_CACHE_VERSION in {"v2.0.0", "v3.0.0", "v4.0.0", "v5.0.0", "v6.0.0", "v7.0.0"}
 
     plotly_calls = 0
     layout_calls = 0

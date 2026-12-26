@@ -71,6 +71,11 @@ SHARED_CHART_COLORS: dict[str, str] = {
     "danger": "#E11D48",
 }
 
+PLOTLY_CONFIG: dict[str, Any] = {
+    "displaylogo": False,
+    "modeBarButtonsToRemove": ["lasso2d", "select2d"],
+}
+
 DARK_THEME: dict[str, str] = {
     "name": "Executive Stadium (Dark)",
     "mode": "dark",
@@ -148,12 +153,12 @@ def apply_stadium_plotly_layout(
     height: int = 400,
     show_legend: bool = True,
 ) -> go.Figure:
-    """Enforce zero-template contrast-safe styling on EVERY Plotly figure for Light/Dark modes."""
+    """Enforce zero-template contrast-safe opaque styling on EVERY Plotly figure for Light/Dark & Fullscreen."""
     fig.update_layout(
         template="none",
         height=height,
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor=theme["bg_main"],
+        plot_bgcolor=theme["bg_card"],
         font={
             "family": "Inter, Segoe UI, system-ui, sans-serif",
             "color": theme["text_primary"],
@@ -167,8 +172,13 @@ def apply_stadium_plotly_layout(
             "y": 1.02,
             "xanchor": "left",
             "x": 0.0,
-            "bgcolor": "rgba(0,0,0,0)",
+            "bgcolor": theme["bg_main"],
             "font": {"color": theme["text_primary"], "size": 12},
+        },
+        modebar={
+            "bgcolor": theme["bg_card"],
+            "color": theme["text_secondary"],
+            "activecolor": theme["primary"],
         },
         hoverlabel={
             "bgcolor": theme["bg_card"],
@@ -246,7 +256,7 @@ def apply_stadium_plotly_layout(
     if has_polar:
         fig.update_layout(
             polar={
-                "bgcolor": "rgba(0,0,0,0)",
+                "bgcolor": theme["bg_card"],
                 "radialaxis": {
                     "visible": True,
                     "range": [0, 100],
@@ -272,7 +282,7 @@ def apply_stadium_plotly_layout(
             "showbackground": True,
             "tickfont": {"color": theme["text_secondary"], "size": 10},
         }
-        updated_scene: dict[str, Any] = {**existing_scene, "bgcolor": "rgba(0,0,0,0)"}
+        updated_scene: dict[str, Any] = {**existing_scene, "bgcolor": theme["bg_main"]}
         for ax_name in ("xaxis", "yaxis", "zaxis"):
             prev_ax = existing_scene.get(ax_name, {}) if isinstance(existing_scene.get(ax_name), dict) else {}
             prev_title = prev_ax.get("title", {})
@@ -292,7 +302,7 @@ def apply_stadium_plotly_layout(
             "linecolor": theme["border"],
             "tickfont": {"color": theme["text_secondary"], "size": 10},
         }
-        updated_tern: dict[str, Any] = {**existing_tern, "bgcolor": "rgba(0,0,0,0)"}
+        updated_tern: dict[str, Any] = {**existing_tern, "bgcolor": theme["bg_card"]}
         for ax_name in ("aaxis", "baxis", "caxis"):
             prev_ax = existing_tern.get(ax_name, {}) if isinstance(existing_tern.get(ax_name), dict) else {}
             prev_title = prev_ax.get("title", {})
@@ -645,6 +655,55 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
     .bp-footer strong {{
         color: {text_primary};
     }}
+    :fullscreen,
+    :-webkit-full-screen,
+    ::backdrop,
+    ::-webkit-backdrop {{
+        background-color: {bg_main} !important;
+        color: {text_primary} !important;
+    }}
+    [data-testid="stFullScreenFrame"],
+    [data-testid="stFullScreenFrame"] > div,
+    [data-testid="stFullScreenFrame"] > div > div {{
+        background-color: {bg_main} !important;
+        color: {text_primary} !important;
+    }}
+    [data-testid="stFullScreenFrame"] button,
+    [data-testid="stFullScreenFrame"] button svg {{
+        background-color: {bg_card} !important;
+        color: {text_primary} !important;
+        fill: {text_primary} !important;
+    }}
+    [data-testid="stElementToolbar"],
+    [data-testid="stElementToolbarButton"],
+    [data-testid="StyledFullScreenButton"] {{
+        background-color: {bg_card} !important;
+        border: 1px solid {border} !important;
+        color: {text_primary} !important;
+        border-radius: 6px !important;
+    }}
+    [data-testid="stElementToolbar"] button,
+    [data-testid="stElementToolbar"] svg,
+    [data-testid="StyledFullScreenButton"] svg {{
+        color: {text_primary} !important;
+        fill: {text_primary} !important;
+    }}
+    .modebar,
+    .modebar-group {{
+        background-color: {bg_card} !important;
+        border: 1px solid {border} !important;
+        border-radius: 6px !important;
+    }}
+    .modebar-btn path {{
+        fill: {text_secondary} !important;
+    }}
+    .modebar-btn:hover path,
+    .modebar-btn.active path {{
+        fill: {primary} !important;
+    }}
+    .js-plotly-plot .plotly .main-svg {{
+        background-color: {bg_main} !important;
+    }}
     </style>
     """
     return _flat_html(raw_css)
@@ -784,6 +843,76 @@ def render_dual_explainer(
                 st.code(code_snippet, language="python")
 
 
+_INT_COL_HINTS = (
+    "#",
+    "pos",
+    "rank",
+    "pj",
+    "mp",
+    "min",
+    "goles",
+    "goals",
+    "asist.",
+    "assists",
+    "elo",
+    "temporadas",
+    "seasons",
+    "partidos",
+    "matches",
+    "muestras",
+    "racha",
+    "años élite",
+    "pts reales",
+    "npg+a",
+    "g+a",
+    "socios",
+)
+
+_ONE_DEC_COL_HINTS = (
+    "%",
+    "pct",
+    "prob",
+    "edad",
+    "age",
+    "retención",
+    "retention",
+    "disponib",
+    "availab",
+    "proy.",
+    "proj.",
+    "pts esperados",
+    "exp. pts",
+    "consistencia",
+    "consistency",
+    "adaptab",
+    "cuota top",
+    "share",
+)
+
+
+def _format_table_cell_value(col_name: str, val: Any) -> str:
+    """Format any numeric value strictly with zero float32 precision artifacts."""
+    if val is None or (isinstance(val, (float, np.floating)) and np.isnan(val)):
+        return "—"
+    if isinstance(val, (bool, np.bool_)):
+        return "✓" if bool(val) else "✗"
+    col_low = str(col_name).strip().lower()
+    if isinstance(val, (int, np.integer)):
+        return f"{int(val)}"
+    if isinstance(val, (float, np.floating)):
+        fval = float(val)
+        if not np.isfinite(fval):
+            return "—"
+        if any(h == col_low or h in col_low for h in ("log-loss", "log_loss", "logloss")):
+            return f"{fval:.3f}"
+        if any(col_low == h or col_low.startswith(h + " ") or (" " + h) in col_low for h in _INT_COL_HINTS) and abs(fval - round(fval)) < 1e-4:
+            return f"{int(round(fval))}"
+        if any(h in col_low for h in _ONE_DEC_COL_HINTS):
+            return f"{fval:.1f}"
+        return f"{fval:.2f}"
+    return str(val)
+
+
 def render_centered_table(
     df: pd.DataFrame,
     max_chars: int = 38,
@@ -792,21 +921,22 @@ def render_centered_table(
     theme: dict[str, str] | None = None,
     lang: str | None = None,
 ) -> None:
-    """Render a 100% centered HTML table preserving full strings on hover + utf-8-sig CSV download."""
+    """Render a 100% centered HTML table with strict numeric formatting + utf-8-sig CSV download."""
     active_lang = _resolve_lang(lang, theme)
     if df.empty:
         st.info(tr("ui.no_records", active_lang, "No hay registros disponibles para los filtros seleccionados."))
         return
 
-    ths = "".join(f"<th>{html.escape(str(col))}</th>" for col in df.columns)
+    cols = [str(col) for col in df.columns]
+    ths = "".join(f"<th>{html.escape(c)}</th>" for c in cols)
     row_chunks: list[str] = []
     for row in df.itertuples(index=False, name=None):
         tds = []
-        for val in row:
+        for col_name, val in zip(cols, row):
             if pd.isna(val):
                 cell = "—"
             else:
-                text = str(val)
+                text = _format_table_cell_value(col_name, val)
                 if len(text) > max_chars:
                     short = text[: max_chars - 1].rstrip() + "…"
                     cell = f'<span title="{html.escape(text)}">{html.escape(short)}</span>'
@@ -856,16 +986,50 @@ def add_top5_outlier_labels(
     label_col: str,
     theme: dict[str, str],
     max_labels: int = 5,
+    position_col: str | None = None,
+    minutes_col: str = "minutes",
+    min_minutes: int = 1800,
+    min_league_pct: float = 0.55,
 ) -> go.Figure:
-    """Annotate strictly the top-N statistical outliers on dense scatter clouds (> 1,000 pts)."""
-    sub = df[[x_col, y_col, label_col]].dropna().copy()
+    """Annotate strictly the top-N statistical outliers within consolidated volume & position."""
+    keep_cols = [x_col, y_col, label_col]
+    has_min = minutes_col in df.columns
+    has_pos = bool(position_col and position_col in df.columns)
+    if has_min:
+        keep_cols.append(minutes_col)
+    if has_pos and position_col is not None:
+        keep_cols.append(position_col)
+    sub = df[keep_cols].dropna(subset=[x_col, y_col, label_col]).copy()
     if len(sub) == 0:
         return fig
-    xv = sub[x_col].astype(float)
-    yv = sub[y_col].astype(float)
-    zx = (xv - xv.mean()) / max(float(xv.std()), 1e-6)
-    zy = (yv - yv.mean()) / max(float(yv.std()), 1e-6)
-    sub["_dist"] = np.hypot(zx, zy)
+
+    if has_min:
+        mins = pd.to_numeric(sub[minutes_col], errors="coerce").fillna(0.0)
+        max_m = float(mins.max()) if len(mins) > 0 else 0.0
+        if max_m > 0:
+            thr = max(float(min_minutes), min_league_pct * max_m) if max_m >= float(min_minutes) else min_league_pct * max_m
+            filtered = sub[mins >= thr]
+            if len(filtered) >= max_labels:
+                sub = filtered.copy()
+
+    if has_pos and position_col is not None and sub[position_col].nunique() > 1:
+        dists = []
+        for _, grp in sub.groupby(position_col, observed=True):
+            xv = grp[x_col].astype(float)
+            yv = grp[y_col].astype(float)
+            zx = (xv - xv.mean()) / max(float(xv.std()), 1e-6)
+            zy = (yv - yv.mean()) / max(float(yv.std()), 1e-6)
+            g2 = grp.copy()
+            g2["_dist"] = np.hypot(zx, zy)
+            dists.append(g2)
+        sub = pd.concat(dists, ignore_index=True)
+    else:
+        xv = sub[x_col].astype(float)
+        yv = sub[y_col].astype(float)
+        zx = (xv - xv.mean()) / max(float(xv.std()), 1e-6)
+        zy = (yv - yv.mean()) / max(float(yv.std()), 1e-6)
+        sub["_dist"] = np.hypot(zx, zy)
+
     outliers = sub.sort_values("_dist", ascending=False).drop_duplicates(subset=[label_col]).head(max_labels)
     for row in outliers.itertuples(index=False):
         fig.add_annotation(

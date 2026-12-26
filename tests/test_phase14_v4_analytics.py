@@ -122,7 +122,9 @@ def test_temporal_granularity_and_exact_seasonal_ages() -> None:
     )
     assert lb["age_at_season_start"].dropna().between(15.0, 45.0).all()
     assert lb["age_at_season_peak"].dropna().between(15.0, 45.0).all()
-    assert set(lb["performance_band_v4"].unique()) == EXPECTED_BANDS_V4
+    # Phase 27 positional tiers ensure Top-25 per position no longer falsely contains Nivel Bajo GKs
+    assert set(lb["performance_band_v4"].unique()).issubset(EXPECTED_BANDS_V4)
+    assert {"Galáctico", "Estrella", "Titular Top"}.issubset(set(lb["performance_band_v4"].unique()))
 
 
 def test_club_seasons_360_v4_schema_and_pre2014_nan_integrity() -> None:

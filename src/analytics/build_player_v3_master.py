@@ -534,7 +534,7 @@ def run_player_v3_master() -> dict[str, Any]:
     team_elo = pd.read_parquet(PROCESSED_DIR / "team_elo_current.parquet")
     matches = pd.read_parquet(
         resolve_matches_canonical_path(),
-        columns=["league_code", "season_start_year", "home_team_id", "away_team_id", "home_goals", "away_goals", "understat_id"],
+        columns=["match_id", "league_code", "season_start_year", "home_team_id", "away_team_id", "home_goals", "away_goals", "understat_id"],
     )
     dim_teams = pd.read_parquet(INTERIM_DIR / "dim_teams.parquet")
     dim_players = pd.read_parquet(PROCESSED_DIR / "dim_players.parquet")
@@ -657,6 +657,74 @@ def run_player_v3_master() -> dict[str, Any]:
         pos_from_season.fillna(pos_from_dim).fillna("MF"),
         pos_from_dim.fillna(pos_from_season).fillna("MF"),
     )
+    # Guard against outfield players misclassified as GK in historical feeds (e.g. >1 goal scored as GK)
+    gk_misclass = (grp["primary_position"] == "GK") & (grp["goals"] >= 2)
+    if gk_misclass.any():
+        grp.loc[gk_misclass, "primary_position"] = "MF"
+
+    # 2b. Defensive solidity on pitch: team_ga_90 & clean_sheet_rate (2017-2025 exact match-level; 2014-2016 club-season)
+    mc_ga = matches[["match_id", "home_team_id", "away_team_id", "home_goals", "away_goals"]].drop_duplicates("match_id")
+    pa_def = apps[["match_id", "player_id", "season_start_year", "team_id", "minutes"]].merge(mc_ga, on="match_id", how="left")
+    pa_def = pa_def[pa_def["minutes"] > 0].copy()
+    pa_def["ga_match"] = np.where(
+        pa_def["team_id"] == pa_def["home_team_id"],
+        pa_def["away_goals"].astype("float64"),
+        pa_def["home_goals"].astype("float64"),
+    )
+    pa_def["ga_on_pitch"] = pa_def["ga_match"] * np.clip(pa_def["minutes"].astype("float64") / 90.0, 0.0, 1.0)
+    pa_def["cs_qual_game"] = (pa_def["minutes"] >= 60).astype("int32")
+    pa_def["cs_hit_qual"] = ((pa_def["ga_match"] == 0) & (pa_def["minutes"] >= 60)).astype("int32")
+    pa_def["cs_hit_any"] = (pa_def["ga_match"] == 0).astype("int32")
+    pa_def["games_any"] = 1
+
+    def_17_25 = (
+        pa_def.groupby(["player_id", "season_start_year", "team_id"], as_index=False)
+        .agg(
+            _ga_sum=("ga_on_pitch", "sum"),
+            _min_def=("minutes", "sum"),
+            _cs_hit_q=("cs_hit_qual", "sum"),
+            _cs_q=("cs_qual_game", "sum"),
+            _cs_hit_a=("cs_hit_any", "sum"),
+            _games_a=("games_any", "sum"),
+        )
+    )
+    def_17_25["team_ga_90"] = np.where(def_17_25["_min_def"] > 0, def_17_25["_ga_sum"] * 90.0 / def_17_25["_min_def"], np.nan)
+    def_17_25["clean_sheet_rate"] = np.where(
+        def_17_25["_cs_q"] > 0,
+        def_17_25["_cs_hit_q"] / def_17_25["_cs_q"],
+        def_17_25["_cs_hit_a"] / def_17_25["_games_a"].clip(lower=1),
+    )
+    def_17_25 = def_17_25[["player_id", "season_start_year", "team_id", "team_ga_90", "clean_sheet_rate"]]
+
+    # Club-season defensive solidity from matches_canonical (covers 2014-2016 + fallback)
+    mc_t5 = matches[matches["league_code"].isin(TOP5_LEAGUES) & matches["season_start_year"].between(2014, 2025)]
+    h_mc = pd.DataFrame({
+        "team_id": mc_t5["home_team_id"],
+        "season_start_year": mc_t5["season_start_year"],
+        "ga": mc_t5["away_goals"].astype("float64"),
+        "cs": (mc_t5["away_goals"] == 0).astype("float64"),
+    })
+    a_mc = pd.DataFrame({
+        "team_id": mc_t5["away_team_id"],
+        "season_start_year": mc_t5["season_start_year"],
+        "ga": mc_t5["home_goals"].astype("float64"),
+        "cs": (mc_t5["home_goals"] == 0).astype("float64"),
+    })
+    club_def = (
+        pd.concat([h_mc, a_mc], ignore_index=True)
+        .groupby(["team_id", "season_start_year"], as_index=False)
+        .agg(club_ga_90=("ga", "mean"), club_cs_rate=("cs", "mean"))
+    )
+
+    grp = grp.merge(def_17_25, on=["player_id", "season_start_year", "team_id"], how="left")
+    grp = grp.merge(club_def, on=["team_id", "season_start_year"], how="left")
+    grp["team_ga_90"] = grp["team_ga_90"].fillna(grp["club_ga_90"])
+    grp["clean_sheet_rate"] = grp["clean_sheet_rate"].fillna(grp["club_cs_rate"])
+    lg_med_ga = grp.groupby(["league_code", "season_start_year"])["team_ga_90"].transform("median").fillna(1.35)
+    lg_med_cs = grp.groupby(["league_code", "season_start_year"])["clean_sheet_rate"].transform("median").fillna(0.28)
+    grp["team_ga_90"] = grp["team_ga_90"].fillna(lg_med_ga).clip(0.0, 5.0)
+    grp["clean_sheet_rate"] = grp["clean_sheet_rate"].fillna(lg_med_cs).clip(0.0, 1.0)
+    grp = grp.drop(columns=["club_ga_90", "club_cs_rate"])
 
     # 3. Enrich 2023/24 with FBRef advanced tactical metrics (Level 2 psxg_net & Level 3 progressive_passes, sca, etc.)
     fb_agg, fb_stats = load_fbref_2023_enrichment()
@@ -719,6 +787,9 @@ def run_player_v3_master() -> dict[str, Any]:
         0.0,
     )
     psxg_90 = np.where(mins > 0, grp["psxg_net"].fillna(0.0) * 90.0 / denom, 0.0)
+    lg_med_ga90 = grp.groupby(["league_code", "season_start_year"])["team_ga_90"].transform("median").fillna(1.35)
+    ga_prevented_90 = np.clip(lg_med_ga90 - grp["team_ga_90"].astype("float64"), -1.5, 1.5)
+    cs_rate = grp["clean_sheet_rate"].astype("float64").clip(0.0, 1.0)
 
     pos_raw = np.select(
         [
@@ -730,8 +801,8 @@ def run_player_v3_master() -> dict[str, Any]:
         [
             0.35 * grp["npg_90"] + 0.15 * grp["assists_90"] + 0.25 * grp["npxg_90"] + 0.10 * grp["xa_90"] + 0.10 * grp["key_passes_90"] + 0.05 * grp["clutch_goals_90"],
             0.18 * grp["npg_90"] + 0.20 * grp["assists_90"] + 0.14 * grp["npxg_90"] + 0.20 * grp["xa_90"] + 0.14 * grp["key_passes_90"] + 0.10 * grp["xg_buildup_90"] + 0.02 * prgp_90 + 0.02 * sca_90,
-            0.12 * grp["npg_90"] + 0.14 * grp["assists_90"] + 0.28 * grp["xg_buildup_90"] + 0.22 * grp["xg_chain_90"] + 0.14 * grp["key_passes_90"] + 0.06 * def_90 - 0.10 * grp["cards_90"],
-            0.40 * grp["xg_buildup_90"] + 0.35 * (grp["minutes"] / lg_max_min) + 0.25 * psxg_90 - 0.15 * grp["cards_90"],
+            0.40 * ga_prevented_90 + 0.25 * cs_rate + 0.14 * grp["xg_buildup_90"] + 0.08 * grp["xg_chain_90"] + 0.06 * (grp["assists_90"] + grp["xa_90"]) + 0.04 * grp["npg_90"] + 0.03 * grp["key_passes_90"] + 0.06 * def_90 - 0.08 * grp["cards_90"],
+            0.45 * ga_prevented_90 + 0.35 * cs_rate + 0.15 * (grp["minutes"] / lg_max_min) + 0.05 * grp["xg_buildup_90"] + 0.30 * psxg_90 - 0.10 * grp["cards_90"],
         ],
         default=grp["xg_chain_90"],
     )
@@ -775,9 +846,9 @@ def run_player_v3_master() -> dict[str, Any]:
         grp["minutes"] * grp["raw_score_90"] + PRIOR_MINUTES * grp["league_mean_score"]
     ) / (grp["minutes"] + PRIOR_MINUTES)
 
-    # Double Prime Detection (personal_era + global_tier)
+    # Double Prime Detection (personal_era + strictly positional global_tier / performance_band_v7)
     grp = classify_personal_era(grp)
-    grp = classify_global_tier(grp)
+    grp = classify_global_tier(grp, score_col="opta_adjusted_zscore", pos_col="primary_position")
 
     # Season Rankings: season_rank_global (1..N per season) & season_rank_position (1..N per season+position)
     grp["season_rank_global"] = pd.Series(pd.NA, index=grp.index, dtype="Int32")

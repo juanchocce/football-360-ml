@@ -83,7 +83,7 @@ def test_i18n_catalogs_symmetry_and_tr_helper() -> None:
 
 
 def test_v5_ast_triple_parity_cache_version_hygiene_and_budget() -> None:
-    assert ASSET_CACHE_VERSION in {"v5.0.0", "v6.0.0"}
+    assert ASSET_CACHE_VERSION in {"v5.0.0", "v6.0.0", "v7.0.0"}
     assert len(NAV_SECTIONS) >= 14
 
     total_plotly = total_layout = total_guides = 0
@@ -151,7 +151,7 @@ def test_v5_cloud_clean_subprocess_boot_no_pythonpath() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v5.0.0', 'v6.0.0'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v5.0.0', 'v6.0.0', 'v7.0.0'}; "
             "assert len(streamlit_app.NAV_SECTIONS) >= 14",
         ],
         cwd=str(PROJECT_ROOT),
@@ -218,16 +218,16 @@ def test_v5_interactive_toggles_universal_tiers_zones_and_cyclical_audit() -> No
     at.radio(key="player_scope_mode").set_value(tr("v2.scope_hist", "es")).run()
     _assert_clean_render(at)
 
-    # View 7: GOAT Lab Universal 2002-2026 (Clase A-E) vs Modern Optical
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(es_nav[6]).run()
+    # View 5 (v7.0): GOAT Lab Universal 2002-2026 vs Modern Optical
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(es_nav[4]).run()
     _assert_clean_render(at)
     at.radio(key="goat_scope_mode").set_value(tr("v2.scope_opt", "es")).run()
     _assert_clean_render(at)
     at.radio(key="goat_scope_mode").set_value(tr("v2.scope_hist", "es")).run()
     _assert_clean_render(at)
 
-    # Views 9, 10, 14: Cyclical Corroboration vs OLS selectors
-    for view_idx, sel_key in [(8, "cyc_sel_players"), (9, "cyc_sel_transfers"), (13, "cyc_sel_clubs")]:
+    # Views 9, 12, 13 (v7.0): Cyclical Corroboration vs OLS selectors
+    for view_idx, sel_key in [(11, "cyc_sel_players"), (8, "cyc_sel_transfers"), (12, "cyc_sel_clubs")]:
         at.sidebar.radio(key="sidebar_nav_radio").set_value(es_nav[view_idx]).run()
         _assert_clean_render(at)
         opts = at.selectbox(key=sel_key).options

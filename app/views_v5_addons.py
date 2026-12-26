@@ -1,15 +1,16 @@
-"""football-360-ml v5.0 — Bilingual Addon Modules for Phase 19–20 Capabilities.
+"""football-360-ml v7.0 — On-Demand Analytics Modules (Separated Opponents/Tournaments, Clutch, Synergy, Club Fit & Cyclical Audit).
 
 Provides:
-  1. PyArrow predicate-pushdown loader for player_seasons_universal_360 & opponent_tier_splits_360
-     (keeps Streamlit runtime RAM & startup footprint strictly < 15.0 MB).
-  2. Universal 2002–2026 + Role-Adaptive Finishing/Playmaking + Tier A–E + Clash Zones +
-     On-Off Resilience block for View 2 (Player 360° & 1v1 Duel) and View 7 (GOAT Lab).
-  3. Cyclical Forecast Visual Corroboration vs. Naive Linear Regression (OLS) for Views 9, 10, and 13.
+  1. PyArrow predicate-pushdown loaders for universal history, separated opponents/tournaments/clutch,
+     teammate synergy, and player-to-club fit (keeps eager Streamlit RAM strictly < 15 MB).
+  2. View 2 Historical 2002–2026 block (Top 5 / 6–10 / 11–15 / 16–20, separated tournaments,
+     availability %, consistency, Clutch >=75' G+A, and Top-5 teammate ecosystem & adaptability).
+  3. View 5 Legends (GOAT) block with separated opponents/tournaments + modern comparables
+     (Jude Bellingham 2023/24, Mbappé, Haaland, Gareth Bale exact finals).
+  4. Out-of-Time Cyclical Trajectory Audit vs. Simple Linear Trend for Views 9, 12, and 13.
 
 Enforces 100% AST triple parity: every st.plotly_chart() passes through
-apply_stadium_plotly_layout() and is immediately followed by render_chart_guide().
-Zero hardcoded colors, zero OS paths, zero heavy tables.
+apply_stadium_plotly_layout() with config=PLOTLY_CONFIG and render_chart_guide().
 """
 
 from __future__ import annotations
@@ -33,9 +34,10 @@ import streamlit as st
 try:
     import app.ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "tr") or not hasattr(_ui_theme_mod, "render_chart_guide"):
+    if not hasattr(_ui_theme_mod, "PLOTLY_CONFIG"):
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from app.ui_theme import (
+        PLOTLY_CONFIG,
         apply_stadium_plotly_layout,
         render_callout_box,
         render_centered_table,
@@ -49,9 +51,10 @@ try:
 except ImportError:
     import ui_theme as _ui_theme_mod
 
-    if not hasattr(_ui_theme_mod, "tr") or not hasattr(_ui_theme_mod, "render_chart_guide"):
+    if not hasattr(_ui_theme_mod, "PLOTLY_CONFIG"):
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from ui_theme import (
+        PLOTLY_CONFIG,
         apply_stadium_plotly_layout,
         render_callout_box,
         render_centered_table,
@@ -76,45 +79,94 @@ def tx(es_text: str, en_text: str, lang: str = "es") -> str:
 def load_universal_player_slice(
     understat_ids: tuple[int, ...],
     cache_version: str,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Predicate-pushdown read of ONLY selected players from universal & opponent-tier Parquets (< 50 KB)."""
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Predicate-pushdown read of ONLY selected players from universal, tiers, clutch & synergy Parquets."""
     _ = cache_version
     ids_list = [int(x) for x in understat_ids if x is not None]
     if not ids_list:
-        return pd.DataFrame(), pd.DataFrame()
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+    us_str_ids = [f"US_{x}" for x in ids_list]
 
     u_path = PROCESSED_DIR / "player_seasons_universal_360.parquet"
     t_path = PROCESSED_DIR / "opponent_tier_splits_360.parquet"
-    u_df = (
-        pd.read_parquet(u_path, filters=[("understat_player_id", "in", ids_list)])
-        if u_path.exists()
-        else pd.DataFrame()
-    )
-    t_df = (
-        pd.read_parquet(t_path, filters=[("understat_player_id", "in", ids_list)])
-        if t_path.exists()
-        else pd.DataFrame()
-    )
-    return u_df, t_df
+    c_path = PROCESSED_DIR / "player_competitions_clutch_360.parquet"
+    s_path = PROCESSED_DIR / "player_teammate_synergy_360.parquet"
+
+    u_df = pd.read_parquet(u_path, filters=[("understat_player_id", "in", ids_list)]) if u_path.exists() else pd.DataFrame()
+    t_df = pd.read_parquet(t_path, filters=[("understat_player_id", "in", ids_list)]) if t_path.exists() else pd.DataFrame()
+    c_df = pd.read_parquet(c_path, filters=[("understat_player_id", "in", ids_list)]) if c_path.exists() else pd.DataFrame()
+    s_df = pd.read_parquet(s_path, filters=[("player_id", "in", us_str_ids)]) if s_path.exists() else pd.DataFrame()
+    return u_df, t_df, c_df, s_df
 
 
-def _summarize_player_career_tiers(t_sub: pd.DataFrame) -> dict[str, float]:
-    """Compute minutes-weighted career npG+A/90 rates across Tiers A, B, C, D, E."""
-    if t_sub.empty:
-        return {k: np.nan for k in ("A", "B", "C", "D", "E", "AB", "flat_track", "bg_share")}
-    out: dict[str, float] = {}
-    for t in ("A", "B", "C", "D", "E"):
-        m_t = float(t_sub[f"minutes_vs_{t}"].sum())
-        ga_t = float(t_sub[f"npg_a_vs_{t}"].sum())
-        out[t] = (ga_t * 90.0 / m_t) if m_t > 0 else np.nan
-    m_ab = float(t_sub["minutes_vs_AB"].sum())
-    ga_ab = float((t_sub["npg_a_vs_A"] + t_sub["npg_a_vs_B"]).sum())
-    ga_dom = float(
-        (t_sub["npg_a_vs_A"] + t_sub["npg_a_vs_B"] + t_sub["npg_a_vs_C"] + t_sub["npg_a_vs_D"]).sum()
+@st.cache_data(show_spinner=False)
+def load_club_fit_player_catalog(cache_version: str) -> pd.DataFrame:
+    """Read compact deduplicated player list from player_club_fit_matrix.parquet (< 25 KB)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "player_club_fit_matrix.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    df = pd.read_parquet(
+        fpath,
+        columns=["player_id", "player", "primary_position", "current_team_name", "origin_league"],
     )
-    out["AB"] = (ga_ab * 90.0 / m_ab) if m_ab > 0 else np.nan
-    out["bg_share"] = (ga_ab / ga_dom * 100.0) if ga_dom > 0 else np.nan
-    out["flat_track"] = (out["D"] / out["AB"]) if (pd.notna(out["D"]) and pd.notna(out["AB"]) and out["AB"] > 1e-4) else np.nan
+    return df.drop_duplicates("player_id").sort_values("player").reset_index(drop=True)
+
+
+@st.cache_data(show_spinner=False)
+def load_club_fit_slice(player_id: int, window_label: str, cache_version: str) -> pd.DataFrame:
+    """Predicate-pushdown read of club fit rows for a single player and time window."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "player_club_fit_matrix.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    return pd.read_parquet(
+        fpath,
+        filters=[("player_id", "=", int(player_id)), ("window_label", "=", str(window_label))],
+    )
+
+
+def _summarize_separated_opponents(t_sub: pd.DataFrame, c_sub: pd.DataFrame) -> dict[str, float]:
+    """Compute minutes-weighted career npG+A/90 strictly separated across Top 5, 6–10, 11–15, 16–20."""
+    out: dict[str, float] = {k: np.nan for k in ("top5", "6_10", "11_15", "16_20", "weak_ratio")}
+    if not t_sub.empty:
+        for t_col, k_out in [("A", "top5"), ("B", "6_10"), ("C", "11_15"), ("D", "16_20")]:
+            m_col = f"minutes_vs_{t_col}"
+            g_col = f"npg_a_vs_{t_col}"
+            if m_col in t_sub.columns and g_col in t_sub.columns:
+                m_sum = float(t_sub[m_col].fillna(0).sum())
+                g_sum = float(t_sub[g_col].fillna(0).sum())
+                out[k_out] = (g_sum * 90.0 / m_sum) if m_sum > 0 else np.nan
+    elif not c_sub.empty:
+        for k_out in ("top5", "6_10", "11_15", "16_20"):
+            m_col = f"minutes_vs_{k_out}"
+            r_col = f"npg_a_90_vs_{k_out}"
+            if m_col in c_sub.columns and r_col in c_sub.columns:
+                valid = c_sub[[m_col, r_col]].dropna()
+                m_sum = float(valid[m_col].sum())
+                out[k_out] = float((valid[m_col] * valid[r_col]).sum() / m_sum) if m_sum > 0 else np.nan
+    if pd.notna(out["top5"]) and pd.notna(out["16_20"]) and out["top5"] > 1e-4:
+        out["weak_ratio"] = out["16_20"] / out["top5"]
+    return out
+
+
+def _summarize_tournaments(c_sub: pd.DataFrame) -> dict[str, float]:
+    """Compute minutes-weighted G+A/90 across strictly separated competitions."""
+    keys = ["liga", "ucl_group", "ucl_ko", "uel_uecl", "domestic_cup", "supercup"]
+    out: dict[str, float] = {k: 0.0 for k in keys}
+    out["hierarchy"] = 0.0
+    if c_sub.empty:
+        return out
+    for k in keys:
+        m_col = f"minutes_{k}"
+        g_col = f"ga_{k}"
+        if m_col in c_sub.columns and g_col in c_sub.columns:
+            m_sum = float(c_sub[m_col].fillna(0).sum())
+            g_sum = float(c_sub[g_col].fillna(0).sum())
+            out[k] = (g_sum * 90.0 / m_sum) if m_sum > 0 else 0.0
+    if "tournament_hierarchy_ga_90" in c_sub.columns:
+        valid_h = c_sub["tournament_hierarchy_ga_90"].dropna()
+        out["hierarchy"] = float(valid_h.mean()) if len(valid_h) > 0 else 0.0
     return out
 
 
@@ -129,15 +181,17 @@ def render_player_universal_2002_2026_block(
     cache_version: str,
     lang: str = "es",
 ) -> None:
-    """Render Universal 2002–2026 History, Role Decoupling, Tier A–E Splits, Clash Zones & On-Off Resilience."""
+    """Render Universal 2002–2026 History, Separated Opponents & Tournaments, Clutch >=75', Synergy & Zones."""
     ids_tuple = (int(pid1), int(pid2)) if (is_duel and pid2 is not None) else (int(pid1),)
-    u_all, t_all = load_universal_player_slice(ids_tuple, cache_version)
+    u_all, t_all, c_all, s_all = load_universal_player_slice(ids_tuple, cache_version)
 
     dz_df = analytics.get("duel_zones", pd.DataFrame())
     ro_df = analytics.get("resilience", pd.DataFrame())
 
     u1 = u_all[u_all["understat_player_id"] == int(pid1)].sort_values("season_start_year") if not u_all.empty else pd.DataFrame()
     t1 = t_all[t_all["understat_player_id"] == int(pid1)].sort_values("season_start_year") if not t_all.empty else pd.DataFrame()
+    c1 = c_all[c_all["understat_player_id"] == int(pid1)].sort_values("season_start_year") if not c_all.empty else pd.DataFrame()
+    s1 = s_all[s_all["player_id"] == f"US_{int(pid1)}"].sort_values("season_start_year", ascending=False) if not s_all.empty else pd.DataFrame()
     dz1 = dz_df[dz_df["understat_player_id"] == int(pid1)] if not dz_df.empty else pd.DataFrame()
     ro1 = ro_df[ro_df["understat_player_id"] == int(pid1)] if not ro_df.empty else pd.DataFrame()
 
@@ -154,24 +208,31 @@ def render_player_universal_2002_2026_block(
     role1 = str(use1["tactical_role"].mode().iloc[0])
     w_fin1 = float(use1["finishing_weight"].iloc[0]) * 100.0
     w_cre1 = float(use1["playmaking_weight"].iloc[0]) * 100.0
-    tiers1 = _summarize_player_career_tiers(t1)
 
-    # KPI Row: Role-Adaptive Decoupling + On-Off Resilience
+    opp1 = _summarize_separated_opponents(t1, c1)
+    tourn1 = _summarize_tournaments(c1)
+
+    avail_pct = float(c1["availability_pct"].dropna().mean()) if (not c1.empty and "availability_pct" in c1.columns and c1["availability_pct"].notna().any()) else np.nan
+    cons_idx = float(c1["consistency_index"].dropna().mean()) if (not c1.empty and "consistency_index" in c1.columns and c1["consistency_index"].notna().any()) else np.nan
+    clutch_g = int(c1["clutch_goals_75plus"].fillna(0).sum()) if (not c1.empty and "clutch_goals_75plus" in c1.columns) else 0
+    clutch_a = int(c1["clutch_assists_75plus"].fillna(0).sum()) if (not c1.empty and "clutch_assists_75plus" in c1.columns) else 0
+    pts_won = float(c1["points_won_estimate"].fillna(0).sum()) if (not c1.empty and "points_won_estimate" in c1.columns) else 0.0
+    adapt_idx = float(s1["ecosystem_adaptability_index"].dropna().iloc[0]) if (not s1.empty and "ecosystem_adaptability_index" in s1.columns and s1["ecosystem_adaptability_index"].notna().any()) else np.nan
+    styles_tested = int(s1["styles_tested_count"].dropna().iloc[0]) if (not s1.empty and "styles_tested_count" in s1.columns and s1["styles_tested_count"].notna().any()) else 0
+
     r1_row = ro1.iloc[0] if len(ro1) > 0 else None
     onoff_str = f"{float(r1_row['on_off_ppg_delta']):+.2f}" if r1_row is not None and pd.notna(r1_row["on_off_ppg_delta"]) else "—"
     onoff_sub = (
-        f"ON {int(r1_row['on_games'])} / OFF {int(r1_row['off_games'])}"
+        f"Con él: {int(r1_row['on_games'])} PJ · Sin él: {int(r1_row['off_games'])}"
         if r1_row is not None and pd.notna(r1_row["on_games"])
-        else tx("Muestra On-Off < 4/4", "On-Off sample < 4/4", lang)
+        else tx("Muestra On-Off insuficiente", "Insufficient On-Off sample", lang)
     )
-    cong_str = f"{float(r1_row['congestion_delta']):+.2f}" if r1_row is not None and pd.notna(r1_row["congestion_delta"]) else "—"
-    inj_str = f"{float(r1_row['post_injury_recovery_delta']):+.2f}" if r1_row is not None and pd.notna(r1_row["post_injury_recovery_delta"]) else "—"
-    inj_spells = int(r1_row["injury_absence_spells"]) if r1_row is not None and pd.notna(r1_row["injury_absence_spells"]) else 0
 
+    # Top 5 Executive KPI Cards
     k1, k2, k3, k4, k5 = st.columns(5)
     with k1:
         render_kpi_card(
-            tx("Finalización vs. Creación", "Finishing vs. Playmaking", lang),
+            tx("Definición vs. Creación", "Finishing vs. Playmaking", lang),
             f"{fin1:.1f} / {play1:.1f}",
             f"{role1} ({w_fin1:.0f}/{w_cre1:.0f}) · {rw1:.1f}/100",
             "primary",
@@ -179,38 +240,38 @@ def render_player_universal_2002_2026_block(
         )
     with k2:
         render_kpi_card(
-            tx("Cobertura Histórica", "Historical Span", lang),
-            f"{int(u1['season_start_year'].min())}–{int(u1['season_start_year'].max())+1}",
-            f"{len(u1)} {tx('temp.', 'seasons', lang)} · {int(u1['goals'].sum())}G + {int(u1['assists'].sum())}A",
+            tx("Disponibilidad / Consistencia", "Availability / Consistency", lang),
+            f"{avail_pct:.1f}%" if pd.notna(avail_pct) else "—",
+            f"{tx('Consistencia', 'Consistency', lang)}: {cons_idx:.1f}/100" if pd.notna(cons_idx) else tx("Sin datos de jornada", "No matchday series", lang),
             "home",
             theme=theme,
         )
     with k3:
         render_kpi_card(
-            tx("Team Carry (On-Off PPG)", "Team Carry (On-Off PPG)", lang),
-            onoff_str,
-            onoff_sub,
+            tx("Momentos Clave >=75' (G+A)", "Clutch >=75' (G+A)", lang),
+            f"{clutch_g}G + {clutch_a}A",
+            f"{tx('Puntos ganados est.', 'Est. points won', lang)}: +{pts_won:.1f}",
             "model",
             theme=theme,
         )
     with k4:
         render_kpi_card(
-            tx("Fatiga (<=3d vs >=6d)", "Fatigue Decay (<=3d)", lang),
-            cong_str,
-            tx("Δ npG+A/90 en congestión", "Δ npG+A/90 short rest", lang),
+            tx("Impacto en Equipo (On-Off)", "Team Impact (On-Off PPG)", lang),
+            onoff_str,
+            onoff_sub,
             "away",
             theme=theme,
         )
     with k5:
         render_kpi_card(
-            tx("Post-Lesión (5 part.)", "Post-Injury (5 games)", lang),
-            inj_str,
-            f"{inj_spells} {tx('ausencias >=4 part.', 'absences >=4 gms', lang)}",
+            tx("Adaptabilidad entre Sistemas", "System Adaptability", lang),
+            f"{adapt_idx:.1f}/100" if pd.notna(adapt_idx) else "—",
+            f"{styles_tested} {tx('estilos de club probados', 'club styles tested', lang)}",
             "danger",
             theme=theme,
         )
 
-    # Chart 1: Universal 2002–2026 Career Timeline (+ Duel 1v1 or Optical Comparison + Finishing/Playmaking bars)
+    # Chart 1: Universal 2002–2026 Career Timeline
     col_u1, col_u2 = st.columns([1.85, 1.0])
     with col_u1:
         render_chart_header(
@@ -225,7 +286,7 @@ def render_player_universal_2002_2026_block(
                 x=u1["season_label"].astype(str),
                 y=u1["universal_facts_zscore"],
                 mode="lines+markers",
-                name=f"{p1_name} — {tx('Hechos Universales (2002–2026)', 'Universal Facts (2002–2026)', lang)}",
+                name=f"{p1_name} — {tx('Índice Histórico (2002–2026)', 'Historical Index (2002–2026)', lang)}",
                 line={"color": theme["home"], "width": 2.8},
                 marker={"size": 8},
                 customdata=np.stack(
@@ -240,8 +301,8 @@ def render_player_universal_2002_2026_block(
                 ),
                 hovertemplate=(
                     "<b>%{x}</b> · %{customdata[0]}<br>"
-                    "Universal Z: %{y:+.2f} · %{customdata[1]}G + %{customdata[2]}A<br>"
-                    "Fin: %{customdata[3]} · Play: %{customdata[4]}<extra></extra>"
+                    "Z Histórico: %{y:+.2f} · %{customdata[1]}G + %{customdata[2]}A<br>"
+                    "Def: %{customdata[3]} · Creac: %{customdata[4]}<extra></extra>"
                 ),
             )
         )
@@ -253,7 +314,7 @@ def render_player_universal_2002_2026_block(
                         x=u2["season_label"].astype(str),
                         y=u2["universal_facts_zscore"],
                         mode="lines+markers",
-                        name=f"{p2_name} — {tx('Hechos Universales (2002–2026)', 'Universal Facts (2002–2026)', lang)}",
+                        name=f"{p2_name} — {tx('Índice Histórico (2002–2026)', 'Historical Index (2002–2026)', lang)}",
                         line={"color": theme["away"], "width": 2.8},
                         marker={"size": 8},
                     )
@@ -272,93 +333,86 @@ def render_player_universal_2002_2026_block(
                     )
                 )
         fig_u.add_hline(y=0.0, line_dash="dot", line_color=theme["border"])
-        fig_u.update_xaxes(title_text=tx("Temporada (YYYY/YYYY+1)", "Season (YYYY/YYYY+1)", lang))
-        fig_u.update_yaxes(title_text=tx("Z-Score Calibrado (Opta/Elo)", "Calibrated Z-Score (Opta/Elo)", lang))
-        apply_stadium_plotly_layout(fig_u, theme, height=400)
-        st.plotly_chart(fig_u, width="stretch")
+        fig_u.update_xaxes(title_text=tx("Temporada", "Season", lang))
+        fig_u.update_yaxes(title_text=tx("Índice de Impacto por Posición (Z-Score)", "Positional Impact Index (Z-Score)", lang))
+        apply_stadium_plotly_layout(fig_u, theme, height=390)
+        st.plotly_chart(fig_u, width="stretch", config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tr("v2.fin_vs_play_why", lang),
             what_it_does=tr("v2.fin_vs_play_what", lang),
-            key_finding=tr(
-                "v2.fin_vs_play_find",
-                lang,
-                p1=p1_name,
-                fin=fin1,
-                play=play1,
-                rw=rw1,
-                role=role1,
-                n_seasons=len(u1),
-            ),
+            key_finding=tr("v2.fin_vs_play_find", lang, p1=p1_name, fin=fin1, play=play1, rw=rw1, role=role1, n_seasons=len(u1)),
             theme=theme,
             lang=lang,
         )
 
     with col_u2:
-        # Role-Adaptive Finishing vs Playmaking comparison
         render_dual_explainer(
             simple_md=tx(
-                f"La escala **Universal (2002–2026)** evalúa toda la carrera con hechos observables (`npG`, penaltis, asistencias, clutch y producción ante Clase A+B), evitando castigar temporadas previas a 2014 donde el `xG` es estrictamente `NaN`.\n\n"
-                f"**Desacoplamiento ({role1}):** Finalización = **{fin1:.1f}/100** · Creación = **{play1:.1f}/100** · Score Adaptativo = **{rw1:.1f}/100**.",
-                f"The **Universal (2002–2026)** scale evaluates full careers using observable facts (`npG`, penalties, assists, clutch, and Tier A+B rate), avoiding anachronism prior to 2014 where `xG` stays strictly `NaN`.\n\n"
-                f"**Role Decoupling ({role1}):** Finishing = **{fin1:.1f}/100** · Playmaking = **{play1:.1f}/100** · Role Score = **{rw1:.1f}/100**.",
+                f"La escala **Histórica (2002–2026)** mide toda la carrera con hechos reales (goles sin penalti, asistencias, goles/asistencias desde el minuto 75 y rendimiento ante rivales Top 5) sin inventar datos previos a 2014.\n\n"
+                f"**Rol ({role1}):** Definición = **{fin1:.1f}/100** · Creación = **{play1:.1f}/100** · Nota de Rol = **{rw1:.1f}/100**.",
+                f"The **Historical (2002–2026)** scale evaluates full careers with real facts (non-penalty goals, assists, 75'+ clutch plays, and Top-5 opponent rates) without inventing pre-2014 optical data.\n\n"
+                f"**Role ({role1}):** Finishing = **{fin1:.1f}/100** · Playmaking = **{play1:.1f}/100** · Role Score = **{rw1:.1f}/100**.",
                 lang,
             ),
             tech_md=tx(
-                f"Suavizado bayesiano con `prior_minutes = 600` y calibración `opta_elo_league_factor`. Pesos adaptativos: `{w_fin1:.0f}%` Finalización / `{w_cre1:.0f}%` Creación.",
-                f"Bayesian smoothing (`prior_minutes = 600`) scaled by `opta_elo_league_factor`. Adaptive role weights: `{w_fin1:.0f}%` Finishing / `{w_cre1:.0f}%` Playmaking.",
+                f"Percentiles calculados estrictamente dentro de `(temporada, posición)` con solidez defensiva real para porteros y defensas (`team_ga_90`, `clean_sheet_rate`) y suavizado bayesiano (`prior_minutes = 600`).",
+                f"Percentiles computed strictly inside `(season, position)` with real defensive solidity for GKs/DFs (`team_ga_90`, `clean_sheet_rate`) and Bayesian smoothing (`prior_minutes = 600`).",
                 lang,
             ),
             latex_formula=r"S_{\text{role}} = w_{\text{fin}} \cdot \text{Finishing}_{0-100} + w_{\text{cre}} \cdot \text{Playmaking}_{0-100}",
             lang=lang,
         )
 
-    # Chart 2 & Chart 3 side by side: Opponent Tiers (Clase A–E) + Clash Zones (Tercios + Biomecánica)
-    col_tier, col_zone = st.columns(2)
-    with col_tier:
+    # Chart 2 & Chart 3 side-by-side: Separated Opponent Tiers (Top 5, 6-10, 11-15, 16-20) + Separated Tournaments
+    col_opp, col_trn = st.columns(2)
+    with col_opp:
         render_chart_header(
             conclusion_title=tr("v2.tiers_title", lang),
             subtitle=tr("v2.tiers_sub", lang),
             kicker=tr("v2.tiers_kicker", lang),
             theme=theme,
         )
-        tier_labels = [
-            tx("Clase A (Top 25%)", "Tier A (Top 25%)", lang),
-            tx("Clase B (25–50%)", "Tier B (25–50%)", lang),
-            tx("Clase C (50–75%)", "Tier C (50–75%)", lang),
-            tx("Clase D (>75%)", "Tier D (>75%)", lang),
-            tx("Clase E (UEFA/Copas)", "Tier E (UEFA/Cups)", lang),
+        opp_labels = [
+            tx("Top 5 (<=25%)", "Top 5 (<=25%)", lang),
+            tx("Puestos 6–10", "Ranks 6–10", lang),
+            tx("Puestos 11–15", "Ranks 11–15", lang),
+            tx("Puestos 16–20", "Ranks 16–20", lang),
         ]
-        tier_keys = ["A", "B", "C", "D", "E"]
+        opp_keys = ["top5", "6_10", "11_15", "16_20"]
+        y_opp1 = [float(opp1[k]) if pd.notna(opp1[k]) else 0.0 for k in opp_keys]
+
         fig_t = go.Figure()
-        y1 = [float(tiers1[k]) if pd.notna(tiers1[k]) else 0.0 for k in tier_keys]
         fig_t.add_trace(
             go.Bar(
-                x=tier_labels,
-                y=y1,
+                x=opp_labels,
+                y=y_opp1,
                 name=p1_name,
                 marker={"color": theme["home"]},
-                text=[f"{v:.2f}" for v in y1],
+                text=[f"{v:.2f}" for v in y_opp1],
                 textposition="outside",
+                hovertemplate="%{x}: <b>%{y:.2f} npG+A/90</b><extra></extra>",
             )
         )
-        if is_duel and pid2 is not None and not t_all.empty:
-            t2 = t_all[t_all["understat_player_id"] == int(pid2)]
-            tiers2 = _summarize_player_career_tiers(t2)
-            y2 = [float(tiers2[k]) if pd.notna(tiers2[k]) else 0.0 for k in tier_keys]
+        if is_duel and pid2 is not None:
+            t2 = t_all[t_all["understat_player_id"] == int(pid2)] if not t_all.empty else pd.DataFrame()
+            c2 = c_all[c_all["understat_player_id"] == int(pid2)] if not c_all.empty else pd.DataFrame()
+            opp2 = _summarize_separated_opponents(t2, c2)
+            y_opp2 = [float(opp2[k]) if pd.notna(opp2[k]) else 0.0 for k in opp_keys]
             fig_t.add_trace(
                 go.Bar(
-                    x=tier_labels,
-                    y=y2,
+                    x=opp_labels,
+                    y=y_opp2,
                     name=str(p2_name),
                     marker={"color": theme["away"]},
-                    text=[f"{v:.2f}" for v in y2],
+                    text=[f"{v:.2f}" for v in y_opp2],
                     textposition="outside",
+                    hovertemplate="%{x}: <b>%{y:.2f} npG+A/90</b><extra></extra>",
                 )
             )
             fig_t.update_layout(barmode="group")
-        fig_t.update_yaxes(title_text="npG + Assists / 90 min")
+        fig_t.update_yaxes(title_text="npG + Asist. / 90 min")
         apply_stadium_plotly_layout(fig_t, theme, height=380)
-        st.plotly_chart(fig_t, width="stretch")
+        st.plotly_chart(fig_t, width="stretch", config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tr("v2.tiers_why", lang),
             what_it_does=tr("v2.tiers_what", lang),
@@ -366,14 +420,80 @@ def render_player_universal_2002_2026_block(
                 "v2.tiers_find",
                 lang,
                 p1=p1_name,
-                r_ab=float(tiers1["AB"]) if pd.notna(tiers1["AB"]) else 0.0,
-                r_e=float(tiers1["E"]) if pd.notna(tiers1["E"]) else 0.0,
-                ft=float(tiers1["flat_track"]) if pd.notna(tiers1["flat_track"]) else 1.0,
+                r_top5=float(opp1["top5"]) if pd.notna(opp1["top5"]) else 0.0,
+                r_1620=float(opp1["16_20"]) if pd.notna(opp1["16_20"]) else 0.0,
+                ratio=float(opp1["weak_ratio"]) if pd.notna(opp1["weak_ratio"]) else 1.0,
             ),
             theme=theme,
             lang=lang,
         )
 
+    with col_trn:
+        render_chart_header(
+            conclusion_title=tr("v2.tourn_title", lang),
+            subtitle=tr("v2.tourn_sub", lang),
+            kicker=tr("v2.tourn_kicker", lang),
+            theme=theme,
+        )
+        trn_labels = [
+            tx("Liga Doméstica", "Domestic League", lang),
+            tx("UCL Grupos/Liga", "UCL Group/League", lang),
+            tx("UCL Eliminatorias", "UCL Knockouts", lang),
+            tx("Europa / Conf.", "Europa / Conf.", lang),
+            tx("Copas Nacionales", "Domestic Cups", lang),
+            tx("Supercopas", "Supercups", lang),
+        ]
+        trn_keys = ["liga", "ucl_group", "ucl_ko", "uel_uecl", "domestic_cup", "supercup"]
+        y_trn1 = [float(tourn1[k]) for k in trn_keys]
+
+        fig_trn = go.Figure()
+        fig_trn.add_trace(
+            go.Bar(
+                x=trn_labels,
+                y=y_trn1,
+                name=p1_name,
+                marker={"color": [theme["primary"], theme["away"], theme["model"], theme["home"], theme["benchmark"], theme["danger"]]},
+                text=[f"{v:.2f}" for v in y_trn1],
+                textposition="outside",
+                hovertemplate="%{x}: <b>%{y:.2f} G+A/90</b><extra></extra>",
+            )
+        )
+        if is_duel and pid2 is not None and not c_all.empty:
+            c2 = c_all[c_all["understat_player_id"] == int(pid2)]
+            tourn2 = _summarize_tournaments(c2)
+            y_trn2 = [float(tourn2[k]) for k in trn_keys]
+            fig_trn.add_trace(
+                go.Bar(
+                    x=trn_labels,
+                    y=y_trn2,
+                    name=str(p2_name),
+                    marker={"color": theme["away"]},
+                    text=[f"{v:.2f}" for v in y_trn2],
+                    textposition="outside",
+                    hovertemplate="%{x}: <b>%{y:.2f} G+A/90</b><extra></extra>",
+                )
+            )
+            fig_trn.update_layout(barmode="group")
+        fig_trn.update_yaxes(title_text="Goles + Asist. / 90 min")
+        apply_stadium_plotly_layout(fig_trn, theme, height=380)
+        st.plotly_chart(fig_trn, width="stretch", config=PLOTLY_CONFIG)
+        render_chart_guide(
+            why_chart=tr("v2.tourn_why", lang),
+            what_it_does=tr("v2.tourn_what", lang),
+            key_finding=tr(
+                "v2.tourn_find",
+                lang,
+                p1=p1_name,
+                ucl_ko=float(tourn1["ucl_ko"]),
+                liga=float(tourn1["liga"]),
+                hier=float(tourn1["hierarchy"]),
+            ),
+            theme=theme,
+            lang=lang,
+        )
+
+    # Chart 4: Pitch-Third Zones + Teammate Ecosystem Synergy
+    col_zone, col_syn = st.columns([1.05, 1.35])
     with col_zone:
         render_chart_header(
             conclusion_title=tr("v2.zones_title", lang),
@@ -395,77 +515,83 @@ def render_player_universal_2002_2026_block(
             m_vals = [float(pz[1]["mid_third_share"]) * 100.0 for pz in players_z]
             a_vals = [float(pz[1]["att_third_share"]) * 100.0 for pz in players_z]
 
-            fig_z.add_trace(go.Bar(y=names_z, x=d_vals, orientation="h", name=tx("Tercio Defensivo", "Defensive 3rd", lang), marker={"color": theme["away"]}, text=[f"{v:.0f}%" for v in d_vals], textposition="inside"))
-            fig_z.add_trace(go.Bar(y=names_z, x=m_vals, orientation="h", name=tx("Zona Creación (Medio)", "Middle 3rd", lang), marker={"color": theme["model"]}, text=[f"{v:.0f}%" for v in m_vals], textposition="inside"))
-            fig_z.add_trace(go.Bar(y=names_z, x=a_vals, orientation="h", name=tx("Último Tercio / Área", "Attacking 3rd", lang), marker={"color": theme["home"]}, text=[f"{v:.0f}%" for v in a_vals], textposition="inside"))
+            fig_z.add_trace(go.Bar(y=names_z, x=d_vals, orientation="h", name=tx("Tercio Defensivo", "Defensive 3rd", lang), marker={"color": theme["away"]}, text=[f"{v:.1f}%" for v in d_vals], textposition="inside"))
+            fig_z.add_trace(go.Bar(y=names_z, x=m_vals, orientation="h", name=tx("Zona Creación", "Middle 3rd", lang), marker={"color": theme["model"]}, text=[f"{v:.1f}%" for v in m_vals], textposition="inside"))
+            fig_z.add_trace(go.Bar(y=names_z, x=a_vals, orientation="h", name=tx("Último Tercio", "Attacking 3rd", lang), marker={"color": theme["home"]}, text=[f"{v:.1f}%" for v in a_vals], textposition="inside"))
             fig_z.update_layout(barmode="stack")
-            fig_z.update_xaxes(title_text=tx("% Actividad por Tercio del Campo", "% Activity by Pitch Third", lang), range=[0, 102])
+            fig_z.update_xaxes(title_text=tx("% Actividad por Zona", "% Activity by Third", lang), range=[0, 102])
             att_pct = float(zrow["att_third_share"]) * 100.0
             box_pct = float(zrow["box_touch_share"]) * 100.0
-            fld90 = float(zrow["fouls_won_danger_90"])
             duel90 = float(zrow["duels_won_90"])
         else:
-            fig_z.add_trace(go.Bar(y=[p1_name], x=[0.0], orientation="h", name=tx("Sin cobertura zonal", "No zone coverage", lang), marker={"color": theme["benchmark"]}))
-            att_pct, box_pct, fld90, duel90 = 0.0, 0.0, 0.0, 0.0
+            fig_z.add_trace(go.Bar(y=[p1_name], x=[0.0], orientation="h", name=tx("Sin datos zonales", "No zone data", lang), marker={"color": theme["benchmark"]}))
+            att_pct, box_pct, duel90 = 0.0, 0.0, 0.0
 
-        apply_stadium_plotly_layout(fig_z, theme, height=380)
-        st.plotly_chart(fig_z, width="stretch")
+        apply_stadium_plotly_layout(fig_z, theme, height=340)
+        st.plotly_chart(fig_z, width="stretch", config=PLOTLY_CONFIG)
         render_chart_guide(
             why_chart=tr("v2.zones_why", lang),
             what_it_does=tr("v2.zones_what", lang),
-            key_finding=tr("v2.zones_find", lang, p1=p1_name, att=att_pct, box=box_pct, fld=fld90, duels=duel90),
+            key_finding=tr("v2.zones_find", lang, p1=p1_name, att=att_pct, box=box_pct, duels=duel90),
             theme=theme,
             lang=lang,
         )
 
-    # Biomechanical Evolution callout (ESD 2007–2016) if present
-    if len(dz1) > 0 and pd.notna(dz1.iloc[0].get("bio_pace_peak")):
-        zr = dz1.iloc[0]
-        bio_body = tx(
-            f"Período ESD {int(zr['bio_first_year'])}–{int(zr['bio_last_year'])} · "
-            f"Ritmo pico: {float(zr['bio_pace_peak']):.1f} (Δ {float(zr['bio_pace_delta']):+.1f}) · "
-            f"Regate pico: {float(zr['bio_dribbling_peak']):.1f} (Δ {float(zr['bio_dribbling_delta']):+.1f}) · "
-            f"Remate pico: {float(zr['bio_finishing_peak']):.1f} (Δ {float(zr['bio_finishing_delta']):+.1f}) · "
-            f"Resistencia pico: {float(zr['bio_stamina_peak']):.1f} (Δ {float(zr['bio_stamina_delta']):+.1f}).",
-            f"ESD Window {int(zr['bio_first_year'])}–{int(zr['bio_last_year'])} · "
-            f"Pace peak: {float(zr['bio_pace_peak']):.1f} (Δ {float(zr['bio_pace_delta']):+.1f}) · "
-            f"Dribbling peak: {float(zr['bio_dribbling_peak']):.1f} (Δ {float(zr['bio_dribbling_delta']):+.1f}) · "
-            f"Finishing peak: {float(zr['bio_finishing_peak']):.1f} (Δ {float(zr['bio_finishing_delta']):+.1f}) · "
-            f"Stamina peak: {float(zr['bio_stamina_peak']):.1f} (Δ {float(zr['bio_stamina_delta']):+.1f}).",
-            lang,
-        )
-        render_callout_box(
-            tx("Evolución Biomecánica Histórica (2007–2016 · European Soccer Database)", "Historical Biomechanical Evolution (2007–2016 · European Soccer Database)", lang),
-            bio_body,
-            tone="accent",
+    with col_syn:
+        render_chart_header(
+            conclusion_title=tx(f"Ecosistema de Compañeros Top-5 y Adaptabilidad ({p1_name})", f"Top-5 Teammate Ecosystem & Adaptability ({p1_name})", lang),
+            subtitle=tx("Socios con más minutos compartidos en cancha y nivel creativo del entorno.", "Partners with most shared minutes on the pitch and supporting creativity level.", lang),
+            kicker=tx("SINERGIA DE COMPAÑEROS", "TEAMMATE SYNERGY"),
             theme=theme,
         )
+        if not s1.empty:
+            s_top = s1.head(8)
+            syn_tbl = pd.DataFrame(
+                {
+                    tx("Temporada", "Season", lang): s_top["season_label"].astype(str),
+                    tx("Club", "Club", lang): s_top["team_name"].astype(str),
+                    tx("Estilo Club", "Club Style", lang): s_top["club_style_label"].astype(object).fillna("—").astype(str),
+                    tx("xA/90 Socios", "Partners xA/90", lang): s_top["teammate_avg_xa_90"],
+                    tx("Top-5 Socios (Minutos)", "Top-5 Partners (Minutes)", lang): s_top["top5_partners"].astype(object).fillna("—").astype(str),
+                }
+            )
+            render_centered_table(syn_tbl, max_chars=46, download_filename=f"synergy_{pid1}.csv", download_key=f"dl_syn_{pid1}", theme=theme, lang=lang)
+            render_table_legend(
+                [
+                    (tx("Top-5 Socios", "Top-5 Partners", lang), tx("Compañeros con mayor tiempo compartido en el campo esa temporada.", "Teammates with most shared minutes on pitch that season.", lang)),
+                    (tx("xA/90 Socios", "Partners xA/90", lang), tx("Promedio de asistencias esperadas/90 del entorno de compañeros.", "Average expected assists/90 of the surrounding teammates.", lang)),
+                ],
+                theme=theme,
+                lang=lang,
+            )
+        else:
+            st.info(tx("Sin registros de minutos compartidos para este jugador.", "No shared-minute synergy records for this player.", lang))
 
-    # Full 2002–2026 Universal Season Table (with strict NaN/— pre-2014 optical columns)
+    # Full 2002–2026 Universal Season Table
     u_show = u1.sort_values("season_start_year", ascending=False).copy()
+    tier_col = "performance_band_v7" if "performance_band_v7" in u_show.columns else "global_tier"
     tbl_u = pd.DataFrame(
         {
             tx("Temporada", "Season", lang): u_show["season_label"].astype(str),
-            tx("Edad", "Age", lang): [f"{a:.1f}" if pd.notna(a) else "—" for a in u_show["age_at_season_peak"]],
+            tx("Edad", "Age", lang): u_show["age_at_season_peak"],
             tx("Club", "Club", lang): u_show["club"].astype(str),
             tx("Liga", "League", lang): u_show["league_code"].astype(str),
             tx("Rol", "Role", lang): u_show["tactical_role"].astype(str),
             "Min": u_show["minutes"].astype(int),
             "G/npG/A": [f"{int(g)}/{int(n)}/{int(a)}" for g, n, a in zip(u_show["goals"], u_show["np_goals"], u_show["assists"])],
-            "Fin/Play": [f"{f:.0f}/{p:.0f}" for f, p in zip(u_show["finishing_score_0_100"].fillna(0), u_show["playmaking_score_0_100"].fillna(0))],
-            tx("Role Score", "Role Score", lang): u_show["role_weighted_score"].round(1),
-            "Univ. Z": u_show["universal_facts_zscore"].round(2),
-            "Opt. Z": u_show["optical_modern_zscore"].round(2),
-            "vs A+B/90": u_show["rate_vs_AB_90"].round(2),
-            "Flat-Track": u_show["flat_track_index"].round(2),
+            tx("Nivel Pos.", "Pos. Tier", lang): u_show[tier_col].astype(str) if tier_col in u_show.columns else "—",
+            "Def/Creac": [f"{f:.0f}/{p:.0f}" for f, p in zip(u_show["finishing_score_0_100"].fillna(0), u_show["playmaking_score_0_100"].fillna(0))],
+            tx("Nota Rol", "Role Score", lang): u_show["role_weighted_score"],
+            "Z Hist.": u_show["universal_facts_zscore"],
+            "Z Ópt.": u_show["optical_modern_zscore"],
         }
     )
     render_centered_table(tbl_u, max_chars=28, download_filename=f"universal_{pid1}_2002_2026.csv", download_key=f"dl_univ_{pid1}", theme=theme, lang=lang)
     render_table_legend(
         [
-            ("Opt. Z", tx("Estrictamente NaN (—) antes de 2014/2015 (regla anti-anacronismo).", "Strictly NaN (—) prior to 2014/2015 (anti-anachronism rule).", lang)),
-            ("Fin/Play", tx("Sub-índices desacoplados 0–100 de Finalización Pura y Creación.", "Decoupled 0–100 sub-scores for Pure Finishing and Playmaking.", lang)),
-            ("Flat-Track", tx("Cociente tasa ante Clase D / tasa ante Clase A+B.", "Ratio of rate vs Tier D / rate vs Tier A+B.", lang)),
+            ("Z Ópt.", tx("En blanco (—) antes de 2014/2015 para evitar datos inventados.", "Blank (—) prior to 2014/2015 to prevent anachronistic estimation.", lang)),
+            (tx("Nivel Pos.", "Pos. Tier", lang), tx("Nivel calculado estrictamente frente a su misma posición y temporada.", "Tier computed strictly within the same position and season.", lang)),
+            ("Def/Creac", tx("Sub-índices 0–100 de Definición Pura y Creación.", "Decoupled 0–100 scores for Finishing and Playmaking.", lang)),
         ],
         theme=theme,
         lang=lang,
@@ -478,43 +604,65 @@ def render_goat_universal_tiers_block(
     cache_version: str,
     lang: str = "es",
 ) -> None:
-    """Render GOAT 2002–2026 Universal + Clase A–E Opponent Tier comparison inside View 7."""
-    goat_id_map = {
+    """Render Legends (GOAT) & Modern Benchmarks breakdown with separated opponents, tournaments & Clutch >=75'."""
+    legend_id_map = {
         "Cristiano Ronaldo": 2371,
         "Lionel Messi": 2097,
         "Robert Lewandowski": 227,
         "Neymar": 2099,
+        "Kylian Mbappé": 3423,
+        "Erling Haaland": 8260,
+        "Jude Bellingham": 8824,
+        "Gareth Bale": 2251,
     }
-    ids_sel = tuple(goat_id_map[g] for g in sel_goats if g in goat_id_map)
-    u_df, t_df = load_universal_player_slice(ids_sel, cache_version)
-    if u_df.empty or t_df.empty:
+    ordered_names = list(dict.fromkeys(list(sel_goats) + ["Kylian Mbappé", "Erling Haaland", "Jude Bellingham", "Gareth Bale"]))
+    ids_sel = tuple(legend_id_map[g] for g in ordered_names if g in legend_id_map)
+    u_df, t_df, c_df, _ = load_universal_player_slice(ids_sel, cache_version)
+    if c_df.empty and t_df.empty:
         return
 
     render_chart_header(
-        conclusion_title=tr("v7.tier_goat_title", lang),
-        subtitle=tr("v7.tier_goat_sub", lang),
-        kicker=tr("v7.tier_goat_kicker", lang),
+        conclusion_title=tx(
+            "Producción frente a Rivales Top 5 vs. 6–10 vs. 16–20 y Eliminatorias de Champions League",
+            "Production vs. Top-5, 6–10, 16–20 Opponents & Champions League Knockouts",
+            lang,
+        ),
+        subtitle=tx(
+            "Comparación justa entre leyendas históricas y referentes modernos (Bellingham 23/24, Mbappé, Haaland y Gareth Bale).",
+            "Fair comparison across all-time icons and modern benchmarks (Bellingham 23/24, Mbappé, Haaland & Gareth Bale).",
+            lang,
+        ),
+        kicker=tx("DESGLOSE POR RIVAL, TORNEO Y MOMENTOS CLAVE", "OPPONENT, TOURNAMENT & CLUTCH BREAKDOWN"),
         theme=theme,
     )
 
     rows = []
-    for gname in sel_goats:
-        uid = goat_id_map.get(gname)
+    for gname in ordered_names:
+        uid = legend_id_map.get(gname)
         if uid is None:
             continue
-        ts = t_df[t_df["understat_player_id"] == uid]
-        us = u_df[u_df["understat_player_id"] == uid]
-        s = _summarize_player_career_tiers(ts)
+        ts = t_df[t_df["understat_player_id"] == uid] if not t_df.empty else pd.DataFrame()
+        cs = c_df[c_df["understat_player_id"] == uid] if not c_df.empty else pd.DataFrame()
+        opp = _summarize_separated_opponents(ts, cs)
+        trn = _summarize_tournaments(cs)
+        cl_g = int(cs["clutch_goals_75plus"].fillna(0).sum()) if (not cs.empty and "clutch_goals_75plus" in cs.columns) else 0
+        cl_a = int(cs["clutch_assists_75plus"].fillna(0).sum()) if (not cs.empty and "clutch_assists_75plus" in cs.columns) else 0
+        fin_g = int(cs["exact_final_goals"].fillna(0).sum()) if (not cs.empty and "exact_final_goals" in cs.columns) else 0
+        fin_a = int(cs["exact_final_assists"].fillna(0).sum()) if (not cs.empty and "exact_final_assists" in cs.columns) else 0
+        ucl_fg = int(cs["goals_ucl_final"].fillna(0).sum()) if (not cs.empty and "goals_ucl_final" in cs.columns) else 0
+        ucl_fa = int(cs["assists_ucl_final"].fillna(0).sum()) if (not cs.empty and "assists_ucl_final" in cs.columns) else 0
+        avail = float(cs["availability_pct"].dropna().mean()) if (not cs.empty and "availability_pct" in cs.columns and cs["availability_pct"].notna().any()) else np.nan
         rows.append(
             {
                 "player": gname,
-                "vs_AB": s["AB"] if pd.notna(s["AB"]) else 0.0,
-                "vs_D": s["D"] if pd.notna(s["D"]) else 0.0,
-                "vs_E": s["E"] if pd.notna(s["E"]) else 0.0,
-                "flat_track": s["flat_track"] if pd.notna(s["flat_track"]) else 1.0,
-                "fin": float(us["finishing_score_0_100"].mean()) if len(us) > 0 else 0.0,
-                "play": float(us["playmaking_score_0_100"].mean()) if len(us) > 0 else 0.0,
-                "univ_z": float(us["universal_facts_zscore"].mean()) if len(us) > 0 else 0.0,
+                "vs_top5": float(opp["top5"]) if pd.notna(opp["top5"]) else 0.0,
+                "vs_6_10": float(opp["6_10"]) if pd.notna(opp["6_10"]) else 0.0,
+                "vs_16_20": float(opp["16_20"]) if pd.notna(opp["16_20"]) else 0.0,
+                "ucl_group": float(trn["ucl_group"]),
+                "ucl_ko": float(trn["ucl_ko"]),
+                "clutch_ga": f"{cl_g}G + {cl_a}A",
+                "finals_exact": f"{fin_g}G+{fin_a}A (UCL: {ucl_fg}G+{ucl_fa}A)",
+                "avail_pct": avail,
             }
         )
     gdf = pd.DataFrame(rows)
@@ -523,61 +671,79 @@ def render_goat_universal_tiers_block(
     fig_gt.add_trace(
         go.Bar(
             x=gdf["player"],
-            y=gdf["vs_AB"],
-            name=tx("Clase A+B (Élite Doméstica)", "Tier A+B (Domestic Elite)", lang),
+            y=gdf["vs_top5"],
+            name=tx("Rivales Top 5", "Top-5 Opponents", lang),
             marker={"color": theme["home"]},
-            text=[f"{v:.2f}" for v in gdf["vs_AB"]],
+            text=[f"{v:.2f}" for v in gdf["vs_top5"]],
             textposition="outside",
         )
     )
     fig_gt.add_trace(
         go.Bar(
             x=gdf["player"],
-            y=gdf["vs_D"],
-            name=tx("Clase D (Zona Baja)", "Tier D (Bottom Quartile)", lang),
+            y=gdf["vs_6_10"],
+            name=tx("Rivales 6–10", "Ranks 6–10", lang),
             marker={"color": theme["away"]},
-            text=[f"{v:.2f}" for v in gdf["vs_D"]],
+            text=[f"{v:.2f}" for v in gdf["vs_6_10"]],
             textposition="outside",
         )
     )
     fig_gt.add_trace(
         go.Bar(
             x=gdf["player"],
-            y=gdf["vs_E"],
-            name=tx("Clase E (UEFA / Copas)", "Tier E (UEFA / Cups)", lang),
+            y=gdf["ucl_ko"],
+            name=tx("Champions Eliminatorias", "UCL Knockouts", lang),
             marker={"color": theme["model"]},
-            text=[f"{v:.2f}" for v in gdf["vs_E"]],
+            text=[f"{v:.2f}" for v in gdf["ucl_ko"]],
             textposition="outside",
         )
     )
     fig_gt.update_layout(barmode="group")
-    fig_gt.update_yaxes(title_text="npG + Assists / 90 min")
-    apply_stadium_plotly_layout(fig_gt, theme, height=390)
-    st.plotly_chart(fig_gt, width="stretch")
+    fig_gt.update_yaxes(title_text="Goles + Asist. / 90 min")
+    apply_stadium_plotly_layout(fig_gt, theme, height=400)
+    st.plotly_chart(fig_gt, width="stretch", config=PLOTLY_CONFIG)
+
+    best_ko = gdf.sort_values("ucl_ko", ascending=False).iloc[0]
+    best_t5 = gdf.sort_values("vs_top5", ascending=False).iloc[0]
     render_chart_guide(
-        why_chart=tr("v7.tier_goat_why", lang),
-        what_it_does=tr("v7.tier_goat_what", lang),
-        key_finding=tr("v7.tier_goat_find", lang),
+        why_chart=tx(
+            "Separar rivales Top 5, 6–10 y eliminatorias de Champions League evita mezclar goles ante equipos de descenso con noches decisivas europeas.",
+            "Separating Top-5, 6–10 opponents, and Champions League knockouts prevents mixing relegation fixtures with decisive European nights.",
+            lang,
+        ),
+        what_it_does=tx(
+            "Cada grupo compara producción por cada 90 minutos frente a Top 5 (verde), 6–10 (azul) y Eliminatorias de Champions (dorado).",
+            "Each group compares per-90 production against Top-5 (green), 6–10 (blue), and Champions League Knockouts (gold).",
+            lang,
+        ),
+        key_finding=tx(
+            f"{best_ko['player']} lidera en Eliminatorias UCL ({float(best_ko['ucl_ko']):.2f} G+A/90), mientras {best_t5['player']} lidera frente a rivales Top 5 ({float(best_t5['vs_top5']):.2f}/90); incluye a Bellingham 23/24 y las finales exactas de Gareth Bale.",
+            f"{best_ko['player']} leads UCL Knockouts ({float(best_ko['ucl_ko']):.2f} G+A/90), while {best_t5['player']} leads against Top-5 opponents ({float(best_t5['vs_top5']):.2f}/90); includes Bellingham 23/24 and Gareth Bale's exact finals.",
+            lang,
+        ),
         theme=theme,
         lang=lang,
     )
 
     tbl_gt = pd.DataFrame(
         {
-            tx("Leyenda", "Legend", lang): gdf["player"],
-            "Universal Z (Avg)": gdf["univ_z"].round(2),
-            "Fin / Play (0–100)": [f"{f:.1f} / {p:.1f}" for f, p in zip(gdf["fin"], gdf["play"])],
-            "npG+A/90 (A+B)": gdf["vs_AB"].round(3),
-            "npG+A/90 (D)": gdf["vs_D"].round(3),
-            "npG+A/90 (E UEFA)": gdf["vs_E"].round(3),
-            "Flat-Track (D/AB)": gdf["flat_track"].round(2),
+            tx("Leyenda / Referente", "Legend / Benchmark", lang): gdf["player"],
+            "vs Top 5": gdf["vs_top5"],
+            "vs 6–10": gdf["vs_6_10"],
+            "vs 16–20": gdf["vs_16_20"],
+            "UCL Grupos": gdf["ucl_group"],
+            "UCL KO": gdf["ucl_ko"],
+            tx("Clutch >=75'", "Clutch >=75'", lang): gdf["clutch_ga"],
+            tx("Finales Exactas", "Exact Finals", lang): gdf["finals_exact"],
+            tx("Disponib. (%)", "Availability (%)", lang): gdf["avail_pct"],
         }
     )
-    render_centered_table(tbl_gt, download_filename="goat_tiers_2002_2026.csv", download_key="dl_goat_tiers_v5", theme=theme, lang=lang)
+    render_centered_table(tbl_gt, max_chars=30, download_filename="goat_opponents_tournaments_v7.csv", download_key="dl_goat_tiers_v7", theme=theme, lang=lang)
     render_table_legend(
         [
-            ("npG+A/90 (E UEFA)", tx("Tasa cada 90 minutos en Champions League y copas.", "Rate per 90 minutes in Champions League & domestic cups.", lang)),
-            ("Flat-Track (D/AB)", tx("Menor valor = mayor consistencia relativa ante rivales de élite.", "Lower value = stronger relative consistency against elite opponents.", lang)),
+            ("UCL KO", tx("Goles + Asistencias cada 90 min exclusivamente en eliminatorias (octavos a final).", "Goals + Assists per 90 min exclusively in knockout rounds (R16 to Final).", lang)),
+            (tx("Clutch >=75'", "Clutch >=75'", lang), tx("Goles y asistencias anotados desde el minuto 75 en adelante.", "Goals and assists recorded from the 75th minute onward.", lang)),
+            (tx("Finales Exactas", "Exact Finals", lang), tx("Solo partidos clasificados exactamente como Final (sin cuartos ni semis).", "Strictly matches classified as exact Finals (excluding QF/SF).", lang)),
         ],
         theme=theme,
         lang=lang,
@@ -590,7 +756,7 @@ def render_cyclical_corroboration_block(
     theme: dict[str, str],
     lang: str = "es",
 ) -> None:
-    """Render Out-of-Time Cyclical Trajectory Corroboration (Real vs P10/P50/P90 vs Naive OLS)."""
+    """Render Out-of-Time Cyclical Trajectory Corroboration (Real vs P10/P50/P90 vs Simple Linear Trend)."""
     dom = cyclical_audit.get("domains", {}).get(domain_key, {})
     trajs = dom.get("trajectories", [])
     gm = dom.get("global_metrics", {})
@@ -600,13 +766,12 @@ def render_cyclical_corroboration_block(
     ml_g = gm.get("ml_cyclical", {})
     ols_g = gm.get("naive_ols", {})
 
-    # Domain KPIs
     k1, k2, k3, k4 = st.columns(4)
     with k1:
         render_kpi_card(
             tr("cyclical.kpi_vol", lang),
             f"{float(ml_g.get('volatility_captured_ratio', 0.0))*100:.1f}%",
-            f"OLS: {float(ols_g.get('volatility_captured_ratio', 0.0))*100:.1f}%",
+            f"{tx('Recta', 'Line', lang)}: {float(ols_g.get('volatility_captured_ratio', 0.0))*100:.1f}%",
             "primary",
             theme=theme,
         )
@@ -614,15 +779,17 @@ def render_cyclical_corroboration_block(
         render_kpi_card(
             tr("cyclical.kpi_tp", lang),
             f"{float(ml_g.get('turning_point_accuracy_pct', 0.0)):.1f}%",
-            f"OLS: {float(ols_g.get('turning_point_accuracy_pct', 0.0)):.1f}%",
+            f"{tx('Recta', 'Line', lang)}: {float(ols_g.get('turning_point_accuracy_pct', 0.0)):.1f}%",
             "home",
             theme=theme,
         )
     with k3:
+        mae_ml = float(ml_g.get("mae_oot", 0.0))
+        mae_ols = float(ols_g.get("mae_oot", 0.0))
         render_kpi_card(
             tr("cyclical.kpi_mae", lang),
-            f"{ml_g.get('mae_oot', 0.0)} vs {ols_g.get('mae_oot', 0.0)}",
-            tx("Menor es mejor (Test 2023–2026)", "Lower is better (Test 2023–2026)", lang),
+            f"{mae_ml:.2f} vs {mae_ols:.2f}",
+            tx("Menor es mejor (2023–2026)", "Lower is better (2023–2026)", lang),
             "model",
             theme=theme,
         )
@@ -630,17 +797,13 @@ def render_cyclical_corroboration_block(
         render_kpi_card(
             tr("cyclical.kpi_cov", lang),
             f"{float(ml_g.get('p10_p90_coverage_pct', 80.0)):.1f}%",
-            tx("Objetivo teórico: 80.0%", "Theoretical target: 80.0%", lang),
+            tx("Meta teórica: 80.0%", "Theoretical target: 80.0%", lang),
             "away",
             theme=theme,
         )
 
     names = [str(t["name"]) for t in trajs]
-    sel_name = st.selectbox(
-        tr("cyclical.selector", lang),
-        names,
-        key=f"cyc_sel_{domain_key}",
-    )
+    sel_name = st.selectbox(tr("cyclical.selector", lang), names, key=f"cyc_sel_{domain_key}")
     trj = next((t for t in trajs if t["name"] == sel_name), trajs[0])
 
     render_chart_header(
@@ -659,17 +822,7 @@ def render_cyclical_corroboration_block(
     ols = trj["ols_naive"]
 
     fig_cyc = go.Figure()
-    # Shaded P10-P90 variance band
-    fig_cyc.add_trace(
-        go.Scatter(
-            x=periods,
-            y=p90,
-            mode="lines",
-            line={"width": 0},
-            showlegend=False,
-            hoverinfo="skip",
-        )
-    )
+    fig_cyc.add_trace(go.Scatter(x=periods, y=p90, mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
     fig_cyc.add_trace(
         go.Scatter(
             x=periods,
@@ -711,7 +864,6 @@ def render_cyclical_corroboration_block(
         )
     )
 
-    # Mark first Out-of-Time point
     oot_idx = next((i for i, sp in enumerate(splits) if sp == "test_oot"), None)
     if oot_idx is not None and 0 < oot_idx < len(periods):
         fig_cyc.add_vline(
@@ -722,15 +874,15 @@ def render_cyclical_corroboration_block(
             annotation_text=tr("cyclical.cutoff_lbl", lang),
         )
 
-    fig_cyc.update_xaxes(title_text=tx("Período (Train <= 2022/23 | Test Out-of-Time 2023–2026)", "Period (Train <= 2022/23 | Out-of-Time Test 2023–2026)", lang))
+    fig_cyc.update_xaxes(title_text=tx("Período (Entrenamiento <= 2022/23 | Prueba Real 2023–2026)", "Period (Train <= 2022/23 | Real Test 2023–2026)", lang))
     fig_cyc.update_yaxes(title_text=str(trj.get("metric_label", "Target")))
     apply_stadium_plotly_layout(fig_cyc, theme, height=400)
-    st.plotly_chart(fig_cyc, width="stretch")
+    st.plotly_chart(fig_cyc, width="stretch", config=PLOTLY_CONFIG)
 
     dom_lbl = {
         "players": tx("Jugadores Sub-23 → Prime", "Players U-23 → Prime", lang),
-        "transfers": tx("Fichajes (League Fit)", "Transfers (League Fit)", lang),
-        "clubs": tx("Clubes (Elo por bloques)", "Clubs (Elo 5-match blocks)", lang),
+        "transfers": tx("Fichajes (Adaptación)", "Transfers (Adaptation)", lang),
+        "clubs": tx("Clubes (Fuerza Elo)", "Clubs (Elo Strength)", lang),
     }.get(domain_key, domain_key)
 
     render_chart_guide(
@@ -742,8 +894,8 @@ def render_cyclical_corroboration_block(
             domain=dom_lbl,
             tp=float(ml_g.get("turning_point_accuracy_pct", 0.0)),
             tp_ols=float(ols_g.get("turning_point_accuracy_pct", 0.0)),
-            mae=ml_g.get("mae_oot", 0.0),
-            mae_ols=ols_g.get("mae_oot", 0.0),
+            mae=mae_ml,
+            mae_ols=mae_ols,
             cov=float(ml_g.get("p10_p90_coverage_pct", 80.0)),
         ),
         theme=theme,

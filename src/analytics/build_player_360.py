@@ -146,14 +146,69 @@ def classify_personal_era(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def classify_global_tier(df: pd.DataFrame) -> pd.DataFrame:
-    """Assign seasonal percentile rank and global_tier across Top-5 EU qualified players."""
+BAND_V7_MAP: dict[str, str] = {
+    "Galactico": "Galáctico",
+    "Estrella": "Estrella",
+    "Titular Top": "Titular Top",
+    "Regular": "Nivel Medio",
+    "Bajo": "Nivel Bajo",
+    "Muestra Insuficiente": "Muestra Insuficiente",
+}
+
+_POS_GROUP_TO_4: dict[str, str] = {
+    "GK": "GK",
+    "DEF": "DF",
+    "DF": "DF",
+    "MID": "MF",
+    "MF": "MF",
+    "FWD": "FW",
+    "FW": "FW",
+}
+
+
+def classify_global_tier(
+    df: pd.DataFrame,
+    score_col: str | None = None,
+    pos_col: str | None = None,
+) -> pd.DataFrame:
+    """Assign strictly positional seasonal percentile rank, global_tier & performance_band_v7.
+
+    NEVER mixes positions when computing P99/P95/P80/P40 tiers: every cutoff is evaluated
+    strictly within `(season_start_year, primary_position)`.
+    """
     out = df.copy()
     out["global_pct"] = np.nan
     out["global_tier"] = "Muestra Insuficiente"
 
-    qual_mask = out["minutes"] >= MIN_QUALIFIED_MINUTES
-    pct = out.loc[qual_mask].groupby("season_start_year")["weighted_score"].rank(pct=True) * 100.0
+    # Resolve positional grouping column strictly to 4 positions (GK/DF/MF/FW)
+    if pos_col and pos_col in out.columns:
+        pos_series = out[pos_col].astype(str)
+    elif "primary_position" in out.columns:
+        pos_series = out["primary_position"].astype(str)
+    elif "position_group" in out.columns:
+        pos_series = out["position_group"].astype(str).map(_POS_GROUP_TO_4).fillna("MF")
+    else:
+        pos_series = pd.Series("MF", index=out.index)
+
+    # Resolve ranking metric and qualification mask
+    if score_col and score_col in out.columns:
+        scol = score_col
+        base_qual = out["is_zscore_qualified"].astype(bool) if "is_zscore_qualified" in out.columns else (out["minutes"] >= MIN_QUALIFIED_MINUTES)
+        qual_mask = base_qual & out[scol].notna()
+    elif "opta_adjusted_zscore" in out.columns and out["opta_adjusted_zscore"].notna().any():
+        scol = "opta_adjusted_zscore"
+        base_qual = out["is_zscore_qualified"].astype(bool) if "is_zscore_qualified" in out.columns else (out["minutes"] >= MIN_QUALIFIED_MINUTES)
+        qual_mask = base_qual & out[scol].notna()
+    else:
+        scol = "weighted_score"
+        qual_mask = (out["minutes"] >= MIN_QUALIFIED_MINUTES) & out[scol].notna()
+
+    tmp = pd.DataFrame({
+        "_ssn": out.loc[qual_mask, "season_start_year"],
+        "_pos": pos_series.loc[qual_mask],
+        "_val": out.loc[qual_mask, scol].astype("float64"),
+    })
+    pct = tmp.groupby(["_ssn", "_pos"])["_val"].rank(pct=True) * 100.0
     out.loc[qual_mask, "global_pct"] = pct
 
     tiers = np.select(
@@ -162,6 +217,8 @@ def classify_global_tier(df: pd.DataFrame) -> pd.DataFrame:
         default="Bajo",
     )
     out.loc[qual_mask, "global_tier"] = tiers
+    out["performance_band_v7"] = out["global_tier"].map(BAND_V7_MAP).fillna("Muestra Insuficiente")
+    out["performance_band_v4"] = out["performance_band_v7"]
     return out
 
 

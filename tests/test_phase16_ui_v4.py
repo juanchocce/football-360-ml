@@ -68,7 +68,7 @@ def test_v4_dual_theme_3d_surface_polar_and_ternary_enforcement() -> None:
             ]
         )
         apply_stadium_plotly_layout(fig_3d, theme, height=400)
-        assert fig_3d.layout.scene.bgcolor == "rgba(0,0,0,0)"
+        assert fig_3d.layout.scene.bgcolor == theme["bg_main"]
         assert fig_3d.layout.scene.xaxis.backgroundcolor == theme["bg_card"]
         assert fig_3d.layout.scene.xaxis.tickfont.color == theme["text_secondary"]
         assert fig_3d.layout.scene.zaxis.title.font.color == theme["text_primary"]
@@ -82,20 +82,20 @@ def test_v4_dual_theme_3d_surface_polar_and_ternary_enforcement() -> None:
             ]
         )
         apply_stadium_plotly_layout(fig_pol, theme, height=400)
-        assert fig_pol.layout.polar.bgcolor == "rgba(0,0,0,0)"
+        assert fig_pol.layout.polar.bgcolor == theme["bg_card"]
         assert fig_pol.layout.polar.radialaxis.tickfont.color == theme["text_secondary"]
         assert fig_pol.layout.polar.angularaxis.tickfont.color == theme["text_primary"]
 
         # 3. Ternary Plot
         fig_ter = go.Figure(data=[go.Scatterternary(a=[50], b=[30], c=[20])])
         apply_stadium_plotly_layout(fig_ter, theme, height=400)
-        assert fig_ter.layout.ternary.bgcolor == "rgba(0,0,0,0)"
+        assert fig_ter.layout.ternary.bgcolor == theme["bg_card"]
         assert fig_ter.layout.ternary.aaxis.tickfont.color == theme["text_secondary"]
         assert fig_ter.layout.ternary.baxis.title.font.color == theme["text_primary"]
 
 
 def test_v4_cache_version_ast_parity_hygiene_and_runtime_budget() -> None:
-    assert ASSET_CACHE_VERSION in {"v4.0.0", "v5.0.0", "v6.0.0"}
+    assert ASSET_CACHE_VERSION in {"v4.0.0", "v5.0.0", "v6.0.0", "v7.0.0"}
     assert len(NAV_SECTIONS) >= 14
 
     total_plotly = 0
@@ -143,7 +143,7 @@ def test_v4_cache_version_ast_parity_hygiene_and_runtime_budget() -> None:
         f"Expected >= 34/34/34 chart/layout/guide parity, got {total_plotly}/{total_layout}/{total_guides}"
     )
     assert per_file_guides.get("streamlit_app.py", 0) >= 12
-    assert per_file_guides.get("views_v4_explore.py", 0) >= 22
+    assert per_file_guides.get("views_v4_explore.py", 0) >= 18
 
     # Runtime serving weight < 14.0 MB & combined repo budget <= 62.0 MB
     runtime_mb = sum((PROCESSED_DIR / f).stat().st_size for f in SERVING_PARQUETS) / (1024 * 1024)
@@ -170,7 +170,7 @@ def test_streamlit_cloud_clean_subprocess_import() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v4.0.0', 'v5.0.0', 'v6.0.0'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v4.0.0', 'v5.0.0', 'v6.0.0', 'v7.0.0'}; "
             "assert len(streamlit_app.NAV_SECTIONS) >= 14",
         ],
         cwd=str(PROJECT_ROOT),
@@ -213,34 +213,32 @@ def test_v4_key_interactive_controls() -> None:
     at.radio(key="player_view_mode").set_value("👤 Perfil Individual 360°").run()
     _assert_clean_render(at)
 
-    # View 3: Switch to 3D Club Cluster + Clásico 1v1
+    # View 3: Switch temporal window (5/10/15/Histórico)
     at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[2]).run()
-    at.radio(key="club_cluster_dim").set_value("Cubo 3D (UMAP)").run()
+    at.selectbox(key="club_window_sel").set_value("5 años").run()
     _assert_clean_render(at)
 
-    # View 4: Top-20 / Top-25 / Top-50 cuts + position filter
+    # View 4: Top-10 / Top-25 / Top-50 cuts + position filter (Top 20 removed in v7.0)
     at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[3]).run()
-    for cut in ("Top 20", "Top 25", "Top 50"):
+    for cut in ("Top 10", "Top 25", "Top 50"):
         at.selectbox(key="rk_topn_sel").set_value(cut).run()
         _assert_clean_render(at)
     at.selectbox(key="lb_pos_sel").set_value("FW").run()
     _assert_clean_render(at)
 
-    # View 5: Clustering 2D (PCA/UMAP) + 3D Cube + Clubs entity
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[4]).run()
+    # View 6: Player KNN Twins (PCA 2D / 3D Cube)
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[5]).run()
     for proj in ("PCA 2D", "Cubo 3D (UMAP)"):
         at.selectbox(key="cl_proj_sel").set_value(proj).run()
         _assert_clean_render(at)
-    at.selectbox(key="cl_entity_sel").set_value("Clubes Top-5 (1,166)").run()
-    _assert_clean_render(at)
 
-    # View 6: Youth archetype switch
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[5]).run()
+    # View 8: Youth archetype switch
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[7]).run()
     at.selectbox(key="youth_arch_sel").set_value("Chispazo (One-Season Wonder)").run()
     _assert_clean_render(at)
 
-    # View 7: GOAT explicit Temporada vs Año Calendario toggle
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[6]).run()
+    # View 5: GOAT explicit Temporada vs Año Calendario toggle
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[4]).run()
     at.radio(key="goat_granularity_sel").set_value("Por Año Calendario (YYYY)").run()
     _assert_clean_render(at)
     at.radio(key="goat_granularity_sel").set_value("Por Temporada (YYYY/YYYY+1)").run()

@@ -238,6 +238,7 @@ def enrich_player_seasons_and_leaderboards(
     ps["age_at_season_start"] = age_s
     ps["age_at_season_peak"] = age_p
     ps["performance_band_v4"] = ps["global_tier"].map(BAND_V4_MAP).fillna("Muestra Insuficiente")
+    ps["performance_band_v7"] = ps["performance_band_v4"]
     ps["npxg_xa_90"] = (ps["npxg_90"].astype("float64") + ps["xa_90"].astype("float64")).astype("float32")
     ps["npg_a_90"] = (ps["npg_90"].astype("float64") + ps["assists_90"].astype("float64")).astype("float32")
 
@@ -253,6 +254,7 @@ def enrich_player_seasons_and_leaderboards(
     # Keep age_in_season consistent with repaired exact birth_date (null where homonym nullified)
     lb["age_in_season"] = np.floor(lb["age_at_season_peak"]).astype("float32")
     lb["performance_band_v4"] = lb["global_tier"].map(BAND_V4_MAP).fillna("Nivel Medio")
+    lb["performance_band_v7"] = lb["performance_band_v4"]
     lb["npxg_xa_90"] = (lb["npxg_90"].astype("float64") + lb["xa_90"].astype("float64")).astype("float32")
     lb["npg_a_90"] = (lb["npg_90"].astype("float64") + lb["assists_90"].astype("float64")).astype("float32")
 

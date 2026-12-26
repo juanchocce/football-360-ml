@@ -41,6 +41,7 @@ import pandas as pd
 import requests
 from dotenv import load_dotenv
 
+from src.features.elo_engine import HOME_ADVANTAGE_ELO, INITIAL_TIER_ELO, davidson_3way_probs, goal_margin_multiplier, k_factor_for_league
 from src.ingestion.build_id_crosswalk import (
     ESPN_HOSTS,
     TARGET_LEAGUES,
@@ -1440,6 +1441,208 @@ def check_cooldown_active(status_path: Path, now_utc: datetime, cooldown_minutes
         return False, None
 
 
+def append_closed_results_to_canonical(
+    recent_df: pd.DataFrame,
+    matches_canonical_path: Path | None,
+) -> dict[str, int]:
+    """Safely deduplicate and append newly finished matches into matches_canonical.parquet,
+    and fill missing xG/PPDA on matching 2026/27 canonical rows without corrupting schema.
+    """
+    if matches_canonical_path is None or not matches_canonical_path.exists() or recent_df is None or recent_df.empty:
+        return {"appended": 0, "xg_updated": 0}
+
+    mc = pd.read_parquet(matches_canonical_path)
+    required = {"match_id", "match_date", "home_team_id", "away_team_id", "home_goals", "away_goals"}
+    if not required.issubset(set(mc.columns)):
+        return {"appended": 0, "xg_updated": 0}
+
+    mc_dates = pd.to_datetime(mc["match_date"], utc=True, errors="coerce").dt.strftime("%Y-%m-%d")
+    existing_map: dict[tuple[str, str, str], int] = {
+        (str(d), str(h), str(a)): int(i)
+        for i, (d, h, a) in enumerate(zip(mc_dates, mc["home_team_id"].astype(str), mc["away_team_id"].astype(str)))
+    }
+    existing_ids = set(mc["match_id"].astype(str).tolist())
+
+    new_rows: list[dict[str, Any]] = []
+    xg_updated = 0
+    mc_is_tz_aware = isinstance(mc["match_date"].dtype, pd.DatetimeTZDtype)
+
+    for rec in recent_df.to_dict(orient="records"):
+        hg, ag = safe_float(rec.get("home_goals")), safe_float(rec.get("away_goals"))
+        if not (np.isfinite(hg) and np.isfinite(ag)):
+            continue
+        ymd = str(rec.get("match_date", ""))[:10]
+        hid = str(rec.get("home_team_id", ""))
+        aid = str(rec.get("away_team_id", ""))
+        key = (ymd, hid, aid)
+
+        if key in existing_map:
+            row_i = existing_map[key]
+            # Enrich missing xG/PPDA in-place if newly available from PitchAPI
+            hxg, axg = safe_float(rec.get("home_xg")), safe_float(rec.get("away_xg"))
+            if "home_xg" in mc.columns and pd.isna(mc.at[row_i, "home_xg"]) and np.isfinite(hxg) and np.isfinite(axg):
+                mc.at[row_i, "home_xg"] = hxg
+                mc.at[row_i, "away_xg"] = axg
+                if "has_xg" in mc.columns:
+                    mc.at[row_i, "has_xg"] = True
+                hppda, appda = safe_float(rec.get("home_ppda")), safe_float(rec.get("away_ppda"))
+                if "home_ppda" in mc.columns and np.isfinite(hppda):
+                    mc.at[row_i, "home_ppda"] = hppda
+                if "away_ppda" in mc.columns and np.isfinite(appda):
+                    mc.at[row_i, "away_ppda"] = appda
+                xg_updated += 1
+            continue
+
+        lg = str(rec.get("league_code", ""))
+        mid = f"LIVE2627_{lg}_{ymd}_{hid}_{aid}"
+        if mid in existing_ids:
+            continue
+        existing_ids.add(mid)
+
+        dt_val = pd.Timestamp(ymd, tz="UTC") if mc_is_tz_aware else pd.Timestamp(ymd)
+        ssn_yr = int(ymd[:4]) if int(ymd[5:7]) >= 7 else int(ymd[:4]) - 1
+        ftr = "H" if hg > ag else ("A" if hg < ag else "D")
+        hxg, axg = safe_float(rec.get("home_xg")), safe_float(rec.get("away_xg"))
+        hppda, appda = safe_float(rec.get("home_ppda")), safe_float(rec.get("away_ppda"))
+
+        # Populate strictly matching canonical columns (never injecting Pinnacle post-2025-07-23)
+        odds_src = rec.get("odds_source")
+        if odds_src and "pinnacle" in str(odds_src).lower():
+            odds_src = "fd_avg"
+        base_row: dict[str, Any] = {c: np.nan for c in mc.columns}
+        base_row.update({
+            "source_group": "live_closed_loop",
+            "league_code": lg,
+            "season_start_year": ssn_yr,
+            "is_top5_eu": lg in {"E0", "SP1", "D1", "I1", "F1"},
+            "match_date": dt_val,
+            "home_team_id": hid,
+            "away_team_id": aid,
+            "home_team_name": str(rec.get("home_team_name", hid)),
+            "away_team_name": str(rec.get("away_team_name", aid)),
+            "home_goals": int(round(hg)),
+            "away_goals": int(round(ag)),
+            "ftr": ftr,
+            "match_id": mid,
+            "home_xg": hxg if np.isfinite(hxg) else np.nan,
+            "away_xg": axg if np.isfinite(axg) else np.nan,
+            "home_ppda": hppda if np.isfinite(hppda) else np.nan,
+            "away_ppda": appda if np.isfinite(appda) else np.nan,
+            "has_xg": bool(np.isfinite(hxg) and np.isfinite(axg)),
+            "prob_close_H": safe_float(rec.get("prob_close_H")),
+            "prob_close_D": safe_float(rec.get("prob_close_D")),
+            "prob_close_A": safe_float(rec.get("prob_close_A")),
+            "odds_source_close": odds_src,
+        })
+        new_rows.append({c: base_row[c] for c in mc.columns})
+
+    if new_rows or xg_updated > 0:
+        if new_rows:
+            add_df = pd.DataFrame(new_rows)
+            for c in mc.columns:
+                if pd.api.types.is_bool_dtype(mc[c]):
+                    add_df[c] = add_df[c].fillna(False).astype(bool)
+            mc = pd.concat([mc, add_df], ignore_index=True)
+        mc.to_parquet(matches_canonical_path, index=False, compression="zstd")
+
+    return {"appended": len(new_rows), "xg_updated": xg_updated}
+
+
+def update_team_elo_sequentially(
+    recent_df: pd.DataFrame,
+    elo_path: Path,
+) -> int:
+    """Update data/processed/team_elo_current.parquet sequentially for finished matches newer than last_match_date."""
+    if not elo_path.exists() or recent_df is None or recent_df.empty:
+        return 0
+
+    elo_df = pd.read_parquet(elo_path)
+    if "team_id" not in elo_df.columns or "elo_current" not in elo_df.columns:
+        return 0
+
+    elo_df = elo_df.copy()
+    has_date_col = "last_match_date" in elo_df.columns
+    if not has_date_col:
+        elo_df["last_match_date"] = pd.Timestamp("2026-12-20", tz="UTC")
+
+    ratings = dict(zip(elo_df["team_id"].astype(str), elo_df["elo_current"].astype(float)))
+    last_dates = {
+        str(tid): pd.to_datetime(dt, utc=True, errors="coerce")
+        for tid, dt in zip(elo_df["team_id"].astype(str), elo_df["last_match_date"])
+    }
+    last_lgs = dict(zip(elo_df["team_id"].astype(str), elo_df["last_league_code"].astype(str))) if "last_league_code" in elo_df.columns else {}
+    last_ssns = dict(zip(elo_df["team_id"].astype(str), elo_df["last_season_start_year"].astype(int))) if "last_season_start_year" in elo_df.columns else {}
+    mp_cnts = dict(zip(elo_df["team_id"].astype(str), elo_df["matches_played"].astype(int))) if "matches_played" in elo_df.columns else {}
+
+    rec_sorted = recent_df.sort_values(["match_date", "home_team_id"]).to_dict(orient="records")
+    updated_matches = 0
+    for rec in rec_sorted:
+        hg, ag = safe_float(rec.get("home_goals")), safe_float(rec.get("away_goals"))
+        if not (np.isfinite(hg) and np.isfinite(ag)):
+            continue
+        dt = pd.to_datetime(rec.get("match_date"), utc=True, errors="coerce")
+        if pd.isna(dt):
+            continue
+        hid, aid = str(rec.get("home_team_id", "")), str(rec.get("away_team_id", ""))
+        lg = str(rec.get("league_code", ""))
+        # Idempotency guard: skip if BOTH teams already processed on/after this match date
+        dh, da = last_dates.get(hid), last_dates.get(aid)
+        if pd.notna(dh) and pd.notna(da) and dt <= dh and dt <= da:
+            continue
+
+        base_prior = INITIAL_TIER_ELO.get(lg, 1480.0)
+        rh = ratings.get(hid, base_prior)
+        ra = ratings.get(aid, base_prior)
+        diff = (rh + HOME_ADVANTAGE_ELO) - ra
+        s_h = 1.0 if hg > ag else (0.5 if hg == ag else 0.0)
+        e_h = 1.0 / (1.0 + 10.0 ** (-max(-10.0, min(10.0, diff / 400.0))))
+        delta = k_factor_for_league(lg) * goal_margin_multiplier(int(round(hg)) - int(round(ag))) * (s_h - e_h)
+
+        ratings[hid] = rh + delta
+        ratings[aid] = ra - delta
+        last_dates[hid] = dt
+        last_dates[aid] = dt
+        last_lgs[hid] = lg
+        last_lgs[aid] = lg
+        ssn = dt.year if dt.month >= 7 else dt.year - 1
+        last_ssns[hid] = max(last_ssns.get(hid, ssn), ssn)
+        last_ssns[aid] = max(last_ssns.get(aid, ssn), ssn)
+        mp_cnts[hid] = mp_cnts.get(hid, 0) + 1
+        mp_cnts[aid] = mp_cnts.get(aid, 0) + 1
+        updated_matches += 1
+
+    if updated_matches > 0:
+        existing_set = set(elo_df["team_id"].astype(str))
+        elo_df["elo_current"] = elo_df["team_id"].astype(str).map(ratings).astype("float32")
+        elo_df["last_match_date"] = elo_df["team_id"].astype(str).map(last_dates)
+        if "last_league_code" in elo_df.columns:
+            elo_df["last_league_code"] = elo_df["team_id"].astype(str).map(last_lgs)
+        if "last_season_start_year" in elo_df.columns:
+            elo_df["last_season_start_year"] = elo_df["team_id"].astype(str).map(last_ssns).astype("int16")
+        if "matches_played" in elo_df.columns:
+            elo_df["matches_played"] = elo_df["team_id"].astype(str).map(mp_cnts).astype("int32")
+
+        # Add any newly seen teams cleanly
+        extra_rows = []
+        for tid in sorted(set(ratings.keys()) - existing_set):
+            row = {c: np.nan for c in elo_df.columns}
+            row["team_id"] = tid
+            row["elo_current"] = np.float32(ratings[tid])
+            row["last_match_date"] = last_dates[tid]
+            if "last_league_code" in row:
+                row["last_league_code"] = last_lgs.get(tid, "INT")
+            if "last_season_start_year" in row:
+                row["last_season_start_year"] = last_ssns.get(tid, 2026)
+            if "matches_played" in row:
+                row["matches_played"] = mp_cnts.get(tid, 1)
+            extra_rows.append(row)
+        if extra_rows:
+            elo_df = pd.concat([elo_df, pd.DataFrame(extra_rows)], ignore_index=True)
+
+        elo_df.to_parquet(elo_path, index=False, compression="zstd", compression_level=9)
+    return updated_matches
+
+
 def run_incremental_sync(
     days_ahead: int = 7,
     force: bool = False,
@@ -1597,6 +1800,14 @@ def run_incremental_sync(
     merged_recent.to_parquet(recent_path, index=False, compression="zstd")
     merged_upcoming.to_parquet(upcoming_path, index=False, compression="zstd")
 
+    # Closed-Loop: settle pending predictions ledger, append closed results to canonical, update Elo sequentially
+    from src.models.predict_upcoming_ranked import settle_predictions_ledger
+
+    _, ledger_stats = settle_predictions_ledger(merged_recent, proc_dir / "predictions_ledger.parquet")
+    mc_target = matches_canonical_path if matches_canonical_path is not None else resolve_matches_canonical_path()
+    canon_stats = append_closed_results_to_canonical(merged_recent, mc_target)
+    elo_updated = update_team_elo_sequentially(merged_recent, proc_dir / "team_elo_current.parquet")
+
     status_payload = {
         "status": "ok",
         "last_sync_utc": now.isoformat(),
@@ -1616,6 +1827,14 @@ def run_incremental_sync(
         "upcoming_with_lineups": int(
             (merged_upcoming["home_lineup_status"].isin(["confirmed", "predicted"])).sum()
         ) if not merged_upcoming.empty else 0,
+        "closed_loop": {
+            "ledger_settled_now": ledger_stats.get("settled_now", 0),
+            "ledger_total_settled": ledger_stats.get("total_settled", 0),
+            "ledger_hit_rate_pct": ledger_stats.get("hit_rate_pct"),
+            "canonical_appended": canon_stats.get("appended", 0),
+            "canonical_xg_updated": canon_stats.get("xg_updated", 0),
+            "elo_matches_updated": elo_updated,
+        },
         "recent_parquet_kb": round(recent_path.stat().st_size / 1024.0, 2),
         "upcoming_parquet_kb": round(upcoming_path.stat().st_size / 1024.0, 2),
         "standings_synced_leagues": standings_summary,

@@ -21,11 +21,10 @@ from src.models.common import MODELS_DIR, PROCESSED_DIR, PROJECT_ROOT
 APP_PATH = str(PROJECT_ROOT / "app" / "streamlit_app.py")
 
 NAV_SECTIONS = [
-    APP_NAV_SECTIONS[0],   # 1. Guía Ejecutiva y Arquitectura
-    APP_NAV_SECTIONS[10],  # 11. Simulador de Partido en Vivo
-    APP_NAV_SECTIONS[11],  # 12. Laboratorio de Modelos ML y SHAP
-    APP_NAV_SECTIONS[13],  # 14. Simulador Monte Carlo (10k)
-    APP_NAV_SECTIONS[14],  # 15. Mercado (CLV), Riesgo Kelly y Auditoría Forense
+    APP_NAV_SECTIONS[0],   # 1. Inicio y Resumen Ejecutivo
+    APP_NAV_SECTIONS[9],   # 10. Agenda y Predicciones de Próximos Partidos (+ Simulador Libre)
+    APP_NAV_SECTIONS[13],  # 14. Auditoría Técnica: Modelos ML, Mercado, Kelly y Closed-Loop
+    APP_NAV_SECTIONS[12],  # 13. Simulador de Temporada (Monte Carlo 10k) y Metas Históricas
 ]
 
 HTML_TAGS_RE = re.compile(r"<(?:div|table|span|tr|td|th|style)\b", re.IGNORECASE)
@@ -90,8 +89,8 @@ def test_plotly_layout_helper_enforces_active_theme() -> None:
         fig.add_annotation(x=0, y=1, text="Note")
         apply_stadium_plotly_layout(fig, theme, height=360)
 
-        assert fig.layout.paper_bgcolor == "rgba(0,0,0,0)"
-        assert fig.layout.plot_bgcolor == "rgba(0,0,0,0)"
+        assert fig.layout.paper_bgcolor == theme["bg_main"]
+        assert fig.layout.plot_bgcolor == theme["bg_card"]
         assert fig.layout.font.color == theme["text_primary"]
         assert fig.layout.xaxis.tickfont.color == theme["text_secondary"]
         assert fig.layout.yaxis.tickfont.color == theme["text_secondary"]

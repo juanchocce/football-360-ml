@@ -64,12 +64,12 @@ def _assert_clean_render(at: AppTest) -> None:
 
 
 def test_v6_version_nav_15_i18n_symmetry_and_ast_triple_parity() -> None:
-    assert ASSET_CACHE_VERSION == "v6.0.0"
-    assert len(NAV_SECTIONS) == 15
+    assert ASSET_CACHE_VERSION in {"v6.0.0", "v7.0.0"}
+    assert len(NAV_SECTIONS) == 14
 
     es_cat = load_i18n_catalog("es")
     en_cat = load_i18n_catalog("en")
-    assert len(es_cat["nav"]) == 15 and len(en_cat["nav"]) == 15
+    assert len(es_cat["nav"]) == 14 and len(en_cat["nav"]) == 14
 
     def _collect_keys(d: dict, prefix: str = "") -> set[str]:
         keys: set[str] = set()
@@ -159,8 +159,8 @@ def test_v6_cloud_clean_subprocess_boot_no_pythonpath() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION == 'v6.0.0'; "
-            "assert len(streamlit_app.NAV_SECTIONS) == 15",
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v6.0.0', 'v7.0.0'}; "
+            "assert len(streamlit_app.NAV_SECTIONS) == 14",
         ],
         cwd=str(PROJECT_ROOT),
         env=env,
@@ -180,8 +180,8 @@ def test_v6_all_15_views_4_modes_and_view13_interactive_controls() -> None:
     es_nav = tr("nav", "es")
     en_nav = tr("nav", "en")
 
-    # Verify View 13 interactive controls in ES Dark: league filter, Short Tournament toggle, match selector & 4x4 metric
-    at.sidebar.radio(key="sidebar_nav_radio").set_value(es_nav[12]).run()
+    # Verify View 10 (Schedule) & View 7 (4x4 Matrix) interactive controls in ES Dark
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(es_nav[9]).run()
     _assert_clean_render(at)
 
     # Toggle Short Tournament Mode ON -> OFF
@@ -190,26 +190,26 @@ def test_v6_all_15_views_4_modes_and_view13_interactive_controls() -> None:
 
     # Change match selector
     match_opts = at.selectbox(key="v6_match_rank_sel").options
-    assert len(match_opts) >= 2, "Expected multiple upcoming fixtures in View 13"
+    assert len(match_opts) >= 2, "Expected multiple upcoming fixtures in View 10"
     at.selectbox(key="v6_match_rank_sel").set_value(match_opts[1]).run()
     _assert_clean_render(at)
 
-    # Change 4x4 heatmap metric selector
+    # Filter by active leagues only (no empty placeholder leagues in v7.0)
+    at.selectbox(key="v6_league_filter").set_value(tr("live.league_top5", "es")).run()
+    _assert_clean_render(at)
+    at.selectbox(key="v6_league_filter").set_value("KSA").run()
+    _assert_clean_render(at)
+    at.selectbox(key="v6_league_filter").set_value(tr("live.league_all", "es")).run()
+    _assert_clean_render(at)
+
+    # View 7: Change 4x4 heatmap metric selector
+    at.sidebar.radio(key="sidebar_nav_radio").set_value(es_nav[6]).run()
+    _assert_clean_render(at)
     metric_opts = at.selectbox(key="v6_matrix_metric_sel").options
     assert len(metric_opts) == 3
     at.selectbox(key="v6_matrix_metric_sel").set_value(metric_opts[1]).run()
     _assert_clean_render(at)
     at.selectbox(key="v6_matrix_metric_sel").set_value(metric_opts[2]).run()
-    _assert_clean_render(at)
-
-    # Filter by League: Top-5 EU, KSA, and an off-season league (PER) to verify clean fallback
-    at.selectbox(key="v6_league_filter").set_value(tr("v15.league_top5", "es")).run()
-    _assert_clean_render(at)
-    at.selectbox(key="v6_league_filter").set_value("KSA").run()
-    _assert_clean_render(at)
-    at.selectbox(key="v6_league_filter").set_value("PER").run()
-    _assert_clean_render(at)
-    at.selectbox(key="v6_league_filter").set_value(tr("v15.league_all", "es")).run()
     _assert_clean_render(at)
 
     # Full 15-view × 4-mode sweep: ES Dark -> EN Dark -> EN Light -> ES Light

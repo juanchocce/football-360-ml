@@ -46,6 +46,7 @@ from src.analytics.build_opponent_tier_splits import (
     DISPLAY_NAME_OVERRIDES,
     GOAT_COMP_TO_LEAGUE,
 )
+from src.analytics.build_player_360 import BAND_V7_MAP
 from src.analytics.optimize_parquet_budget import BUDGET_LIMIT_MB, save_optimized_parquet
 from src.ingestion.build_lakehouse_v3 import TM_COMP_TO_CANONICAL, norm_nfkd
 
@@ -825,6 +826,62 @@ def build_universal_players_2002_2026() -> tuple[pd.DataFrame, dict[str, Any]]:
     df["_ast_ab_eff"] = pd.Series(ast_ab_90, index=df.index).fillna(0.85 * df["assists_90"])
     ast_ab_b = _bayesian_smooth(df, "_ast_ab_eff", grp_cols)
 
+    # Join player_seasons_360 defensive solidity (2014-2025) & competitions/clutch TM solidity (2012-2025)
+    ps_def_cols = ["player_id", "season_start_year", "team_ga_90", "clean_sheet_rate"]
+    ps_raw_df = pd.read_parquet(PROCESSED_DIR / "player_seasons_360.parquet")
+    if "team_ga_90" in ps_raw_df.columns and "clean_sheet_rate" in ps_raw_df.columns:
+        ps_def = ps_raw_df[ps_def_cols].copy()
+        ps_def["player_id"] = ps_def["player_id"].map(us_to_canon)
+        ps_def = (
+            ps_def.dropna(subset=["player_id"])
+            .groupby(["player_id", "season_start_year"], as_index=False)
+            .agg(ps_team_ga_90=("team_ga_90", "mean"), ps_cs_rate=("clean_sheet_rate", "mean"))
+        )
+        df = df.merge(ps_def, on=["player_id", "season_start_year"], how="left")
+    else:
+        df["ps_team_ga_90"] = np.nan
+        df["ps_cs_rate"] = np.nan
+
+    pcc_path = PROCESSED_DIR / "player_competitions_clutch_360.parquet"
+    if pcc_path.exists():
+        pcc = pd.read_parquet(
+            pcc_path,
+            columns=["player_id", "season_start_year", "tm_team_ga_90", "tm_clean_sheet_rate"],
+        ).drop_duplicates(subset=["player_id", "season_start_year"])
+        df = df.merge(pcc, on=["player_id", "season_start_year"], how="left")
+    else:
+        df["tm_team_ga_90"] = np.nan
+        df["tm_clean_sheet_rate"] = np.nan
+
+    # Club-season fallback for pre-2012 / unjoined rows
+    cs_ga = pd.read_parquet(
+        PROCESSED_DIR / "club_seasons_360.parquet",
+        columns=["league_code", "season_start_year", "team_name", "ga", "matches_played"],
+    )
+    cs_ga["_ck"] = cs_ga["team_name"].map(norm_nfkd)
+    cs_ga["cs_ga_90"] = cs_ga["ga"].astype("float64") / cs_ga["matches_played"].clip(lower=1).astype("float64")
+    cs_ga_map = (
+        cs_ga.drop_duplicates(subset=["league_code", "season_start_year", "_ck"])
+        .set_index(["league_code", "season_start_year", "_ck"])["cs_ga_90"]
+        .to_dict()
+    )
+    club_ga_fb = pd.Series(
+        [cs_ga_map.get((str(lg), int(ssn), norm_nfkd(clb)), np.nan)
+         for lg, ssn, clb in zip(df["league_code"], df["season_start_year"], df["club"])],
+        index=df.index,
+        dtype="float64",
+    )
+
+    df["team_ga_90"] = df["ps_team_ga_90"].fillna(df["tm_team_ga_90"]).fillna(club_ga_fb)
+    df["clean_sheet_rate"] = df["ps_cs_rate"].fillna(df["tm_clean_sheet_rate"])
+    lg_med_ga_u = df.groupby(["league_code", "season_start_year"])["team_ga_90"].transform("median").fillna(1.35)
+    lg_med_cs_u = df.groupby(["league_code", "season_start_year"])["clean_sheet_rate"].transform("median").fillna(0.28)
+    df["team_ga_90"] = df["team_ga_90"].fillna(lg_med_ga_u).clip(0.0, 5.0)
+    df["clean_sheet_rate"] = df["clean_sheet_rate"].fillna(lg_med_cs_u).clip(0.0, 1.0)
+    ga_prev_u = np.clip(lg_med_ga_u.to_numpy(dtype="float64") - df["team_ga_90"].to_numpy(dtype="float64"), -1.5, 1.5)
+    cs_rate_u = df["clean_sheet_rate"].to_numpy(dtype="float64")
+    df = df.drop(columns=["ps_team_ga_90", "ps_cs_rate", "tm_team_ga_90", "tm_clean_sheet_rate"])
+
     # Starter reliability / minutes share in league-season (needed for DF/GK observable facts)
     lg_max_min = df.groupby(["league_code", "season_start_year"])["minutes"].transform("max").clip(lower=1800)
     min_share = (mins / lg_max_min).clip(0.0, 1.0)
@@ -839,8 +896,8 @@ def build_universal_players_2002_2026() -> tuple[pd.DataFrame, dict[str, Any]]:
         [
             (0.38 * npg_b + 0.08 * pen_b + 0.20 * ast_b + 0.14 * cl_b + 0.20 * rate_ab_b) * lf,
             (0.22 * npg_b + 0.05 * pen_b + 0.35 * ast_b + 0.12 * cl_b + 0.26 * rate_ab_b) * lf,
-            (0.15 * npg_b + 0.03 * pen_b + 0.28 * ast_b + 0.10 * cl_b + 0.22 * rate_ab_b + 0.22 * min_share - 0.10 * cards_b) * lf,
-            (0.65 * min_share + 0.25 * lf + 0.10 * np.clip(1.0 - cards_b, 0.0, 1.0)) * lf,
+            (0.38 * ga_prev_u + 0.24 * cs_rate_u + 0.14 * min_share + 0.10 * ast_b + 0.06 * rate_ab_b + 0.04 * npg_b + 0.04 * cl_b - 0.08 * cards_b) * lf,
+            (0.45 * ga_prev_u + 0.35 * cs_rate_u + 0.15 * min_share + 0.05 * np.clip(1.0 - cards_b, 0.0, 1.0)) * lf,
         ],
         default=(0.25 * npg_b + 0.25 * ast_b + 0.25 * rate_ab_b + 0.25 * min_share) * lf,
     )
@@ -878,6 +935,21 @@ def build_universal_players_2002_2026() -> tuple[pd.DataFrame, dict[str, Any]]:
     u_z = np.clip((z_m["_facts_comp"].to_numpy() - mu_arr) / sd_arr, -4.0, 5.0)
     df["universal_facts_zscore"] = np.where(qual_mask, u_z, np.nan)
 
+    # Strictly positional tiers on universal_facts_zscore within (season_start_year, primary_position)
+    df["global_tier_v7"] = "Muestra Insuficiente"
+    u_qual = qual_mask & df["universal_facts_zscore"].notna()
+    u_pct = (
+        df.loc[u_qual]
+        .groupby(["season_start_year", "primary_position"])["universal_facts_zscore"]
+        .rank(pct=True) * 100.0
+    )
+    df.loc[u_qual, "global_tier_v7"] = np.select(
+        [u_pct >= 99.0, u_pct >= 95.0, u_pct >= 80.0, u_pct >= 40.0],
+        ["Galactico", "Estrella", "Titular Top", "Regular"],
+        default="Bajo",
+    )
+    df["performance_band_v7"] = df["global_tier_v7"].map(BAND_V7_MAP).fillna("Muestra Insuficiente")
+
     # =========================================================================
     # PARALLEL INDEX 2: optical_modern_zscore (2014–2026 ONLY; STRICTLY NaN pre-2014)
     # =========================================================================
@@ -893,8 +965,8 @@ def build_universal_players_2002_2026() -> tuple[pd.DataFrame, dict[str, Any]]:
         [
             (0.30 * npxg_b + 0.15 * xa_b + 0.08 * xgb_b + 0.27 * npg_b + 0.12 * ast_b + 0.08 * cl_b) * lf,
             (0.18 * npxg_b + 0.24 * xa_b + 0.16 * xgb_b + 0.15 * npg_b + 0.18 * ast_b + 0.09 * (kp_b.fillna(0.0) * 0.2)) * lf,
-            (0.32 * xgb_b + 0.16 * xa_b + 0.14 * ast_b + 0.12 * npg_b + 0.26 * min_share - 0.08 * cards_b) * lf,
-            (0.35 * xgb_b.fillna(0.0) + 0.35 * min_share + 0.30 * np.clip(psxg_90_eff + 0.5, 0.0, 1.5)) * lf,
+            (0.36 * ga_prev_u + 0.22 * cs_rate_u + 0.18 * xgb_b + 0.10 * xa_b + 0.08 * ast_b + 0.06 * npg_b - 0.08 * cards_b) * lf,
+            (0.42 * ga_prev_u + 0.30 * cs_rate_u + 0.13 * min_share + 0.05 * xgb_b.fillna(0.0) + 0.25 * psxg_90_eff) * lf,
         ],
         default=(0.35 * npxg_b + 0.35 * xa_b + 0.30 * xgb_b) * lf,
     )
@@ -1016,6 +1088,8 @@ def build_universal_players_2002_2026() -> tuple[pd.DataFrame, dict[str, Any]]:
         "psxg_net_90",
         "universal_facts_zscore",
         "optical_modern_zscore",
+        "team_ga_90",
+        "clean_sheet_rate",
     ):
         if c in df.columns:
             df[c] = pd.to_numeric(df[c], errors="coerce").round(3).astype("float32")
@@ -1078,6 +1152,10 @@ def build_universal_players_2002_2026() -> tuple[pd.DataFrame, dict[str, Any]]:
         "psxg_net_90",
         "universal_facts_zscore",
         "optical_modern_zscore",
+        "global_tier_v7",
+        "performance_band_v7",
+        "team_ga_90",
+        "clean_sheet_rate",
         "finishing_score_0_100",
         "playmaking_score_0_100",
         "role_weighted_score",
