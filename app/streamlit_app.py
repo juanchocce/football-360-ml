@@ -31,7 +31,7 @@ import streamlit as st
 from scipy.stats import norm
 
 PROJECT_ROOT = ROOT_DIR
-ASSET_CACHE_VERSION = "v7.0.1"
+ASSET_CACHE_VERSION = "v7.2.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -323,6 +323,7 @@ def load_json_summaries(cache_version: str) -> dict[str, Any]:
         ("eda", "eda_hypotheses.json"),
         ("live_sync", "live_sync_status.json"),
         ("tactical_4x4", "tactical_matchup_summary.json"),
+        ("v71_audit", "v71_devig_risk_audit.json"),
     ]:
         fpath = APP_ASSETS_DIR / fname
         if not fpath.exists():
@@ -1352,6 +1353,164 @@ def render_view_technical_audit_v7(
             render_centered_table(utbl, download_filename="forensic_upsets.csv", download_key="dl_upsets_v7", theme=theme, lang=lang)
             render_table_legend([("Log-Loss", tx("Penalización individual del partido; valores > 4.0 señalan sorpresas extremas.", "Single-match error penalty; > 4.0 marks an extreme upset.", lang))], theme=theme, lang=lang)
 
+        # --- v7.1.0 / v7.2.0 Quantitative Audit Block: Non-Linear Devigging & Simultaneous Kelly ---
+        v71 = summaries.get("v71_audit", {})
+        if v71 and "devig_benchmark" in v71 and "risk_staking_backtest" in v71:
+            st.markdown("---")
+            db = v71["devig_benchmark"]
+            rb = v71["risk_staking_backtest"]
+            gc = db.get("global_clean", {})
+            gc_m = gc.get("methods", {})
+            lgbm_gc = gc.get("lgbm_global_hybrid", {})
+            pow_m = gc_m.get("power", {})
+            mult_m = gc_m.get("multiplicative", {})
+
+            render_chart_header(
+                conclusion_title=tx(
+                    "Auditoría Cuantitativa v7.1: Devigging No Lineal (Power/Shin) y Kelly Simultáneo",
+                    "v7.1 Quantitative Audit: Non-Linear Devigging (Power/Shin) & Simultaneous Kelly",
+                    lang,
+                ),
+                subtitle=tx(
+                    f"n = {db.get('clean_evaluated_rows', 0):,} partidos limpios (excluyendo {db.get('excluded_post_cutoff_pinnacle_rows', 0):,} Pinnacle post-{db.get('pinnacle_cutoff_date', '2025-07-23')}).",
+                    f"n = {db.get('clean_evaluated_rows', 0):,} clean matches (excluding {db.get('excluded_post_cutoff_pinnacle_rows', 0):,} post-{db.get('pinnacle_cutoff_date', '2025-07-23')} Pinnacle rows).",
+                    lang,
+                ),
+                kicker=tx("CALIBRACIÓN PROBABILÍSTICA Y CONTROL DE RIESGO", "PROBABILISTIC CALIBRATION & RISK CONTROLS", lang),
+                theme=theme,
+            )
+
+            ece_drop_pct = (1.0 - float(pow_m.get("ece", 0.00337)) / max(float(mult_m.get("ece", 0.00726)), 1e-6)) * 100.0
+            q1, q2, q3, q4 = st.columns(4)
+            with q1:
+                render_kpi_card("RPS (Power vs. LGBM)", f"{float(pow_m.get('rps', 0.0)):.4f}", f"LGBM: {float(lgbm_gc.get('rps', 0.0)):.4f}", "primary", theme=theme)
+            with q2:
+                render_kpi_card("Market Skill Score (LL)", f"{float(pow_m.get('lgbm_skill_logloss', 0.0))*100:+.2f}%", tx("LGBM vs. Power Devig", "LGBM vs. Power Devig", lang), "accent", theme=theme)
+            with q3:
+                render_kpi_card("MAPD (LGBM vs. Power)", f"{float(pow_m.get('mapd_lgbm_vs_market', 0.0))*100:.2f} pp", tx("Divergencia media absoluta", "Mean abs prob diff", lang), "away", theme=theme)
+            with q4:
+                render_kpi_card(tx("Reducción ECE (Power)", "ECE Reduction (Power)", lang), f"-{ece_drop_pct:.1f}%", f"{float(mult_m.get('ece', 0.0)):.4f} → {float(pow_m.get('ece', 0.0)):.4f}", "home", theme=theme)
+
+            # 1) Full-width Devigging Comparison Table
+            dv_rows = []
+            regime_specs = [
+                ("global_clean", tx("Global Limpio (26,360)", "Global Clean (26,360)", lang)),
+                ("pre_cutoff_pinnacle", tx("Pre-Corte Pinnacle (14,102)", "Pre-Cutoff Pinnacle (14,102)", lang)),
+                ("post_cutoff_market_avg", tx("Post-Corte Market Avg (12,257)", "Post-Cutoff Market Avg (12,257)", lang)),
+                ("top5_eu_clean", tx("Top-5 Europa (3,214)", "Top-5 Europe (3,214)", lang)),
+            ]
+            for r_key, r_lbl in regime_specs:
+                reg = db.get(r_key, {})
+                for m_name in ("multiplicative", "power", "shin", "logarithmic"):
+                    ms = (reg.get("methods") or {}).get(m_name, {})
+                    if not ms:
+                        continue
+                    dv_rows.append(
+                        {
+                            tx("Régimen", "Regime", lang): r_lbl,
+                            tx("Método", "Method", lang): m_name.title(),
+                            "Log-Loss": ms.get("log_loss"),
+                            "RPS": ms.get("rps"),
+                            "Brier": ms.get("brier"),
+                            "ECE": ms.get("ece"),
+                            "Skill LL (%)": float(ms.get("lgbm_skill_logloss", 0.0)) * 100.0,
+                            "MAPD (pp)": float(ms.get("mapd_lgbm_vs_market", 0.0)) * 100.0,
+                        }
+                    )
+            if dv_rows:
+                render_centered_table(pd.DataFrame(dv_rows), download_filename="v71_devig_benchmark.csv", download_key="dl_v71_devig", theme=theme, lang=lang)
+                render_table_legend(
+                    [
+                        ("RPS", tx("Ranked Probability Score ordinal [H, D, A] (menor es mejor).", "Ordinal Ranked Probability Score [H, D, A] (lower is better).", lang)),
+                        ("ECE", tx("Error Esperado de Calibración; Power y Shin reducen la distorsión favorito-underdog.", "Expected Calibration Error; Power & Shin reduce favourite-longshot distortion.", lang)),
+                        ("Skill LL / MAPD", tx("Habilidad relativa de LGBM frente al mercado (1 − LL_modelo/LL_mercado) y diferencia media absoluta.", "Relative LGBM skill vs market (1 − model/market) and mean absolute probability difference.", lang)),
+                    ],
+                    theme=theme,
+                    lang=lang,
+                )
+
+            # 2) Full-Width Plotly Chart: Calibration Bias (pp) by Stratum (Multiplicative vs Power vs Shin)
+            strata = gc.get("stratified_outcomes", {})
+            stratum_keys = [
+                ("favorites_gt_055", tx("Favoritos (P > 55%)", "Favorites (P > 55%)", lang)),
+                ("balanced_025_055", tx("Equilibrados (25–55%)", "Balanced (25–55%)", lang)),
+                ("underdogs_lt_025", tx("Underdogs (P < 25%)", "Underdogs (P < 25%)", lang)),
+            ]
+            x_strata = [lbl for _, lbl in stratum_keys]
+            fig_dv = go.Figure()
+            for m_key, m_lbl, m_clr in [
+                ("multiplicative", "Multiplicative", theme["danger"]),
+                ("power", "Power", theme["primary"]),
+                ("shin", "Shin (1992/93)", theme["away"]),
+            ]:
+                y_bias = [float(((strata.get(sk) or {}).get(m_key) or {}).get("calibration_bias_pp", 0.0)) for sk, _ in stratum_keys]
+                fig_dv.add_trace(
+                    go.Bar(
+                        name=m_lbl,
+                        x=x_strata,
+                        y=y_bias,
+                        marker={"color": m_clr},
+                        text=[f"{v:+.2f} pp" for v in y_bias],
+                        textposition="outside",
+                    )
+                )
+            fig_dv.add_hline(y=0.0, line_color=theme["text_secondary"], line_dash="dash", line_width=1.4)
+            fig_dv.update_layout(barmode="group")
+            fig_dv.update_yaxes(title_text=tx("Sesgo de Calibración (Media Pred − Real, pp)", "Calibration Bias (Pred Mean − Actual, pp)", lang))
+            fig_dv.update_xaxes(title_text=tx("Tramo de Probabilidad de Mercado", "Market Probability Stratum", lang))
+            render_chart_header(
+                conclusion_title=tx("Sesgo Favorito-Underdog: Power y Shin corrigen hasta 2.05 pp frente al Devig Multiplicativo", "Favourite-Longshot Bias: Power & Shin eliminate up to 2.05 pp distortion vs. Multiplicative", lang),
+                subtitle=tx("Valores cercanos a 0 pp indican calibración perfecta (evaluado sobre 79,080 resultados 1X2 limpios).", "Values close to 0 pp indicate unbiased calibration (evaluated across 79,080 clean 1X2 outcomes).", lang),
+                kicker=tx("CORRECCIÓN DE SESGO FAVORITO-UNDERDOG", "FAVOURITE-LONGSHOT BIAS CORRECTION", lang),
+                theme=theme,
+            )
+            apply_stadium_plotly_layout(fig_dv, theme, height=380)
+            st.plotly_chart(fig_dv, width="stretch", theme=None, config=PLOTLY_CONFIG)
+            render_chart_guide(
+                why_chart=tx("Desglosar el sesgo por tramo de probabilidad demuestra por qué dividir por el overround (multiplicativo) genera falsos edges en favoritos.", "Stratifying calibration bias exposes why proportional (multiplicative) devigging triggers false value signals on heavy favorites.", lang),
+                what_it_does=tx("Compara la diferencia (Prob. media estimada − Tasa real de acierto) en puntos porcentuales para Favoritos, Equilibrados y Underdogs.", "Compares (Predicted Mean − Actual Hit Rate) in percentage points across Favorites, Balanced, and Underdogs.", lang),
+                key_finding=tx("Multiplicative subestima favoritos en -2.40 pp y sobreestima underdogs en +1.01 pp; Power reduce ambos sesgos a -0.34 pp y +0.12 pp (Shin: -1.03 pp / +0.39 pp).", "Multiplicative underprices favorites by -2.40 pp and overprices underdogs by +1.01 pp; Power shrinks both to -0.34 pp and +0.12 pp (Shin: -1.03 pp / +0.39 pp).", lang),
+                theme=theme,
+                lang=lang,
+            )
+
+            # 3) Simultaneous Kelly & Value Sanity Gates Comparison Table
+            rk_rows = []
+            strat_labels = {
+                "kelly_1_0x": "Kelly 1.0x",
+                "kelly_0_25x_cap2pct": tx("Kelly 0.25x cap 2% (v7.0.1)", "0.25x Kelly 2% cap (v7.0.1)", lang),
+                "kelly_0_25x_sanity_simultaneous": tx("Kelly 0.25x + Sanity + Cap 12% (v7.1.0)", "0.25x Kelly + Sanity + 12% Cap (v7.1.0)", lang),
+            }
+            for subset_key, subset_lbl in [
+                ("all_value_candidates", tx("Todos (Edge >= 5%)", "All (Edge >= 5%)", lang)),
+                ("public_bias_filtered", tx("Con Public Bias > 0", "Public Bias > 0", lang)),
+            ]:
+                for item in rb.get(subset_key, []):
+                    rk_rows.append(
+                        {
+                            tx("Universo", "Universe", lang): subset_lbl,
+                            tx("Política", "Policy", lang): strat_labels.get(item["strategy"], item["strategy"]),
+                            tx("Apuestas", "Bets", lang): int(item["n_bets"]),
+                            tx("Bankroll Final", "Final Bankroll", lang): float(item["final_bankroll"]),
+                            "ROI Turnover (%)": float(item["roi_on_turnover_pct"]),
+                            "Max DD (%)": float(item["max_drawdown_pct"]),
+                            "Daily Sharpe": float(item["daily_sharpe"]),
+                            "Daily VaR 95%": float(item["daily_var_95_pct"]),
+                            tx("Max Slate (%)", "Max Slate (%)", lang): float(item["max_slate_exposure_pct"]),
+                            "CLV (pp)": float(item["mean_clv_pp"]) if item.get("mean_clv_pp") is not None else float("nan"),
+                        }
+                    )
+            if rk_rows:
+                render_centered_table(pd.DataFrame(rk_rows), download_filename="v71_simultaneous_kelly_audit.csv", download_key="dl_v71_kelly", theme=theme, lang=lang)
+                render_table_legend(
+                    [
+                        ("ROI Turnover (%)", tx("Retorno neto dividido entre volumen total apostado; v7.1.0 recorta la pérdida de -5.62% a -1.42%.", "Net profit divided by total turnover; v7.1.0 trims loss from -5.62% to -1.42%.", lang)),
+                        ("Daily VaR 95% / Max Slate", tx("Pérdida diaria en el percentil 5% y exposición máxima en una sola jornada (acotada al 12% en v7.1.0).", "5th-percentile daily loss and maximum single-day exposure (capped at 12% in v7.1.0).", lang)),
+                    ],
+                    theme=theme,
+                    lang=lang,
+                )
+
     # --- TAB 3: CLOSED-LOOP LIVE LEDGER ---
     with tab_cl:
         n_tot = len(ledger)
@@ -1585,7 +1744,7 @@ def main() -> None:
     elif idx == 8:
         render_view_transfer_fit_v7(analytics, theme, cache_version=ASSET_CACHE_VERSION, cyclical_audit=cyclical_audit, lang=lang)
     elif idx == 9:
-        render_view_upcoming_and_sim_v7(v6_live, build_active_club_profiles(ASSET_CACHE_VERSION), load_poisson_model(ASSET_CACHE_VERSION), theme, lang=lang)
+        render_view_upcoming_and_sim_v7(v6_live, build_active_club_profiles(ASSET_CACHE_VERSION), load_poisson_model(ASSET_CACHE_VERSION), theme, lang=lang, preds_hist=serving["preds"])
     elif idx == 10:
         render_view_stars_tracker_v7(v6_live, theme, lang=lang)
     elif idx == 11:

@@ -22,7 +22,7 @@ import streamlit as st
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _I18N_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
-MODULE_VERSION = "v7.0.1"
+MODULE_VERSION = "v7.2.0"
 
 
 def safe_float(val: Any, default: float = 0.0) -> float:
@@ -596,6 +596,133 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
         font-weight: 800;
         color: {text_primary};
         line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+    }}
+    .bp-num {{
+        font-variant-numeric: tabular-nums;
+    }}
+    .bp-pick-card {{
+        background-color: {bg_card};
+        background: linear-gradient(118deg, color-mix(in srgb, {accent} 8%, {bg_card}), {bg_card});
+        border: 1px solid {border};
+        border-radius: 10px;
+        padding: 0.72rem 0.9rem;
+        margin-bottom: 0.5rem;
+        font-variant-numeric: tabular-nums;
+    }}
+    .bp-pick-card-primary {{
+        background-color: {bg_card};
+        background: linear-gradient(118deg, color-mix(in srgb, {primary} 10%, {bg_card}), {bg_card});
+        border: 1.5px solid {primary};
+        border-radius: 10px;
+        padding: 0.78rem 0.95rem;
+        margin-bottom: 0.55rem;
+        font-variant-numeric: tabular-nums;
+    }}
+    .bp-origin-badge {{
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        padding: 0.18rem 0.58rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        background: {badge_bg};
+        border: 1px solid {border};
+        color: {text_primary};
+    }}
+    .bp-origin-dot {{
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+    }}
+    .bp-cert-wrap {{
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.18rem 0.58rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        background: {badge_bg};
+        border: 1px solid {border};
+        color: {text_primary};
+        font-variant-numeric: tabular-nums;
+    }}
+    .bp-cert-bars {{
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 13px;
+    }}
+    .bp-cert-bar {{
+        width: 3px;
+        border-radius: 1px;
+        display: inline-block;
+    }}
+    .bp-sbar-wrap {{
+        margin: 0.35rem 0 0.5rem 0;
+        font-variant-numeric: tabular-nums;
+    }}
+    .bp-sbar-head {{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        font-size: 0.77rem;
+        margin-bottom: 0.22rem;
+        color: {text_secondary};
+    }}
+    .bp-sbar-title {{
+        font-weight: 700;
+        color: {text_primary};
+    }}
+    .bp-sbar-track {{
+        display: flex;
+        width: 100%;
+        height: 7px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: {badge_bg};
+        border: 1px solid {border};
+    }}
+    .bp-form-row {{
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        flex-wrap: wrap;
+    }}
+    .bp-form-dot {{
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: {bg_main};
+        font-variant-numeric: tabular-nums;
+        cursor: help;
+    }}
+    .bp-form-dir {{
+        font-size: 0.72rem;
+        color: {text_secondary};
+        margin-left: 0.25rem;
+    }}
+    tr.bp-row-dim td {{
+        opacity: 0.48;
+    }}
+    tr.bp-row-hi td {{
+        background: color-mix(in srgb, {primary} 12%, {bg_card});
+        font-weight: 700;
+        color: {text_primary};
+    }}
+    tr.bp-row-hi td:first-child {{
+        border-left: 3px solid {primary};
     }}
     .bp-kpi-delta {{
         font-size: 0.8rem;
@@ -655,6 +782,7 @@ def build_blueprint_css(theme: dict[str, str]) -> str:
         padding: 0.5rem 0.65rem;
         border-bottom: 1px solid {border};
         color: {text_primary};
+        font-variant-numeric: tabular-nums;
     }}
     table.bp-table tbody tr:hover {{
         background: {table_hover};
@@ -1136,6 +1264,262 @@ def add_top5_outlier_labels(
             borderpad=2,
         )
     return fig
+
+
+def render_price_origin_badge(
+    origin: str,
+    lang: str = "es",
+    theme: dict[str, str] | None = None,
+    return_html: bool = False,
+) -> str:
+    """Render a compact 6px-dot badge indicating price/odds provenance."""
+    th = theme or DARK_THEME
+    active_lang = _resolve_lang(lang, th)
+    key = str(origin or "unavailable").strip().lower()
+    if key == "market_real":
+        dot_color = th["primary"]
+        label = tr("ui.origin_market_real", active_lang, "Consenso mercado")
+        tip = tr("ui.origin_market_real_tip", active_lang, "Cuota real de mercado promedio sin margen de casa.")
+    elif key == "model_fair":
+        dot_color = th["accent"]
+        label = tr("ui.origin_model_fair", active_lang, "Cuota justa modelo")
+        tip = tr("ui.origin_model_fair_tip", active_lang, "Cuota implícita justa 1/P derivada del modelo calibrado.")
+    else:
+        dot_color = th["benchmark"]
+        label = tr("ui.origin_unavailable", active_lang, "Sin cuota activa")
+        tip = tr("ui.origin_unavailable_tip", active_lang, "No hay cuota de mercado activa disponible para este partido.")
+
+    snippet = _flat_html(
+        f"""
+        <span class="bp-origin-badge" title="{html.escape(str(tip))}">
+        <span class="bp-origin-dot" style="background:{dot_color};"></span>
+        <span>{html.escape(str(label))}</span>
+        </span>
+        """
+    )
+    if return_html:
+        return snippet
+    render_html(snippet)
+    return snippet
+
+
+def render_certainty_meter(
+    entropy_norm: float,
+    lang: str = "es",
+    theme: dict[str, str] | None = None,
+    return_html: bool = False,
+) -> str:
+    """Render 3 ascending CSS bars for model certainty (1 - normalized Shannon entropy).
+
+    Thresholds calibrated against empirical 2024-2026 test_predictions distribution
+    (mean Entropy = 0.920, q75 certainty = 0.092, q90 certainty = 0.219):
+      - High (>= 0.20): ~top 11% clearest favorites (3 lit bars)
+      - Medium (0.08 - 0.20): ~20% moderate favorites (2 lit bars)
+      - Low (< 0.08): ~69% tight/balanced matches (1 lit bar)
+    """
+    th = theme or DARK_THEME
+    active_lang = _resolve_lang(lang, th)
+    ent = safe_float(entropy_norm, default=float("nan"))
+    if not np.isfinite(ent):
+        cert = 0.0
+        level_bars = 1
+        lvl_lbl = tr("ui.cert_low", active_lang, "Certidumbre baja")
+        lit_color = th["benchmark"]
+        cert_pct_str = "—"
+    else:
+        ent = float(np.clip(ent, 0.0, 1.0))
+        cert = 1.0 - ent
+        cert_pct_str = f"{cert * 100.0:.0f}%"
+        if cert >= 0.20:
+            level_bars = 3
+            lvl_lbl = tr("ui.cert_high", active_lang, "Certidumbre alta")
+            lit_color = th["primary"]
+        elif cert >= 0.08:
+            level_bars = 2
+            lvl_lbl = tr("ui.cert_med", active_lang, "Certidumbre media")
+            lit_color = th["accent"]
+        else:
+            level_bars = 1
+            lvl_lbl = tr("ui.cert_low", active_lang, "Certidumbre baja")
+            lit_color = th["benchmark"]
+
+    dim_color = th["border"]
+    heights = (5, 9, 13)
+    bars_html = "".join(
+        f'<span class="bp-cert-bar" style="height:{h}px;background:{lit_color if idx < level_bars else dim_color};"></span>'
+        for idx, h in enumerate(heights)
+    )
+    tip = tr(
+        "ui.cert_tooltip",
+        active_lang,
+        "Certidumbre = 1 − Entropía normalizada (0–100%). Alta ≥ 20% (top ~11% favoritos claros), Media 8–20%, Baja < 8% (partido parejo; media histórica test = 8%).",
+    )
+    snippet = _flat_html(
+        f"""
+        <span class="bp-cert-wrap" title="{html.escape(str(tip))}">
+        <span class="bp-cert-bars">{bars_html}</span>
+        <span>{html.escape(str(lvl_lbl))} ({html.escape(cert_pct_str)})</span>
+        </span>
+        """
+    )
+    if return_html:
+        return snippet
+    render_html(snippet)
+    return snippet
+
+
+def render_stacked_prob_bar(
+    probs_1x2: list[float] | tuple[float, float, float] | np.ndarray,
+    labels: list[str] | tuple[str, str, str],
+    title_left: str,
+    tone_palette: list[str] | tuple[str, str, str] | None = None,
+    theme: dict[str, str] | None = None,
+    return_html: bool = False,
+) -> str:
+    """Render a compact 100% horizontal stacked probability bar (CSS/HTML, tabular-nums)."""
+    th = theme or DARK_THEME
+    colors = list(tone_palette) if tone_palette is not None else [th["home"], th["model"], th["away"]]
+    vals = np.asarray(probs_1x2, dtype=np.float64)
+    if vals.size != 3 or not np.all(np.isfinite(vals)) or float(np.sum(vals)) <= 0.0:
+        return ""
+    p = np.clip(vals, 0.0, None)
+    p = p / float(np.sum(p))
+    pcts = p * 100.0
+
+    stat_parts = [
+        f'<span style="color:{colors[i]};font-weight:700;">{html.escape(str(labels[i]))} {pcts[i]:.1f}%</span>'
+        for i in range(3)
+    ]
+    seg_parts = [
+        f'<div style="width:{pcts[i]:.2f}%;background:{colors[i]};" title="{html.escape(str(labels[i]))}: {pcts[i]:.1f}%"></div>'
+        for i in range(3)
+    ]
+    snippet = _flat_html(
+        f"""
+        <div class="bp-sbar-wrap">
+        <div class="bp-sbar-head">
+        <span class="bp-sbar-title">{html.escape(str(title_left))}</span>
+        <span>{" · ".join(stat_parts)}</span>
+        </div>
+        <div class="bp-sbar-track">{"".join(seg_parts)}</div>
+        </div>
+        """
+    )
+    if return_html:
+        return snippet
+    render_html(snippet)
+    return snippet
+
+
+def render_form_badges(
+    results_list: list[dict[str, Any]],
+    lang: str = "es",
+    theme: dict[str, str] | None = None,
+    return_html: bool = False,
+) -> str:
+    """Render up to 5 recent form badges (most recent FIRST with explicit directional arrow).
+
+    Each item in `results_list` is a dict with keys:
+      - `result`: 'W' / 'D' / 'L' (or 'V' / 'E' / 'D')
+      - `date`: optional match date string
+      - `opponent`: optional opponent name
+      - `score`: optional score string e.g. '2-1'
+      - `venue`: optional 'H'/'A'
+    """
+    th = theme or DARK_THEME
+    active_lang = _resolve_lang(lang, th)
+    if not results_list:
+        empty_txt = html.escape(str(tr("ui.no_form_data", active_lang, "Sin historial reciente")))
+        snippet = _flat_html(f'<span style="font-size:0.8rem;color:{th["text_secondary"]};">{empty_txt}</span>')
+        if return_html:
+            return snippet
+        render_html(snippet)
+        return snippet
+
+    is_en = active_lang == "en"
+    dir_lbl = tr("ui.form_latest_arrow", active_lang, "← más reciente" if not is_en else "← latest")
+    badges: list[str] = []
+    for item in results_list[:5]:
+        raw_r = str(item.get("result", "")).strip().upper()
+        if raw_r in {"W", "V"}:
+            letter = "W" if is_en else "V"
+            bg = th["home"]
+        elif raw_r in {"D", "E", "X"}:
+            letter = "D" if is_en else "E"
+            bg = th["model"]
+        else:
+            letter = "L" if is_en else "D"
+            bg = th["danger"]
+        dt = str(item.get("date", ""))[:10]
+        opp = str(item.get("opponent", ""))
+        sc = str(item.get("score", ""))
+        ven = str(item.get("venue", ""))
+        tip_parts = [p for p in (dt, f"({ven})" if ven else "", f"vs. {opp}" if opp else "", sc) if p]
+        tip = " ".join(tip_parts) or letter
+        badges.append(
+            f'<span class="bp-form-dot" style="background:{bg};" title="{html.escape(tip)}">{letter}</span>'
+        )
+
+    snippet = _flat_html(
+        f"""
+        <div class="bp-form-row">
+        {"".join(badges)}
+        <span class="bp-form-dir">{html.escape(str(dir_lbl))}</span>
+        </div>
+        """
+    )
+    if return_html:
+        return snippet
+    render_html(snippet)
+    return snippet
+
+
+def render_standings_dimmed_table(
+    df: pd.DataFrame,
+    highlight_teams: set[str] | list[str],
+    legend_items: list[tuple[str, str]] | None = None,
+    theme: dict[str, str] | None = None,
+    lang: str = "es",
+) -> str:
+    """Render a compact league standings HTML table dimming non-selected clubs and highlighting the matchup pair."""
+    th = theme or DARK_THEME
+    active_lang = _resolve_lang(lang, th)
+    if df.empty:
+        st.info(tr("ui.no_records", active_lang, "No hay registros disponibles para los filtros seleccionados."))
+        return ""
+
+    hi_norm = {str(t).strip().lower() for t in highlight_teams if t}
+    cols = [str(c) for c in df.columns]
+    team_col = next((c for c in cols if c.lower() in {"equipo", "team", "club"}), cols[1] if len(cols) > 1 else cols[0])
+
+    ths = "".join(f"<th>{html.escape(c)}</th>" for c in cols)
+    rows_html: list[str] = []
+    for row in df.itertuples(index=False, name=None):
+        row_dict = dict(zip(cols, row))
+        t_val = str(row_dict.get(team_col, "")).strip().lower()
+        is_hi = t_val in hi_norm
+        cls = "bp-row-hi" if is_hi else "bp-row-dim"
+        tds = []
+        for col_name, val in zip(cols, row):
+            cell = "—" if pd.isna(val) else html.escape(_format_table_cell_value(col_name, val))
+            tds.append(f"<td>{cell}</td>")
+        rows_html.append(f'<tr class="{cls}">' + "".join(tds) + "</tr>")
+
+    table_html = _flat_html(
+        '<div class="bp-table-wrap">'
+        '<table class="bp-table">'
+        f"<thead><tr>{ths}</tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody>"
+        "</table></div>"
+    )
+    render_html(table_html)
+
+    if legend_items:
+        parts = [f"<strong>{html.escape(col)}:</strong> {html.escape(desc)}" for col, desc in legend_items]
+        lbl = tr("ui.table_legend", active_lang, "Leyenda de columnas:")
+        leg_block = _flat_html(f'<div class="bp-legend"><strong>{html.escape(str(lbl))}</strong> ' + " · ".join(parts) + "</div>")
+        render_html(leg_block)
+    return table_html
 
 
 def render_footer_author(theme: dict[str, str], lang: str = "es") -> None:

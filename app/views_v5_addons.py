@@ -31,7 +31,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.0.1"
+MODULE_VERSION = "v7.2.0"
 
 try:
     import app.ui_theme as _ui_theme_mod

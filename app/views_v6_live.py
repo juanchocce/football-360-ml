@@ -24,7 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import poisson
 
-MODULE_VERSION = "v7.0.1"
+MODULE_VERSION = "v7.2.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -33,17 +33,23 @@ try:
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from app.ui_theme import (
         PLOTLY_CONFIG,
+        _flat_html,
         _safe_float,
         _safe_int,
         apply_stadium_plotly_layout,
         render_callout_box,
         render_centered_table,
+        render_certainty_meter,
         render_chart_guide,
         render_chart_header,
         render_dual_explainer,
+        render_form_badges,
         render_hero_banner,
         render_html,
         render_kpi_card,
+        render_price_origin_badge,
+        render_stacked_prob_bar,
+        render_standings_dimmed_table,
         render_table_legend,
         tr,
     )
@@ -54,23 +60,36 @@ except ImportError:
         _ui_theme_mod = importlib.reload(_ui_theme_mod)
     from ui_theme import (
         PLOTLY_CONFIG,
+        _flat_html,
         _safe_float,
         _safe_int,
         apply_stadium_plotly_layout,
         render_callout_box,
         render_centered_table,
+        render_certainty_meter,
         render_chart_guide,
         render_chart_header,
         render_dual_explainer,
+        render_form_badges,
         render_hero_banner,
         render_html,
         render_kpi_card,
+        render_price_origin_badge,
+        render_stacked_prob_bar,
+        render_standings_dimmed_table,
         render_table_legend,
         tr,
     )
 
 from src.features.elo_engine import davidson_3way_probs
+from src.models.devig import devig_compare
 from src.models.poisson_baseline import dixon_coles_matrix_probs
+from src.models.prob_metrics import mapd, match_entropy_normalized
+from src.models.risk_staking import (
+    ValueSanityConfig,
+    apply_value_sanity_gates,
+    multiple_simultaneous_kelly,
+)
 
 
 TOP5_CODES = {"E0", "SP1", "I1", "D1", "F1"}
@@ -494,84 +513,222 @@ def render_view_tactical_clash_v7(
 
 
 # =============================================================================
-# VIEW 10 — Agenda y Predicciones de Próximos Partidos + Simulador Libre
+# VIEW 10 — Agenda Inteligente Master-Detail (4 Pilares) + Simulador Libre
 # =============================================================================
+
+def _build_combined_history(preds_hist: pd.DataFrame | None, recent_df: pd.DataFrame) -> pd.DataFrame:
+    """Combine lightweight serving historical results + 26/27 recent results (zero heavy ETL tables)."""
+    frames: list[pd.DataFrame] = []
+    need_cols = [
+        "match_date", "league_code", "home_team_id", "away_team_id",
+        "home_team_name", "away_team_name", "home_goals", "away_goals", "ftr",
+    ]
+    for src_df in (preds_hist, recent_df):
+        if src_df is None or src_df.empty:
+            continue
+        if not all(c in src_df.columns for c in need_cols):
+            continue
+        sub = src_df[need_cols + (["season_start_year"] if "season_start_year" in src_df.columns else [])].copy()
+        if "season_start_year" not in sub.columns:
+            dt_s = pd.to_datetime(sub["match_date"], utc=True, errors="coerce")
+            sub["season_start_year"] = np.where(dt_s.dt.month >= 7, dt_s.dt.year, dt_s.dt.year - 1)
+        sub["match_date_str"] = pd.to_datetime(sub["match_date"], utc=True, errors="coerce").dt.strftime("%Y-%m-%d")
+        sub = sub.dropna(subset=["match_date_str", "home_goals", "away_goals"])
+        frames.append(sub)
+    if not frames:
+        return pd.DataFrame()
+    comb = pd.concat(frames, ignore_index=True)
+    comb = comb.drop_duplicates(subset=["match_date_str", "home_team_name", "away_team_name"], keep="last")
+    return comb.sort_values("match_date_str", ascending=True).reset_index(drop=True)
+
+
+def _extract_recent_form(hist_df: pd.DataFrame, team_id: str, team_name: str, n: int = 5) -> list[dict[str, Any]]:
+    """Return up to n most recent matches (most recent FIRST) for a club."""
+    if hist_df.empty:
+        return []
+    tid = str(team_id)
+    tnm = str(team_name).strip().lower()
+    mask_h = (hist_df["home_team_id"].astype(str) == tid) | (hist_df["home_team_name"].astype(str).str.strip().str.lower() == tnm)
+    mask_a = (hist_df["away_team_id"].astype(str) == tid) | (hist_df["away_team_name"].astype(str).str.strip().str.lower() == tnm)
+    sub = hist_df[mask_h | mask_a].sort_values("match_date_str", ascending=False).head(n)
+    out: list[dict[str, Any]] = []
+    for r in sub.to_dict(orient="records"):
+        is_home = (str(r["home_team_id"]) == tid) or (str(r["home_team_name"]).strip().lower() == tnm)
+        hg, ag = _safe_int(r["home_goals"]), _safe_int(r["away_goals"])
+        if is_home:
+            res = "W" if hg > ag else ("D" if hg == ag else "L")
+            opp = str(r["away_team_name"])
+            sc = f"{hg}-{ag}"
+            ven = "L"
+        else:
+            res = "W" if ag > hg else ("D" if ag == hg else "L")
+            opp = str(r["home_team_name"])
+            sc = f"{ag}-{hg}"
+            ven = "V"
+        out.append({"result": res, "date": str(r["match_date_str"]), "opponent": opp, "score": sc, "venue": ven})
+    return out
+
+
+def _extract_h2h(hist_df: pd.DataFrame, home_id: str, away_id: str, home_name: str, away_name: str, n: int = 6) -> pd.DataFrame:
+    if hist_df.empty:
+        return pd.DataFrame()
+    h_nm, a_nm = str(home_name).strip().lower(), str(away_name).strip().lower()
+    m1 = (
+        ((hist_df["home_team_id"].astype(str) == str(home_id)) | (hist_df["home_team_name"].astype(str).str.strip().str.lower() == h_nm))
+        & ((hist_df["away_team_id"].astype(str) == str(away_id)) | (hist_df["away_team_name"].astype(str).str.strip().str.lower() == a_nm))
+    )
+    m2 = (
+        ((hist_df["home_team_id"].astype(str) == str(away_id)) | (hist_df["home_team_name"].astype(str).str.strip().str.lower() == a_nm))
+        & ((hist_df["away_team_id"].astype(str) == str(home_id)) | (hist_df["away_team_name"].astype(str).str.strip().str.lower() == h_nm))
+    )
+    return hist_df[m1 | m2].sort_values("match_date_str", ascending=False).head(n)
+
+
+def _compute_league_standings(hist_df: pd.DataFrame, league_code: str, lang: str = "es") -> tuple[pd.DataFrame, dict[str, int]]:
+    """Compute compact league standings dynamically from latest active season in serving tables."""
+    if hist_df.empty or str(league_code).upper() in {"UCL", "UEL", "UECL"}:
+        return pd.DataFrame(), {}
+    lg_df = hist_df[hist_df["league_code"].astype(str) == str(league_code)].copy()
+    if lg_df.empty:
+        return pd.DataFrame(), {}
+    max_s = int(pd.to_numeric(lg_df["season_start_year"], errors="coerce").dropna().max())
+    sub = lg_df[lg_df["season_start_year"] == max_s]
+    if len(sub) < 10:
+        # Fallback to previous complete season if current season has too few rows
+        seasons = sorted(pd.to_numeric(lg_df["season_start_year"], errors="coerce").dropna().unique().tolist())
+        if len(seasons) >= 2:
+            sub = lg_df[lg_df["season_start_year"] == seasons[-2]]
+    if len(sub) < 10:
+        return pd.DataFrame(), {}
+
+    stats_map: dict[str, dict[str, int]] = {}
+    for r in sub.to_dict(orient="records"):
+        h = str(r["home_team_name"])
+        a = str(r["away_team_name"])
+        hg, ag = _safe_int(r["home_goals"]), _safe_int(r["away_goals"])
+        for t in (h, a):
+            stats_map.setdefault(t, {"PJ": 0, "PG": 0, "PE": 0, "PP": 0, "GF": 0, "GC": 0, "PTS": 0})
+        stats_map[h]["PJ"] += 1
+        stats_map[a]["PJ"] += 1
+        stats_map[h]["GF"] += hg
+        stats_map[h]["GC"] += ag
+        stats_map[a]["GF"] += ag
+        stats_map[a]["GC"] += hg
+        if hg > ag:
+            stats_map[h]["PG"] += 1
+            stats_map[h]["PTS"] += 3
+            stats_map[a]["PP"] += 1
+        elif hg < ag:
+            stats_map[a]["PG"] += 1
+            stats_map[a]["PTS"] += 3
+            stats_map[h]["PP"] += 1
+        else:
+            stats_map[h]["PE"] += 1
+            stats_map[a]["PE"] += 1
+            stats_map[h]["PTS"] += 1
+            stats_map[a]["PTS"] += 1
+
+    if len(stats_map) < 6:
+        return pd.DataFrame(), {}
+
+    rows = []
+    for t_name, st_v in stats_map.items():
+        rows.append(
+            {
+                "Equipo": t_name,
+                "PJ": st_v["PJ"],
+                "PG": st_v["PG"],
+                "PE": st_v["PE"],
+                "PP": st_v["PP"],
+                "GF": st_v["GF"],
+                "GC": st_v["GC"],
+                "DG": st_v["GF"] - st_v["GC"],
+                "PTS": st_v["PTS"],
+            }
+        )
+    st_df = pd.DataFrame(rows).sort_values(["PTS", "DG", "GF"], ascending=[False, False, False]).reset_index(drop=True)
+    st_df.insert(0, "#", np.arange(1, len(st_df) + 1))
+    pos_map = {str(r["Equipo"]).strip().lower(): int(r["#"]) for r in st_df.to_dict(orient="records")}
+    if str(lang).lower().startswith("en"):
+        st_df = st_df.rename(columns={"Equipo": "Team", "PJ": "MP", "PG": "W", "PE": "D", "PP": "L", "GF": "GF", "GC": "GA", "DG": "GD", "PTS": "PTS"})
+    return st_df, pos_map
+
+
+def _render_core_market_card(
+    title: str,
+    prob: float,
+    mkt_prob: float | None,
+    tooltip: str,
+    theme: dict[str, str],
+    lang: str = "es",
+    highlight: bool = False,
+) -> None:
+    """Render a 3-layer clean market card (Model Prob % | Fair Odds 1/p | Edge Δpp vs Devig)."""
+    p = float(np.clip(prob, 1e-4, 0.9999))
+    fair_o = 1.0 / p
+    fair_lbl = _tx("Cuota justa", "Fair odds", lang)
+    if mkt_prob is not None and np.isfinite(mkt_prob):
+        edge_pp = (p - float(mkt_prob)) * 100.0
+        arrow = "▲" if edge_pp >= 0.0 else "▼"
+        edge_clr = theme["primary"] if edge_pp >= 3.0 else (theme["danger"] if edge_pp <= -3.0 else theme["text_secondary"])
+        edge_html = f'<span style="color:{edge_clr};font-weight:700;">Edge {arrow} {edge_pp:+.1f} pp</span>'
+    else:
+        edge_html = f'<span style="color:{theme["text_secondary"]};">{html.escape(_tx("Mercado N/D", "Market N/A", lang))}</span>'
+
+    card_cls = "bp-pick-card-primary" if highlight else "bp-pick-card"
+    render_html(
+        f"""
+        <div class="{card_cls}" title="{html.escape(tooltip)}">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;color:{theme['text_secondary']};margin-bottom:0.2rem;">
+        <span style="font-weight:700;color:{theme['text_primary']};">{html.escape(title)}</span>
+        <span title="{html.escape(tooltip)}" style="cursor:help;opacity:0.75;">ⓘ</span>
+        </div>
+        <div class="bp-num" style="font-size:1.38rem;font-weight:800;color:{theme['text_primary']};line-height:1.15;">{p * 100.0:.1f}%</div>
+        <div class="bp-num" style="display:flex;justify-content:space-between;align-items:center;font-size:0.77rem;margin-top:0.28rem;color:{theme['text_secondary']};">
+        <span>{html.escape(fair_lbl)}: <strong>{fair_o:.2f}</strong></span>
+        {edge_html}
+        </div>
+        </div>
+        """
+    )
+
+
 def render_view_upcoming_and_sim_v7(
     v6_tables: dict[str, pd.DataFrame],
     clubs: pd.DataFrame,
     poisson_art: dict[str, Any],
     theme: dict[str, str],
     lang: str = "es",
+    preds_hist: pd.DataFrame | None = None,
 ) -> None:
-    """Render dedicated View 10: Active 7-day Schedule (#1-#6) + Unified Free Match Simulator."""
+    """Render View 10: Adaptive Master-Detail 4-Pillar Schedule + Unified Free Match Simulator."""
     preds_raw = v6_tables.get("upcoming_preds", pd.DataFrame())
     matrix_df = v6_tables.get("tactical_4x4", pd.DataFrame())
     recent_df = v6_tables.get("recent_2627", pd.DataFrame())
+    vuln_df = v6_tables.get("club_style_vuln", pd.DataFrame())
 
     render_hero_banner(
         title=tr("v10.hero_title", lang),
         subtitle=tr("v10.hero_sub", lang),
         badges=[
             _tx(f"{len(preds_raw)} Partidos en Agenda (7 días)", f"{len(preds_raw)} Scheduled Fixtures (7d)", lang),
-            _tx("Ranking Automático #1 a #6", "Automatic #1 to #6 Ranking", lang),
-            _tx("Simulador Libre con Choque 4×4", "Free Simulator with 4×4 Adjustment", lang),
+            _tx("Arquitectura Master-Detail · 4 Pilares", "Master-Detail · 4 Analytical Pillars", lang),
+            _tx("Devig Power/Shin + Kelly Simultáneo", "Power/Shin Devig + Simultaneous Kelly", lang),
         ],
         theme=theme,
     )
 
     tab_agenda, tab_sim = st.tabs(
         [
-            _tx("📅 Agenda Real (Próximos 7 Días)", "📅 Real Schedule (Next 7 Days)", lang),
+            _tx("📅 Agenda Inteligente (4 Pilares)", "📅 Smart Schedule (4 Pillars)", lang),
             _tx("🎛️ Simulador Libre (Cualquier Partido)", "🎛️ Free Simulator (Any Matchup)", lang),
         ]
     )
 
     # -------------------------------------------------------------------------
-    # TAB 1: Active 7-Day Schedule (ONLY leagues with actual scheduled fixtures)
+    # TAB 1: Adaptive Master-Detail 4-Pillar Schedule
     # -------------------------------------------------------------------------
     with tab_agenda:
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            render_kpi_card(
-                _tx("Próximos Partidos", "Upcoming Fixtures", lang),
-                f"{len(preds_raw)}",
-                delta=f"{int(preds_raw['league_code'].nunique()) if not preds_raw.empty else 0} " + _tx("ligas activas", "active leagues", lang),
-                theme=theme,
-            )
-        with c2:
-            n_odds = int(preds_raw["odds_consensus_H"].notna().sum()) if (not preds_raw.empty and "odds_consensus_H" in preds_raw.columns) else 0
-            render_kpi_card(
-                _tx("Con Cuotas de Mercado", "With Market Odds", lang),
-                f"{n_odds}/{len(preds_raw)}",
-                delta=_tx("Consenso sin margen casa", "Devigged consensus", lang),
-                theme=theme,
-            )
-        with c3:
-            n_rec = len(recent_df)
-            n_xg = int(recent_df["home_xg"].notna().sum()) if (not recent_df.empty and "home_xg" in recent_df.columns) else 0
-            render_kpi_card(
-                _tx("Resultados Recientes 26/27", "Recent 26/27 Results", lang),
-                f"{n_rec}",
-                delta=f"{n_xg} " + _tx("con xG real", "with real xG", lang),
-                theme=theme,
-            )
-        with c4:
-            avg_top1 = float(preds_raw["top1_prob"].mean()) * 100.0 if (not preds_raw.empty and "top1_prob" in preds_raw.columns) else 0.0
-            render_kpi_card(
-                _tx("Confianza Media #1", "Avg #1 Confidence", lang),
-                f"{avg_top1:.1f}%",
-                delta=_tx("Jugada más probable", "Top-ranked market", lang),
-                theme=theme,
-            )
-
-        render_chart_header(
-            conclusion_title=tr("live.block_a_title", lang),
-            subtitle=tr("live.block_a_sub", lang),
-            kicker=tr("live.block_a_kicker", lang),
-            theme=theme,
-        )
-
-        # Build league options strictly from leagues that ACTUALLY have fixtures
         avail_leagues = sorted(preds_raw["league_code"].dropna().astype(str).unique().tolist()) if not preds_raw.empty else []
         league_opts = [tr("live.league_all", lang)]
         if any(lg in TOP5_CODES for lg in avail_leagues):
@@ -581,16 +738,46 @@ def render_view_upcoming_and_sim_v7(
         if st.session_state.get("v6_league_filter") not in league_opts:
             st.session_state["v6_league_filter"] = league_opts[0]
 
-        col_f1, col_f2 = st.columns([2, 1.5])
-        with col_f1:
+        # Compact Top Control Bar
+        cb1, cb2, cb3, cb4 = st.columns([1.4, 1.3, 1.1, 1.1])
+        with cb1:
             sel_league = st.selectbox(tr("live.league_filter_lbl", lang), league_opts, key="v6_league_filter")
-        with col_f2:
+        with cb2:
+            team_query = st.text_input(
+                _tx("Buscar equipo", "Search club", lang),
+                value="",
+                placeholder=_tx("Ej. Arsenal, Liverpool...", "e.g. Arsenal, Liverpool...", lang),
+                key="v10_team_search",
+            )
+        with cb3:
+            devig_labels = ["Power", "Shin", "Logarithmic", "Multiplicative"]
+            sel_devig_lbl = st.selectbox(
+                _tx("Método Devig", "Devig Method", lang),
+                devig_labels,
+                index=0,
+                key="v10_devig_method_sel",
+            )
+            devig_method = sel_devig_lbl.lower()
+        with cb4:
             short_mode_on = st.toggle(
                 tr("live.short_mode_lbl", lang),
                 value=False,
                 help=tr("live.short_mode_help", lang),
                 key="v6_short_tournament_toggle",
             )
+
+        quick_mkt_opts = [
+            "1X2",
+            "O/U 2.5",
+            "BTTS",
+            _tx("Doble Oportunidad", "Double Chance", lang),
+        ]
+        sel_quick_mkt = st.radio(
+            _tx("Vista rápida de cuotas/probabilidades en lista", "Quick probability preview in fixture list", lang),
+            quick_mkt_opts,
+            horizontal=True,
+            key="v10_quick_mkt_pills",
+        )
 
         preds_active = _reweight_for_short_tournament(preds_raw, matrix_df, force_short=short_mode_on)
         if not preds_active.empty:
@@ -600,133 +787,653 @@ def render_view_upcoming_and_sim_v7(
                 filtered = preds_active[preds_active["league_code"] == sel_league].copy()
             else:
                 filtered = preds_active.copy()
+            if team_query.strip():
+                q_low = team_query.strip().lower()
+                filtered = filtered[
+                    filtered["home_team_name"].astype(str).str.lower().str.contains(q_low, regex=False)
+                    | filtered["away_team_name"].astype(str).str.lower().str.contains(q_low, regex=False)
+                ].copy()
+            filtered = filtered.sort_values(["match_date", "league_code", "home_team_name"]).reset_index(drop=True)
         else:
             filtered = pd.DataFrame()
 
         if filtered.empty:
             st.info(tr("live.no_fixtures_league", lang))
         else:
-            def _lbl_top(row_json: str, rank_idx: int) -> str:
-                items = json.loads(row_json)
-                it = items[rank_idx]
-                lbl = it["label_en"] if lang == "en" else it["label_es"]
-                return f"{lbl} ({it['prob']*100:.1f}%)"
-
-            tbl_rows = []
-            for r in filtered.to_dict(orient="records"):
-                edge_val = r.get("edge_vs_market_pct")
-                edge_str = f"{float(edge_val):+.1f}%" if pd.notna(edge_val) else "—"
-                tbl_rows.append(
-                    {
-                        _tx("Fecha", "Date", lang): str(r["match_date"]),
-                        _tx("Liga", "League", lang): str(r["league_code"]),
-                        _tx("Partido", "Fixture", lang): f"{r['home_team_name']} vs. {r['away_team_name']}",
-                        _tx("Jugada #1", "#1 Most Likely", lang): _lbl_top(r["market_ranking_json"], 0),
-                        _tx("Jugada #2", "#2 Runner-up", lang): _lbl_top(r["market_ranking_json"], 1),
-                        _tx("Ventaja vs. Mercado", "Market Edge", lang): edge_str,
-                        _tx("Alineación", "Lineup", lang): _format_lineup_badge(r.get("home_lineup_status"), lang),
-                    }
-                )
-            render_centered_table(
-                pd.DataFrame(tbl_rows),
-                download_filename="live_upcoming_predictions_2627.csv",
-                download_key="dl_v6_upcoming_preds",
-                theme=theme,
-                lang=lang,
-            )
-            render_table_legend(
-                [
-                    (_tx("Ventaja vs. Mercado", "Market Edge", lang), _tx("Diferencia en puntos porcentuales entre el modelo y el promedio de casas de apuestas sin margen.", "Percentage-point gap between model probability and devigged market average.", lang)),
-                    (_tx("Alineación", "Lineup", lang), _tx("Confirmada (~1 hora antes) o Probable (hasta 48 horas antes).", "Confirmed (~1h pre-kickoff) or Predicted (up to 48h pre-kickoff).", lang)),
-                ],
-                theme=theme,
-                lang=lang,
-            )
-
             match_labels = [
                 f"{r['match_date']} · [{r['league_code']}] {r['home_team_name']} vs. {r['away_team_name']}"
                 for r in filtered.to_dict(orient="records")
             ]
             if st.session_state.get("v6_match_rank_sel") not in match_labels:
                 st.session_state["v6_match_rank_sel"] = match_labels[0]
-            sel_match_lbl = st.selectbox(tr("live.match_selector_lbl", lang), match_labels, key="v6_match_rank_sel")
-            sel_row = filtered.iloc[match_labels.index(sel_match_lbl)]
 
-            crest_h = _crest_img_html(sel_row.get("bzzoiro_home_logo_url"), str(sel_row["home_team_name"]), theme)
-            crest_a = _crest_img_html(sel_row.get("bzzoiro_away_logo_url"), str(sel_row["away_team_name"]), theme)
-            st_h_disp = html.escape(_display_style(str(sel_row["style_home"]), lang))
-            st_a_disp = html.escape(_display_style(str(sel_row["style_away"]), lang))
-            h_name_esc = html.escape(str(sel_row["home_team_name"]))
-            a_name_esc = html.escape(str(sel_row["away_team_name"]))
-            stage_esc = html.escape(str(sel_row.get("stage") or "regular-season"))
-            xg_lbl = _tx("Goles esp.", "Exp. goals", lang)
-            mode_tag = (
-                _tx("🏆 Modo Torneo Corto", "🏆 Short Tournament Mode", lang)
-                if bool(sel_row["is_short_tournament_mode"])
-                else _tx("📊 Modo Liga Regular", "📊 Regular League Mode", lang)
-            )
+            # Build lightweight serving history once for Form, H2H, Standings (zero heavy ETL)
+            hist_df = _build_combined_history(preds_hist, recent_df)
 
-            render_html(
-                f"""
-                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding:0.9rem 1.2rem;border-radius:12px;background:{theme['bg_card']};border:1px solid {theme['border']};margin:0.6rem 0 0.8rem 0;">
-                <div style="display:flex;align-items:center;gap:0.65rem;">
-                {crest_h}
-                <div>
-                <div style="font-weight:800;font-size:1.02rem;color:{theme['text_primary']};">{h_name_esc}</div>
-                <div style="font-size:0.78rem;color:{theme['text_secondary']};">Elo {float(sel_row['elo_home']):.0f} · {st_h_disp} · {xg_lbl}: {float(sel_row['lam_home']):.2f}</div>
-                </div>
-                </div>
-                <div style="text-align:center;">
-                <div style="font-size:0.75rem;font-weight:700;color:{theme['accent']};text-transform:uppercase;">{html.escape(str(sel_row['league_name']))} · {stage_esc}</div>
-                <div style="font-size:0.8rem;color:{theme['text_secondary']};">{html.escape(str(sel_row['match_date']))} · {html.escape(mode_tag)}</div>
-                </div>
-                <div style="display:flex;align-items:center;gap:0.65rem;">
-                <div style="text-align:right;">
-                <div style="font-weight:800;font-size:1.02rem;color:{theme['text_primary']};">{a_name_esc}</div>
-                <div style="font-size:0.78rem;color:{theme['text_secondary']};">Elo {float(sel_row['elo_away']):.0f} · {st_a_disp} · {xg_lbl}: {float(sel_row['lam_away']):.2f}</div>
-                </div>
-                {crest_a}
-                </div>
-                </div>
-                """
-            )
+            # Upper Master-Detail Zone (32% Master scrollable list | 68% Detail Match Header)
+            col_master, col_detail = st.columns([0.34, 0.66])
 
-            ranked_items = json.loads(str(sel_row["market_ranking_json"]))
-            bar_labels = [f"#{it['rank']} · {it['label_en'] if lang == 'en' else it['label_es']}" for it in ranked_items][::-1]
-            bar_probs = [float(it["prob"]) * 100.0 for it in ranked_items][::-1]
-            bar_colors = [theme["benchmark"], theme["benchmark"], theme["away"], theme["away"], theme["primary"], theme["accent"]]
-
-            render_chart_header(
-                conclusion_title=tr("live.rank_chart_title", lang, home=sel_row["home_team_name"], away=sel_row["away_team_name"]),
-                subtitle=tr("live.rank_chart_sub", lang, style_h=_display_style(str(sel_row["style_home"]), lang), style_a=_display_style(str(sel_row["style_away"]), lang)),
-                kicker=tr("live.rank_chart_kicker", lang),
-                theme=theme,
-            )
-
-            fig_rank = go.Figure(
-                go.Bar(
-                    x=bar_probs,
-                    y=bar_labels,
-                    orientation="h",
-                    marker_color=bar_colors,
-                    text=[f"{p:.1f}%" for p in bar_probs],
-                    textposition="outside",
-                    textfont={"color": theme["text_primary"], "size": 12},
+            with col_master:
+                sel_match_lbl = st.selectbox(
+                    tr("live.match_selector_lbl", lang),
+                    match_labels,
+                    key="v6_match_rank_sel",
                 )
-            )
-            fig_rank.update_xaxes(title_text=_tx("Probabilidad Calibrada (%)", "Calibrated Probability (%)", lang), range=[0, 108])
-            fig_rank.update_yaxes(title_text="")
-            apply_stadium_plotly_layout(fig_rank, theme, height=340, show_legend=False)
-            st.plotly_chart(fig_rank, width="stretch", theme=None, config=PLOTLY_CONFIG)
+                sel_idx = match_labels.index(sel_match_lbl)
 
-            insight_txt = str(sel_row["tactical_insight_en"] if lang == "en" else sel_row["tactical_insight_es"])
-            render_chart_guide(
-                why_chart=tr("live.rank_chart_why", lang),
-                what_it_does=tr("live.rank_chart_what", lang),
-                key_finding=tr("live.rank_chart_find", lang, insight=insight_txt),
-                theme=theme,
-                lang=lang,
+                with st.container(height=420):
+                    # Group by (match_date, league_code) so league header appears ONCE per group
+                    today_str = str(filtered["match_date"].min())
+                    for (m_date, lg_code), grp in filtered.groupby(["match_date", "league_code"], sort=True):
+                        day_tag = _tx("Hoy", "Today", lang) if str(m_date) == today_str else str(m_date)
+                        lg_name = str(grp["league_name"].iloc[0]) if "league_name" in grp.columns else str(lg_code)
+                        render_html(
+                            f"""
+                            <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:{theme['primary']};padding:0.28rem 0.2rem 0.18rem 0.2rem;border-bottom:1px solid {theme['border']};margin-top:0.25rem;">
+                            {html.escape(day_tag)} · {html.escape(lg_name)} ({html.escape(str(lg_code))})
+                            </div>
+                            """
+                        )
+                        for r_idx, row in grp.iterrows():
+                            lbl_i = match_labels[int(r_idx)]
+                            is_active = int(r_idx) == sel_idx
+                            p1_v, px_v, p2_v = _safe_float(row["prob_1"]), _safe_float(row["prob_x"]), _safe_float(row["prob_2"])
+                            if sel_quick_mkt == "1X2":
+                                chips = [("1", p1_v), ("X", px_v), ("2", p2_v)]
+                            elif sel_quick_mkt == "O/U 2.5":
+                                chips = [("+2.5", _safe_float(row["prob_over25"])), ("-2.5", _safe_float(row["prob_under25"]))]
+                            elif sel_quick_mkt == "BTTS":
+                                chips = [(_tx("Sí", "Yes", lang), _safe_float(row["prob_btts_yes"])), ("No", _safe_float(row["prob_btts_no"]))]
+                            else:
+                                chips = [("1X", _safe_float(row["prob_1x"])), ("X2", _safe_float(row["prob_x2"]))]
+
+                            chip_html = "".join(
+                                f'<span class="bp-num" style="display:inline-block;padding:0.12rem 0.36rem;border-radius:6px;background:{theme["bg_main"]};border:1px solid {theme["border"]};font-size:0.71rem;color:{theme["text_primary"]};">{k} <strong>{v*100:.0f}%</strong></span>'
+                                for k, v in chips
+                            )
+                            bdr_css = f"2px solid {theme['primary']}" if is_active else f"1px solid {theme['border']}"
+                            render_html(
+                                f"""
+                                <div style="padding:0.45rem 0.55rem;margin:0.32rem 0 0.12rem 0;border-radius:8px;background:{theme['bg_card']};border:{bdr_css};">
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+                                <div style="font-size:0.79rem;line-height:1.3;color:{theme['text_primary']};font-weight:{'800' if is_active else '600'};">
+                                <div>{html.escape(str(row['home_team_name']))}</div>
+                                <div>{html.escape(str(row['away_team_name']))}</div>
+                                </div>
+                                <div style="display:flex;gap:0.22rem;flex-shrink:0;">{chip_html}</div>
+                                </div>
+                                </div>
+                                """
+                            )
+                            btn_lbl = _tx("✓ Seleccionado", "✓ Selected", lang) if is_active else _tx("Ver duelo", "Inspect", lang)
+                            if st.button(btn_lbl, key=f"v10_pick_row_{int(r_idx)}", width="stretch"):
+                                st.session_state["v6_match_rank_sel"] = lbl_i
+                                st.rerun()
+
+            sel_row = filtered.iloc[sel_idx]
+            p1 = _safe_float(sel_row["prob_1"], 0.34)
+            px = _safe_float(sel_row["prob_x"], 0.33)
+            p2 = _safe_float(sel_row["prob_2"], 0.33)
+            s123 = max(p1 + px + p2, 1e-9)
+            p1, px, p2 = p1 / s123, px / s123, p2 / s123
+            ent_norm = match_entropy_normalized([p1, px, p2])
+
+            oh = _safe_float(sel_row.get("odds_consensus_H"), float("nan"))
+            od = _safe_float(sel_row.get("odds_consensus_D"), float("nan"))
+            oa = _safe_float(sel_row.get("odds_consensus_A"), float("nan"))
+            has_mkt_odds = bool(np.isfinite(oh) and np.isfinite(od) and np.isfinite(oa) and oh > 1.0 and od > 1.0 and oa > 1.0)
+            dv_res = devig_compare([oh, od, oa], method=devig_method) if has_mkt_odds else None
+            mkt_p = dv_res["probs"] if (dv_res is not None and np.all(np.isfinite(dv_res["probs"]))) else None
+
+            standings_df, pos_map = _compute_league_standings(hist_df, str(sel_row["league_code"]), lang=lang)
+            h_rank = pos_map.get(str(sel_row["home_team_name"]).strip().lower())
+            a_rank = pos_map.get(str(sel_row["away_team_name"]).strip().lower())
+            h_rank_txt = f" · #{h_rank}" if h_rank else ""
+            a_rank_txt = f" · #{a_rank}" if a_rank else ""
+
+            with col_detail:
+                crest_h = _crest_img_html(sel_row.get("bzzoiro_home_logo_url"), str(sel_row["home_team_name"]), theme)
+                crest_a = _crest_img_html(sel_row.get("bzzoiro_away_logo_url"), str(sel_row["away_team_name"]), theme)
+                st_h_disp = html.escape(_display_style(str(sel_row["style_home"]), lang))
+                st_a_disp = html.escape(_display_style(str(sel_row["style_away"]), lang))
+                h_name_esc = html.escape(str(sel_row["home_team_name"]))
+                a_name_esc = html.escape(str(sel_row["away_team_name"]))
+                kickoff_str = str(sel_row.get("kickoff_utc") or sel_row.get("match_date") or "")[:16].replace("T", " ")
+                lineup_str = _format_lineup_badge(sel_row.get("home_lineup_status"), lang)
+                origin_badge = render_price_origin_badge("market_real" if has_mkt_odds else "model_fair", lang=lang, theme=theme, return_html=True)
+                cert_badge = render_certainty_meter(ent_norm, lang=lang, theme=theme, return_html=True)
+
+                bar_model = render_stacked_prob_bar(
+                    [p1, px, p2],
+                    [_tx("Local 1", "Home 1", lang), _tx("Empate X", "Draw X", lang), _tx("Visita 2", "Away 2", lang)],
+                    _tx("Modelo Calibrado (1X2)", "Calibrated Model (1X2)", lang),
+                    theme=theme,
+                    return_html=True,
+                )
+                if mkt_p is not None:
+                    bar_mkt = render_stacked_prob_bar(
+                        mkt_p,
+                        ["1", "X", "2"],
+                        _tx(f"Mercado Devig ({sel_devig_lbl}, vig {(dv_res['overround']-1)*100:.1f}%)", f"Market Devig ({sel_devig_lbl}, vig {(dv_res['overround']-1)*100:.1f}%)", lang),
+                        theme=theme,
+                        return_html=True,
+                    )
+                else:
+                    bar_mkt = _flat_html(
+                        f'<div style="font-size:0.8rem;color:{theme["text_secondary"]};padding:0.35rem 0.6rem;border-radius:8px;border:1px dashed {theme["border"]};">'
+                        f'{html.escape(_tx("Sin cuota de mercado activa disponible — mostrando probabilidades calibradas y cuotas justas del modelo.", "No live bookmaker odds available — displaying calibrated model probabilities and fair odds.", lang))}'
+                        f"</div>"
+                    )
+
+                render_html(
+                    f"""
+                    <div class="bp-pick-card" style="padding:1rem 1.15rem;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.65rem;">
+                    <span style="font-size:0.75rem;font-weight:800;color:{theme['accent']};text-transform:uppercase;">{html.escape(str(sel_row['league_name']))} · {html.escape(kickoff_str)} UTC</span>
+                    <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+                    <span class="bp-badge">{html.escape(lineup_str)}</span>
+                    {origin_badge}
+                    {cert_badge}
+                    </div>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.8rem;margin-bottom:0.75rem;">
+                    <div style="display:flex;align-items:center;gap:0.6rem;">
+                    {crest_h}
+                    <div>
+                    <div style="font-weight:800;font-size:1.06rem;color:{theme['text_primary']};">{h_name_esc}<span style="color:{theme['primary']};font-size:0.84rem;">{html.escape(h_rank_txt)}</span></div>
+                    <div class="bp-num" style="font-size:0.78rem;color:{theme['text_secondary']};">Elo {_safe_float(sel_row['elo_home']):.0f} · {st_h_disp} · λ={_safe_float(sel_row['lam_home']):.2f}</div>
+                    </div>
+                    </div>
+                    <div style="font-weight:800;font-size:0.88rem;color:{theme['text_secondary']};">VS</div>
+                    <div style="display:flex;align-items:center;gap:0.6rem;">
+                    <div style="text-align:right;">
+                    <div style="font-weight:800;font-size:1.06rem;color:{theme['text_primary']};">{a_name_esc}<span style="color:{theme['away']};font-size:0.84rem;">{html.escape(a_rank_txt)}</span></div>
+                    <div class="bp-num" style="font-size:0.78rem;color:{theme['text_secondary']};">Elo {_safe_float(sel_row['elo_away']):.0f} · {st_a_disp} · λ={_safe_float(sel_row['lam_away']):.2f}</div>
+                    </div>
+                    {crest_a}
+                    </div>
+                    </div>
+                    {bar_model}
+                    {bar_mkt}
+                    </div>
+                    """
+                )
+
+            # Exact 7x7 Dixon-Coles matrix for selected fixture (used across Prediction & Secondary Markets)
+            lam_h_sel = _safe_float(sel_row["lam_home"], 1.35)
+            lam_a_sel = _safe_float(sel_row["lam_away"], 1.15)
+            rho_sel = float(poisson_art.get("dixon_coles_rho", -0.0886)) - (0.03 if bool(sel_row["is_short_tournament_mode"]) else 0.0)
+            mat_sel = _scoreline_grid_dc(lam_h_sel, lam_a_sel, rho=rho_sel, max_goals=6)
+            g_arr = np.arange(7)
+            ii_s, jj_s = np.meshgrid(g_arr, g_arr, indexing="ij")
+
+            # =================================================================
+            # FULL-WIDTH (100%) 4 ANALYTICAL PILLAR TABS BELOW MASTER-DETAIL
+            # =================================================================
+            t_pred, t_diag, t_desc, t_pres = st.tabs(
+                [
+                    _tx("🎯 Predicción", "🎯 Prediction", lang),
+                    _tx("🔬 Diagnóstico", "🔬 Diagnosis", lang),
+                    _tx("📋 Descripción", "📋 Description", lang),
+                    _tx("⚖️ Prescripción", "⚖️ Prescription", lang),
+                ]
             )
+
+            # --- PILLAR 1: PREDICCIÓN ---
+            with t_pred:
+                st.markdown(f"**{_tx('Mercados Principales (Core)', 'Core Markets', lang)}**")
+                # Row 1: 1X2 (1x3 cols)
+                m1, m2, m3 = st.columns(3)
+                with m1:
+                    _render_core_market_card(
+                        f"1 · {sel_row['home_team_name']}",
+                        p1,
+                        float(mkt_p[0]) if mkt_p is not None else None,
+                        _tx("Victoria local en tiempo reglamentario (90 min).", "Home win in 90-minute regulation.", lang),
+                        theme,
+                        lang,
+                        highlight=(p1 == max(p1, px, p2)),
+                    )
+                with m2:
+                    _render_core_market_card(
+                        _tx("X · Empate", "X · Draw", lang),
+                        px,
+                        float(mkt_p[1]) if mkt_p is not None else None,
+                        _tx("Empate en tiempo reglamentario (90 min).", "Draw in 90-minute regulation.", lang),
+                        theme,
+                        lang,
+                        highlight=(px == max(p1, px, p2)),
+                    )
+                with m3:
+                    _render_core_market_card(
+                        f"2 · {sel_row['away_team_name']}",
+                        p2,
+                        float(mkt_p[2]) if mkt_p is not None else None,
+                        _tx("Victoria visitante en tiempo reglamentario (90 min).", "Away win in 90-minute regulation.", lang),
+                        theme,
+                        lang,
+                        highlight=(p2 == max(p1, px, p2)),
+                    )
+
+                # Row 2: O/U 2.5 (1x2) & BTTS (1x2)
+                p_o25 = _safe_float(sel_row["prob_over25"], float(mat_sel[(ii_s + jj_s) >= 3].sum()))
+                p_u25 = _safe_float(sel_row["prob_under25"], 1.0 - p_o25)
+                p_by = _safe_float(sel_row["prob_btts_yes"], float(mat_sel[(ii_s >= 1) & (jj_s >= 1)].sum()))
+                p_bn = _safe_float(sel_row["prob_btts_no"], 1.0 - p_by)
+                r2a, r2b, r2c, r2d = st.columns(4)
+                with r2a:
+                    _render_core_market_card(_tx("Más de 2.5 goles", "Over 2.5 goals", lang), p_o25, None, _tx("3 o más goles totales en el partido.", "3 or more total match goals.", lang), theme, lang)
+                with r2b:
+                    _render_core_market_card(_tx("Menos de 2.5 goles", "Under 2.5 goals", lang), p_u25, None, _tx("0, 1 o 2 goles totales en el partido.", "0, 1, or 2 total match goals.", lang), theme, lang)
+                with r2c:
+                    _render_core_market_card(_tx("Ambos anotan (Sí)", "BTTS (Yes)", lang), p_by, None, _tx("Ambos equipos marcan al menos 1 gol.", "Both teams score at least 1 goal.", lang), theme, lang)
+                with r2d:
+                    _render_core_market_card(_tx("Ambos anotan (No)", "BTTS (No)", lang), p_bn, None, _tx("Al menos un equipo mantiene su arco en cero.", "At least one clean sheet.", lang), theme, lang)
+
+                # Row 3: Double Chance (1x3 cols strictly!)
+                dc1, dc2, dc3 = st.columns(3)
+                mkt_1x = float(mkt_p[0] + mkt_p[1]) if mkt_p is not None else None
+                mkt_12 = float(mkt_p[0] + mkt_p[2]) if mkt_p is not None else None
+                mkt_x2 = float(mkt_p[1] + mkt_p[2]) if mkt_p is not None else None
+                with dc1:
+                    _render_core_market_card(_tx("Doble Oportunidad 1X", "Double Chance 1X", lang), p1 + px, mkt_1x, _tx("Gana local o empate.", "Home win or draw.", lang), theme, lang)
+                with dc2:
+                    _render_core_market_card(_tx("Doble Oportunidad 12", "Double Chance 12", lang), p1 + p2, mkt_12, _tx("Cualquier ganador (sin empate).", "Either side wins (no draw).", lang), theme, lang)
+                with dc3:
+                    _render_core_market_card(_tx("Doble Oportunidad X2", "Double Chance X2", lang), px + p2, mkt_x2, _tx("Empate o gana visitante.", "Draw or away win.", lang), theme, lang)
+
+                # Row 4: Draw No Bet (1x2 cols)
+                dnb_den = max(p1 + p2, 1e-6)
+                dnb_h, dnb_a = p1 / dnb_den, p2 / dnb_den
+                mkt_dnb_h = float(mkt_p[0] / max(mkt_p[0] + mkt_p[2], 1e-6)) if mkt_p is not None else None
+                mkt_dnb_a = float(mkt_p[2] / max(mkt_p[0] + mkt_p[2], 1e-6)) if mkt_p is not None else None
+                dn1, dn2 = st.columns(2)
+                with dn1:
+                    _render_core_market_card(f"{_tx('Sin Empate (DNB)', 'Draw No Bet (DNB)', lang)} · {sel_row['home_team_name']}", dnb_h, mkt_dnb_h, _tx("Victoria local excluyendo empates (reembolso en X).", "Home win conditional on non-draw.", lang), theme, lang)
+                with dn2:
+                    _render_core_market_card(f"{_tx('Sin Empate (DNB)', 'Draw No Bet (DNB)', lang)} · {sel_row['away_team_name']}", dnb_a, mkt_dnb_a, _tx("Victoria visitante excluyendo empates (reembolso en X).", "Away win conditional on non-draw.", lang), theme, lang)
+
+                # Full-Width Chart 1: Market Ranking #1 -> #6
+                ranked_items = json.loads(str(sel_row["market_ranking_json"]))
+                bar_labels = [f"#{it['rank']} · {it['label_en'] if lang == 'en' else it['label_es']}" for it in ranked_items][::-1]
+                bar_probs = [float(it["prob"]) * 100.0 for it in ranked_items][::-1]
+                bar_colors = [theme["benchmark"], theme["benchmark"], theme["away"], theme["away"], theme["primary"], theme["accent"]]
+
+                render_chart_header(
+                    conclusion_title=tr("live.rank_chart_title", lang, home=sel_row["home_team_name"], away=sel_row["away_team_name"]),
+                    subtitle=tr("live.rank_chart_sub", lang, style_h=_display_style(str(sel_row["style_home"]), lang), style_a=_display_style(str(sel_row["style_away"]), lang)),
+                    kicker=tr("live.rank_chart_kicker", lang),
+                    theme=theme,
+                )
+                fig_rank = go.Figure(
+                    go.Bar(
+                        x=bar_probs,
+                        y=bar_labels,
+                        orientation="h",
+                        marker_color=bar_colors,
+                        text=[f"{p:.1f}%" for p in bar_probs],
+                        textposition="outside",
+                        textfont={"color": theme["text_primary"], "size": 12},
+                    )
+                )
+                fig_rank.update_xaxes(title_text=_tx("Probabilidad Calibrada (%)", "Calibrated Probability (%)", lang), range=[0, 108])
+                fig_rank.update_yaxes(title_text="")
+                apply_stadium_plotly_layout(fig_rank, theme, height=340, show_legend=False)
+                st.plotly_chart(fig_rank, width="stretch", theme=None, config=PLOTLY_CONFIG)
+                insight_txt = str(sel_row["tactical_insight_en"] if lang == "en" else sel_row["tactical_insight_es"])
+                render_chart_guide(
+                    why_chart=tr("live.rank_chart_why", lang),
+                    what_it_does=tr("live.rank_chart_what", lang),
+                    key_finding=tr("live.rank_chart_find", lang, insight=insight_txt),
+                    theme=theme,
+                    lang=lang,
+                )
+
+                # Full-Width Chart 2: Exact 7x7 Scoreline Heatmap for Selected Match
+                best_i_s, best_j_s = np.unravel_index(int(np.argmax(mat_sel)), mat_sel.shape)
+                render_chart_header(
+                    conclusion_title=_tx(f"Matriz exacta 7×7 (Dixon-Coles): {sel_row['home_team_name']} vs. {sel_row['away_team_name']}", f"Exact 7×7 Scoreline Matrix (Dixon-Coles): {sel_row['home_team_name']} vs. {sel_row['away_team_name']}", lang),
+                    subtitle=_tx(f"Marcador más probable: {best_i_s}–{best_j_s} ({mat_sel[best_i_s, best_j_s]*100:.1f}%) · λ Local {lam_h_sel:.2f} vs. λ Visita {lam_a_sel:.2f}.", f"Likeliest score: {best_i_s}–{best_j_s} ({mat_sel[best_i_s, best_j_s]*100:.1f}%) · Home λ {lam_h_sel:.2f} vs. Away λ {lam_a_sel:.2f}.", lang),
+                    kicker=_tx("DISTRIBUCIÓN BIVARIADA DE MARCADORES (7×7)", "BIVARIATE SCORELINE DISTRIBUTION (7×7)", lang),
+                    theme=theme,
+                )
+                fig_hm_live = go.Figure(
+                    go.Heatmap(
+                        z=mat_sel * 100.0,
+                        x=[str(x) for x in g_arr],
+                        y=[str(y) for y in g_arr],
+                        colorscale="Viridis",
+                        text=np.round(mat_sel * 100.0, 1),
+                        texttemplate="%{text}%",
+                        colorbar={"title": {"text": "Prob. (%)"}},
+                    )
+                )
+                fig_hm_live.update_xaxes(title_text=f"{_tx('Goles', 'Goals', lang)} {sel_row['away_team_name']}")
+                fig_hm_live.update_yaxes(title_text=f"{_tx('Goles', 'Goals', lang)} {sel_row['home_team_name']}")
+                apply_stadium_plotly_layout(fig_hm_live, theme, height=390, show_legend=False)
+                st.plotly_chart(fig_hm_live, width="stretch", theme=None, config=PLOTLY_CONFIG)
+                render_chart_guide(
+                    why_chart=_tx("La matriz 7×7 concentra toda la distribución de goles y marcadores exactos sin saturar la pantalla con decenas de listas verticales.", "A 7×7 heatmap captures every exact scoreline probability simultaneously without cluttering the page.", lang),
+                    what_it_does=_tx("Muestra el % exacto de cada marcador 0–6 corregido por correlación de empates bajos (ρ Dixon-Coles) y choque de estilos 4×4.", "Displays exact scoreline percentages corrected by Dixon-Coles low-score correlation and 4×4 tactical clash.", lang),
+                    key_finding=_tx(f"El marcador más probable es {best_i_s}–{best_j_s} ({mat_sel[best_i_s, best_j_s]*100:.1f}%), con probabilidad de >2.5 goles de {p_o25*100:.1f}%.", f"Likeliest scoreline is {best_i_s}–{best_j_s} ({mat_sel[best_i_s, best_j_s]*100:.1f}%), with Over 2.5 at {p_o25*100:.1f}%.", lang),
+                    theme=theme,
+                    lang=lang,
+                )
+
+                # Collapsed Secondary Markets (derived strictly from exact 7x7 matrix; zero invented 1T/2T)
+                with st.expander(_tx("➕ Mercados secundarios derivados de la matriz 7×7 (O/U 0.5–5.5, PMF goles y Hándicap Asiático)", "➕ Secondary markets from exact 7×7 matrix (O/U 0.5–5.5, Goal PMF & Asian Handicap)", lang), expanded=False):
+                    sec_l, sec_r = st.columns(2)
+                    with sec_l:
+                        st.markdown(f"**{_tx('Escalera Total de Goles (O/U 0.5 a 5.5)', 'Total Goals Ladder (O/U 0.5 to 5.5)', lang)}**")
+                        ou_rows_html = []
+                        for thr in (0.5, 1.5, 2.5, 3.5, 4.5, 5.5):
+                            k_min = int(np.ceil(thr))
+                            po = float(mat_sel[(ii_s + jj_s) >= k_min].sum())
+                            pu = 1.0 - po
+                            ou_rows_html.append(
+                                f"<tr><td>{thr:.1f}</td><td>{po*100:.1f}% ({1/max(po,1e-4):.2f})</td><td>{pu*100:.1f}% ({1/max(pu,1e-4):.2f})</td></tr>"
+                            )
+                        render_html(
+                            f"""
+                            <div class="bp-table-wrap"><table class="bp-table">
+                            <thead><tr><th>{_tx('Línea', 'Line', lang)}</th><th>{_tx('Más (Over)', 'Over', lang)}</th><th>{_tx('Menos (Under)', 'Under', lang)}</th></tr></thead>
+                            <tbody>{''.join(ou_rows_html)}</tbody>
+                            </table></div>
+                            """
+                        )
+                    with sec_r:
+                        st.markdown(f"**{_tx('Hándicap Asiático Compacto (-1.5 a +1.5)', 'Compact Asian Handicap (-1.5 to +1.5)', lang)}**")
+                        ah_rows_html = []
+                        diff_mat = ii_s - jj_s
+                        for line in (-1.5, -0.5, 0.5, 1.5):
+                            p_h_ah = float(mat_sel[diff_mat + line > 0].sum())
+                            p_a_ah = 1.0 - p_h_ah
+                            ah_rows_html.append(
+                                f"<tr><td>{line:+.1f}</td><td>{p_h_ah*100:.1f}% ({1/max(p_h_ah,1e-4):.2f})</td><td>{p_a_ah*100:.1f}% ({1/max(p_a_ah,1e-4):.2f})</td></tr>"
+                            )
+                        render_html(
+                            f"""
+                            <div class="bp-table-wrap"><table class="bp-table">
+                            <thead><tr><th>AH</th><th>{html.escape(str(sel_row['home_team_name']))}</th><th>{html.escape(str(sel_row['away_team_name']))}</th></tr></thead>
+                            <tbody>{''.join(ah_rows_html)}</tbody>
+                            </table></div>
+                            """
+                        )
+
+                    # Compact HTML/CSS PMF bar chart for Exact Total Goals (0..6+)
+                    st.markdown(f"**{_tx('Distribución PMF de Goles Totales Exactos (0 a 6+)', 'Exact Total Goals PMF Distribution (0 to 6+)', lang)}**")
+                    pmf_bars = []
+                    tot_grid = ii_s + jj_s
+                    for g_tot in range(7):
+                        pg = float(mat_sel[tot_grid == g_tot].sum()) if g_tot < 6 else float(mat_sel[tot_grid >= 6].sum())
+                        lbl_g = f"{g_tot}+" if g_tot == 6 else str(g_tot)
+                        w_pct = min(100.0, pg * 280.0)
+                        pmf_bars.append(
+                            f'<div style="display:flex;align-items:center;gap:0.5rem;margin:0.18rem 0;font-size:0.78rem;" class="bp-num">'
+                            f'<span style="width:28px;font-weight:700;color:{theme["text_primary"]};">{lbl_g}</span>'
+                            f'<div style="flex:1;height:10px;background:{theme["badge_bg"]};border-radius:999px;overflow:hidden;">'
+                            f'<div style="width:{w_pct:.1f}%;height:100%;background:{theme["primary"]};"></div></div>'
+                            f'<span style="width:52px;text-align:right;color:{theme["text_secondary"]};">{pg*100:.1f}%</span></div>'
+                        )
+                    render_html("<div>" + "".join(pmf_bars) + "</div>")
+
+            # --- PILLAR 2: DIAGNÓSTICO ---
+            with t_diag:
+                d1, d2, d3 = st.columns(3)
+                with d1:
+                    render_kpi_card(_tx("Entropía Normalizada", "Normalized Entropy", lang), f"{ent_norm:.3f}", _tx("0 = certeza, 1 = 33/33/33", "0 = certain, 1 = uniform", lang), "accent", theme=theme)
+                with d2:
+                    mapd_val = mapd(np.array([p1, px, p2]), mkt_p) * 100.0 if mkt_p is not None else float("nan")
+                    render_kpi_card(
+                        _tx("Divergencia MAPD vs. Mercado", "MAPD vs. Market", lang),
+                        f"{mapd_val:.2f} pp" if np.isfinite(mapd_val) else "—",
+                        _tx(f"Devig {sel_devig_lbl}", f"{sel_devig_lbl} devig", lang),
+                        "primary",
+                        theme=theme,
+                    )
+                with d3:
+                    ovr_str = f"{(dv_res['overround'] - 1.0) * 100.0:.2f}%" if (dv_res is not None and np.isfinite(dv_res["overround"])) else "—"
+                    render_kpi_card(_tx("Margen Casa (Overround)", "Bookmaker Overround", lang), ovr_str, str(sel_row.get("odds_source") or "—"), "model", theme=theme)
+
+                render_callout_box(
+                    _tx("Lectura Táctica del Choque 4×4", "4×4 Tactical Clash Insight", lang),
+                    insight_txt,
+                    tone="primary",
+                    theme=theme,
+                )
+
+                # Collapsed Devig & Overround Simulator Accordion
+                with st.expander(_tx("🧮 Simulador de Margen / Overround y Comparativa Devig (Mult / Power / Shin / Log)", "🧮 Margin / Overround Simulator & Devig Comparison (Mult / Power / Shin / Log)", lang), expanded=False):
+                    sim_margin_pct = st.select_slider(
+                        _tx("Margen simulado de casa sobre cuotas justas del modelo (%)", "Simulated bookmaker margin over fair model odds (%)", lang),
+                        options=[0, 3, 5, 8, 12],
+                        value=5,
+                        key="v10_overround_sim_slider",
+                    )
+                    m_fac = 1.0 + sim_margin_pct / 100.0
+                    sim_odds = [1.0 / max(p * m_fac, 1e-4) for p in (p1, px, p2)]
+                    # Compare devig on real odds if available, else on simulated margin odds
+                    ref_odds = [oh, od, oa] if has_mkt_odds else sim_odds
+                    dv_mult = devig_compare(ref_odds, method="multiplicative")["probs"]
+                    dv_pow = devig_compare(ref_odds, method="power")["probs"]
+                    dv_shin = devig_compare(ref_odds, method="shin")["probs"]
+                    dv_log = devig_compare(ref_odds, method="logarithmic")["probs"]
+
+                    sim_tbl = pd.DataFrame(
+                        {
+                            "1X2": [f"1 ({sel_row['home_team_name']})", _tx("X (Empate)", "X (Draw)", lang), f"2 ({sel_row['away_team_name']})"],
+                            _tx("Prob. Modelo (%)", "Model Prob (%)", lang): [p1 * 100.0, px * 100.0, p2 * 100.0],
+                            _tx("Cuota Justa", "Fair Odds", lang): [1.0 / p1, 1.0 / px, 1.0 / p2],
+                            _tx(f"Cuota c/{sim_margin_pct}% Vig", f"Odds w/{sim_margin_pct}% Vig", lang): sim_odds,
+                            "Mult (%)": dv_mult * 100.0,
+                            "Power (%)": dv_pow * 100.0,
+                            "Shin (%)": dv_shin * 100.0,
+                            "Log (%)": dv_log * 100.0,
+                        }
+                    )
+                    render_centered_table(sim_tbl, download_filename="v10_devig_sim.csv", download_key="dl_v10_devig_sim", theme=theme, lang=lang)
+                    render_table_legend(
+                        [
+                            ("Power / Shin", _tx("Métodos no lineales que corrigen el sesgo favorito-underdog (Power redujo el ECE en -53.6% en auditoría v7.1).", "Non-linear devig methods correcting favourite-longshot bias (Power cut ECE by -53.6% in v7.1 audit).", lang)),
+                            (_tx("Cuota Justa", "Fair Odds", lang), _tx("Inversa exacta 1/P sin margen comercial.", "Exact inverse 1/P with zero bookmaker margin.", lang)),
+                        ],
+                        theme=theme,
+                        lang=lang,
+                    )
+
+                # Club Style Vulnerability matchup context when available
+                if not vuln_df.empty:
+                    sh_name = str(sel_row["style_home"])
+                    sa_name = str(sel_row["style_away"])
+                    vh = vuln_df[(vuln_df["team_id"] == str(sel_row["home_team_id"])) & (vuln_df["opponent_style"] == sa_name)]
+                    va = vuln_df[(vuln_df["team_id"] == str(sel_row["away_team_id"])) & (vuln_df["opponent_style"] == sh_name)]
+                    if not vh.empty or not va.empty:
+                        parts_v = []
+                        if not vh.empty:
+                            r_vh = vh.iloc[0]
+                            parts_v.append(_tx(f"{sel_row['home_team_name']} ante {_display_style(sa_name, lang)}: {float(r_vh['ppg']):.2f} PPG ({int(r_vh['n_matches'])} PJ, ventaja Elo {float(r_vh['elo_adjusted_edge'])*100:+.1f} pp).", f"{sel_row['home_team_name']} vs {_display_style(sa_name, lang)}: {float(r_vh['ppg']):.2f} PPG ({int(r_vh['n_matches'])} MP, Elo edge {float(r_vh['elo_adjusted_edge'])*100:+.1f} pp).", lang))
+                        if not va.empty:
+                            r_va = va.iloc[0]
+                            parts_v.append(_tx(f"{sel_row['away_team_name']} ante {_display_style(sh_name, lang)}: {float(r_va['ppg']):.2f} PPG ({int(r_va['n_matches'])} PJ, ventaja Elo {float(r_va['elo_adjusted_edge'])*100:+.1f} pp).", f"{sel_row['away_team_name']} vs {_display_style(sh_name, lang)}: {float(r_va['ppg']):.2f} PPG ({int(r_va['n_matches'])} MP, Elo edge {float(r_va['elo_adjusted_edge'])*100:+.1f} pp).", lang))
+                        render_callout_box(_tx("Historial del Club ante el Estilo Rival", "Club History vs. Opponent Style", lang), " ".join(parts_v), tone="accent", theme=theme)
+
+            # --- PILLAR 3: DESCRIPCIÓN ---
+            with t_desc:
+                f_h = _extract_recent_form(hist_df, str(sel_row["home_team_id"]), str(sel_row["home_team_name"]), n=5)
+                f_a = _extract_recent_form(hist_df, str(sel_row["away_team_id"]), str(sel_row["away_team_name"]), n=5)
+                fc1, fc2 = st.columns(2)
+                with fc1:
+                    st.markdown(f"**{_tx('Forma Reciente (5P)', 'Recent Form (5M)', lang)} — {sel_row['home_team_name']}**")
+                    render_form_badges(f_h, lang=lang, theme=theme)
+                with fc2:
+                    st.markdown(f"**{_tx('Forma Reciente (5P)', 'Recent Form (5M)', lang)} — {sel_row['away_team_name']}**")
+                    render_form_badges(f_a, lang=lang, theme=theme)
+
+                st.markdown(f"**{_tx('Últimos Encuentros Directos (H2H · 2024–2026)', 'Recent Head-to-Head (H2H · 2024–2026)', lang)}**")
+                h2h_df = _extract_h2h(hist_df, str(sel_row["home_team_id"]), str(sel_row["away_team_id"]), str(sel_row["home_team_name"]), str(sel_row["away_team_name"]), n=5)
+                if h2h_df.empty:
+                    st.info(_tx("Sin enfrentamientos directos recientes registrados en el periodo 2024–2026.", "No recent direct head-to-head matches recorded in 2024–2026.", lang))
+                else:
+                    h2h_chunks = []
+                    for hr in h2h_df.to_dict(orient="records"):
+                        h2h_chunks.append(
+                            f'<div style="display:flex;align-items:center;justify-content:space-between;padding:0.42rem 0.7rem;border-bottom:1px solid {theme["border"]};font-size:0.82rem;" class="bp-num">'
+                            f'<span style="color:{theme["text_secondary"]};width:92px;">{html.escape(str(hr["match_date_str"]))}</span>'
+                            f'<span style="flex:1;text-align:right;font-weight:600;color:{theme["text_primary"]};padding-right:0.5rem;">{html.escape(str(hr["home_team_name"]))}</span>'
+                            f'<span style="display:inline-flex;gap:4px;">'
+                            f'<span style="padding:0.12rem 0.45rem;border-radius:5px;background:{theme["bg_main"]};border:1px solid {theme["border"]};font-weight:800;color:{theme["text_primary"]};">{_safe_int(hr["home_goals"])}</span>'
+                            f'<span style="padding:0.12rem 0.45rem;border-radius:5px;background:{theme["bg_main"]};border:1px solid {theme["border"]};font-weight:800;color:{theme["text_primary"]};">{_safe_int(hr["away_goals"])}</span>'
+                            f'</span>'
+                            f'<span style="flex:1;text-align:left;font-weight:600;color:{theme["text_primary"]};padding-left:0.5rem;">{html.escape(str(hr["away_team_name"]))}</span>'
+                            f'<span style="color:{theme["text_secondary"]};font-size:0.75rem;">{html.escape(str(hr["league_code"]))}</span>'
+                            f'</div>'
+                        )
+                    render_html(f'<div style="background:{theme["bg_card"]};border:1px solid {theme["border"]};border-radius:10px;margin-bottom:0.75rem;">' + "".join(h2h_chunks) + "</div>")
+
+                st.markdown(f"**{_tx('Tabla de Posiciones (Atenuación Selectiva del Duelo)', 'League Standings (Selective Matchup Dimming)', lang)}**")
+                if standings_df.empty:
+                    st.info(_tx("Tabla de posiciones no disponible para esta competición (torneo de copa o muestra insuficiente).", "Standings unavailable for this competition (cup format or insufficient sample).", lang))
+                else:
+                    render_standings_dimmed_table(
+                        standings_df,
+                        highlight_teams={str(sel_row["home_team_name"]), str(sel_row["away_team_name"])},
+                        legend_items=[
+                            (_tx("PJ / PG / PE / PP", "MP / W / D / L", lang), _tx("Partidos jugados, ganados, empatados y perdidos.", "Matches played, won, drawn, and lost.", lang)),
+                            (_tx("DG / PTS", "GD / PTS", lang), _tx("Diferencia de goles y puntos acumulados; los 2 clubes del duelo aparecen resaltados.", "Goal difference and points; the 2 matchup teams are highlighted.", lang)),
+                        ],
+                        theme=theme,
+                        lang=lang,
+                    )
+
+            # --- PILLAR 4: PRESCRIPCIÓN ---
+            with t_pres:
+                prof_opts = [
+                    _tx("Equilibrado (Kelly 0.25x · Edge 5–30%)", "Balanced (0.25x Kelly · Edge 5–30%)", lang),
+                    _tx("Conservador (Kelly 0.15x · Edge 7–30%)", "Conservative (0.15x Kelly · Edge 7–30%)", lang),
+                    _tx("Value / Edge (Kelly 0.25x · Tope Jornada 12%)", "Value / Edge (0.25x Kelly · 12% Slate Cap)", lang),
+                ]
+                sel_prof = st.radio(
+                    _tx("Perfil de Riesgo y Gestión de Capital", "Risk Profile & Capital Sizing", lang),
+                    prof_opts,
+                    horizontal=True,
+                    key="v10_risk_profile_radio",
+                )
+                if sel_prof == prof_opts[1]:
+                    r_cfg = ValueSanityConfig(min_edge=0.07, max_edge=0.30, kelly_fraction=0.15, max_single_stake=0.015, max_slate_exposure=0.08)
+                else:
+                    r_cfg = ValueSanityConfig(min_edge=0.05, max_edge=0.30, kelly_fraction=0.25, max_single_stake=0.02, max_slate_exposure=0.12)
+
+                # Evaluate selected match 1X2 gates
+                side_names = [f"1 · {sel_row['home_team_name']}", _tx("X · Empate", "X · Draw", lang), f"2 · {sel_row['away_team_name']}"]
+                match_gate_rows = []
+                if has_mkt_odds and mkt_p is not None:
+                    for k_i, (s_lbl, pm_i, od_i, pk_i) in enumerate(zip(side_names, (p1, px, p2), (oh, od, oa), mkt_p)):
+                        g_res = apply_value_sanity_gates(pm_i, od_i, float(pk_i), r_cfg)
+                        match_gate_rows.append({"side": s_lbl, "p_model": pm_i, "odds": od_i, "p_mkt": float(pk_i), **g_res})
+                else:
+                    for s_lbl, pm_i in zip(side_names, (p1, px, p2)):
+                        match_gate_rows.append({"side": s_lbl, "p_model": pm_i, "odds": float("nan"), "p_mkt": float("nan"), "eligible": False, "rejection_reason": "NO_ODDS", "edge": float("nan"), "ev": float("nan"), "capped_kelly": 0.0})
+
+                elig_match = [r for r in match_gate_rows if r["eligible"]]
+                if not elig_match:
+                    reasons_str = " · ".join(f"{r['side']}: {r['rejection_reason']}" for r in match_gate_rows)
+                    render_callout_box(
+                        _tx("Sin valor estadístico detectado — no se recomienda exposición", "No statistical value detected — zero exposure recommended", lang),
+                        _tx(
+                            f"Ningún mercado 1X2 de este duelo supera las puertas de cordura ({reasons_str}). Mantener disciplina de capital (0% stake).",
+                            f"No 1X2 side passes Value Sanity Gates ({reasons_str}). Maintain capital discipline (0% stake).",
+                            lang,
+                        ),
+                        tone="benchmark",
+                        theme=theme,
+                    )
+                else:
+                    best_m = sorted(elig_match, key=lambda x: -x["edge"])[0]
+                    render_callout_box(
+                        _tx(f"Señal Apta en Duelo Seleccionado: {best_m['side']}", f"Eligible Pick on Selected Fixture: {best_m['side']}", lang),
+                        _tx(
+                            f"Prob. Modelo {best_m['p_model']*100:.1f}% vs. Mercado {sel_devig_lbl} {best_m['p_mkt']*100:.1f}% (Edge {best_m['edge']*100:+.1f} pp, Cuota {best_m['odds']:.2f}, Stake Kelly acotado {best_m['capped_kelly']*100:.2f}%).",
+                            f"Model {best_m['p_model']*100:.1f}% vs. {sel_devig_lbl} Market {best_m['p_mkt']*100:.1f}% (Edge {best_m['edge']*100:+.1f} pp, Odds {best_m['odds']:.2f}, Capped Kelly {best_m['capped_kelly']*100:.2f}%).",
+                            lang,
+                        ),
+                        tone="primary",
+                        theme=theme,
+                    )
+
+                # Evaluate Simultaneous Kelly across the ENTIRE filtered slate (max 12% slate cap)
+                slate_cands = []
+                for row_s in filtered.to_dict(orient="records"):
+                    s_oh = _safe_float(row_s.get("odds_consensus_H"), float("nan"))
+                    s_od = _safe_float(row_s.get("odds_consensus_D"), float("nan"))
+                    s_oa = _safe_float(row_s.get("odds_consensus_A"), float("nan"))
+                    if not (np.isfinite(s_oh) and np.isfinite(s_od) and np.isfinite(s_oa) and s_oh > 1.0 and s_od > 1.0 and s_oa > 1.0):
+                        continue
+                    s_dv = devig_compare([s_oh, s_od, s_oa], method=devig_method)["probs"]
+                    if not np.all(np.isfinite(s_dv)):
+                        continue
+                    s_probs = (_safe_float(row_s["prob_1"]), _safe_float(row_s["prob_x"]), _safe_float(row_s["prob_2"]))
+                    s_odds = (s_oh, s_od, s_oa)
+                    s_tags = ("1", "X", "2")
+                    best_side = None
+                    for tag_k, pm_k, od_k, pk_k in zip(s_tags, s_probs, s_odds, s_dv):
+                        gk = apply_value_sanity_gates(pm_k, od_k, float(pk_k), r_cfg)
+                        if gk["eligible"] and (best_side is None or gk["edge"] > best_side["edge"]):
+                            best_side = {
+                                "fixture": f"{row_s['home_team_name']} vs. {row_s['away_team_name']}",
+                                "league": str(row_s["league_code"]),
+                                "side": tag_k,
+                                "p_model": pm_k,
+                                "p_mkt": float(pk_k),
+                                "odds": od_k,
+                                "edge": gk["edge"],
+                            }
+                    if best_side is not None:
+                        slate_cands.append(best_side)
+
+                if not slate_cands:
+                    st.info(_tx("Cartelera filtrada: 0 selecciones cumplen simultáneamente Edge [5–30%], cuotas [1.10–20.0] y probabilidad [2–98%].", "Filtered slate: 0 picks simultaneously satisfy Edge [5–30%], odds [1.10–20.0], and prob [2–98%].", lang))
+                else:
+                    sim_k = multiple_simultaneous_kelly(
+                        [c["p_model"] for c in slate_cands],
+                        [c["odds"] for c in slate_cands],
+                        r_cfg,
+                    )
+                    stakes_v = sim_k["stakes"]
+                    rm = sim_k["risk_metrics"]
+                    rk1, rk2, rk3, rk4 = st.columns(4)
+                    with rk1:
+                        render_kpi_card(_tx("Exposición Jornada", "Slate Exposure", lang), f"{rm['total_exposure']*100:.2f}%", f"{_tx('Tope', 'Cap', lang)}: {r_cfg.max_slate_exposure*100:.0f}%", "primary", theme=theme)
+                    with rk2:
+                        render_kpi_card(_tx("EV Esperado Cartera", "Expected Portfolio EV", lang), f"{rm['expected_ev']*100:+.2f}%", f"Log-Growth: {rm['expected_log_growth']*100:+.3f}%", "home", theme=theme)
+                    with rk3:
+                        render_kpi_card("Sharpe", f"{rm['sharpe_ratio']:.2f}", _tx("Retorno / Volatilidad", "Return / Volatility", lang), "accent", theme=theme)
+                    with rk4:
+                        render_kpi_card("VaR 95%", f"{rm['var_95']*100:.2f}%", _tx("Pérdida cola 5%", "5% tail loss", lang), "danger", theme=theme)
+
+                    top_picks = sorted(
+                        [{**c, "stake_pct": float(st_k) * 100.0} for c, st_k in zip(slate_cands, stakes_v) if st_k > 1e-5],
+                        key=lambda x: -x["edge"],
+                    )[:3]
+                    ptbl = pd.DataFrame(
+                        {
+                            _tx("Liga", "League", lang): [p_i["league"] for p_i in top_picks],
+                            _tx("Partido", "Fixture", lang): [p_i["fixture"] for p_i in top_picks],
+                            _tx("Selección", "Pick", lang): [p_i["side"] for p_i in top_picks],
+                            _tx("Prob. (%)", "Prob. (%)", lang): [p_i["p_model"] * 100.0 for p_i in top_picks],
+                            _tx("Cuota", "Odds", lang): [p_i["odds"] for p_i in top_picks],
+                            "Edge (pp)": [p_i["edge"] * 100.0 for p_i in top_picks],
+                            _tx("Stake Kelly (%)", "Kelly Stake (%)", lang): [p_i["stake_pct"] for p_i in top_picks],
+                        }
+                    )
+                    render_centered_table(ptbl, download_filename="v10_simultaneous_kelly_picks.csv", download_key="dl_v10_kelly_picks", theme=theme, lang=lang)
+                    render_table_legend(
+                        [
+                            ("Edge (pp)", _tx(f"Ventaja en puntos porcentuales frente a mercado devig {sel_devig_lbl} (filtrado entre 5 y 30 pp).", f"Percentage-point edge vs {sel_devig_lbl} devigged market (gated between 5 and 30 pp).", lang)),
+                            (_tx("Stake Kelly (%)", "Kelly Stake (%)", lang), _tx("Asignación simultánea SLSQP acotada a 2% por partido y 12% total por jornada.", "SLSQP simultaneous allocation capped at 2% per match and 12% per slate.", lang)),
+                        ],
+                        theme=theme,
+                        lang=lang,
+                    )
 
     # -------------------------------------------------------------------------
     # TAB 2: Free Match Simulator (Unified Dixon-Coles + 4x4 Tactical Multiplier)

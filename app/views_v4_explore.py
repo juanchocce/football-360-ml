@@ -26,7 +26,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.0.1"
+MODULE_VERSION = "v7.2.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -151,7 +151,7 @@ def _build_shot_surface_grid(shot_row: pd.Series) -> tuple[np.ndarray, np.ndarra
 def render_view_player_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.0.1",
+    cache_version: str = "v7.2.0",
     lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
@@ -1031,7 +1031,7 @@ def render_view_rankings_tiers(
 def render_view_goat_longevity(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.0.1",
+    cache_version: str = "v7.2.0",
     lang: str = "es",
 ) -> None:
     gb = analytics["goat_bench"].copy()

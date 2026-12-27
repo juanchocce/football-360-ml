@@ -726,16 +726,17 @@ def run_upcoming_predictions(
 def compute_v71_quant_enrichment(
     df: pd.DataFrame,
     *,
-    devig_method: str = "shin",
+    devig_method: str = "power",
     cfg: Any | None = None,
 ) -> pd.DataFrame:
-    """Non-invasive v7.1.0 quantitative enrichment for ledger or live predictions.
+    """Non-invasive v7.1/v7.2 quantitative enrichment for ledger or live predictions.
 
     Computes backward-compatible analytics columns without mutating existing
     Parquet schemas:
       - `rps`: Ranked Probability Score (NaN for unsettled rows without `actual_ftr`/`ftr`)
       - `match_entropy_norm`: Normalized Shannon entropy in [0, 1] for `[prob_1, prob_x, prob_2]`
-      - `devig_method`: Effective devigging method applied to consensus odds (`shin` / fallback / `none`)
+      - `devig_method`: Effective devigging method applied to consensus odds (`power`/`shin`/fallback/`none`)
+      - `prob_mkt_devig_H/D/A`: Non-linearly devigged market probabilities (NaN when odds missing)
       - `sanity_gate_status`: `ELIGIBLE`, explicit gate rejection reason, or `NO_ODDS`
     """
     from src.models.devig import devig_compare
@@ -747,6 +748,9 @@ def compute_v71_quant_enrichment(
         out["rps"] = pd.Series(dtype="float64")
         out["match_entropy_norm"] = pd.Series(dtype="float64")
         out["devig_method"] = pd.Series(dtype="string")
+        out["prob_mkt_devig_H"] = pd.Series(dtype="float64")
+        out["prob_mkt_devig_D"] = pd.Series(dtype="float64")
+        out["prob_mkt_devig_A"] = pd.Series(dtype="float64")
         out["sanity_gate_status"] = pd.Series(dtype="string")
         return out
 
@@ -778,6 +782,7 @@ def compute_v71_quant_enrichment(
     has_odds = all(c in out.columns for c in ("odds_consensus_H", "odds_consensus_D", "odds_consensus_A"))
     devig_used = ["none"] * n
     gate_status = ["NO_ODDS"] * n
+    mkt_devig = np.full((n, 3), np.nan, dtype=np.float64)
 
     if has_odds:
         oh = pd.to_numeric(out["odds_consensus_H"], errors="coerce").to_numpy(dtype=np.float64)
@@ -792,6 +797,7 @@ def compute_v71_quant_enrichment(
             if not np.all(np.isfinite(probs_1x2[i])) or not np.all(np.isfinite(mkt_p)):
                 gate_status[i] = "INVALID_INPUT"
                 continue
+            mkt_devig[i] = mkt_p
             edges = probs_1x2[i] - mkt_p
             best_k = int(np.argmax(edges))
             odds_vec = (oh[i], od[i], oa[i])
@@ -806,6 +812,9 @@ def compute_v71_quant_enrichment(
     out["rps"] = rps_vals
     out["match_entropy_norm"] = entropies
     out["devig_method"] = pd.Series(devig_used, index=out.index, dtype="string")
+    out["prob_mkt_devig_H"] = mkt_devig[:, 0]
+    out["prob_mkt_devig_D"] = mkt_devig[:, 1]
+    out["prob_mkt_devig_A"] = mkt_devig[:, 2]
     out["sanity_gate_status"] = pd.Series(gate_status, index=out.index, dtype="string")
     return out
 
