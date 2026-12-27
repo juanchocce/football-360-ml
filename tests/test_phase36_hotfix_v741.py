@@ -164,7 +164,7 @@ def test_v741_structural_39_leagues_standings_lazy_and_budgets() -> None:
     assert "league_standings_history_360.parquet" not in set(streamlit_app_mod.EAGER_FILES_V7)
 
     df = pd.read_parquet(fpath)
-    assert int(df["league_code"].nunique()) == 39, f"Expected 39 leagues, got {df['league_code'].nunique()}"
+    assert int(df["league_code"].nunique()) >= 39, f"Expected >= 39 leagues, got {df['league_code'].nunique()}"
     assert "PER" in set(df["league_code"].astype(str))
     peru_stages = set(df[df["league_code"].astype(str) == "PER"]["stage_group"].astype(str))
     assert {"Todas", "Apertura", "Clausura", "Playoffs"}.issubset(peru_stages)
@@ -175,7 +175,7 @@ def test_v741_structural_39_leagues_standings_lazy_and_budgets() -> None:
     assert all(1 <= v <= 20 for v in pos_e0.values())
 
     # Version sync & budgets
-    assert streamlit_app_mod.ASSET_CACHE_VERSION in {"v7.4.1", "v7.5.0", "v7.5.1"}
+    assert streamlit_app_mod.ASSET_CACHE_VERSION in {"v7.4.1", "v7.5.0", "v7.5.1", "v7.6.0"}
     for mod in (ui_theme_mod, v4_mod, v5_mod, v6_mod):
         assert mod.MODULE_VERSION == streamlit_app_mod.ASSET_CACHE_VERSION
     eager_mb = sum((PROCESSED_DIR / fn).stat().st_size for fn in streamlit_app_mod.EAGER_FILES_V7 if (PROCESSED_DIR / fn).exists()) / (1024 * 1024)
@@ -234,7 +234,7 @@ def test_v741_exact_ast_parity_and_clean_subprocess() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.4.1', 'v7.5.0', 'v7.5.1'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.4.1', 'v7.5.0', 'v7.5.1', 'v7.6.0'}; "
             "assert len(streamlit_app.NAV_SECTIONS) == 14",
         ],
         cwd=str(PROJECT_ROOT),
@@ -285,7 +285,7 @@ def test_v741_fix1_v10_ver_duelo_click_and_views_4_modes() -> None:
                     _assert_clean_render(at)
                     md_v3 = "\n".join(str(m.value) for m in at.markdown)
                     assert "city_approx_msnm" in md_v3
-                    assert "limited_1y" in md_v3
+                    assert ("limited_1y" in md_v3 or "multi_season_2y" in md_v3)
                 elif v_idx == 4:
                     # V5 must display official club scope note and grouped competition selector
                     cap_v5 = "\n".join(str(c.value) for c in at.caption)

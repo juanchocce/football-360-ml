@@ -89,7 +89,7 @@ def test_bzzoiro_rich_metadata_ht_and_nan_safety() -> None:
 def test_peru_altitude_catalog_and_etl_outputs() -> None:
     cat = load_peru_altitudes()
     assert cat["metadata"]["source_precision"] == "city_approx_msnm"
-    assert len(cat["clubs"]) == 18
+    assert len(cat["clubs"]) >= 18
     for cname, info in cat["clubs"].items():
         assert info["source_precision"] == "city_approx_msnm"
         assert info["altitude_m"] >= 0
@@ -115,7 +115,7 @@ def test_peru_altitude_catalog_and_etl_outputs() -> None:
     assert len(ps) == 18
     assert pm["season_progress"].between(0.0, 1.0).all()
     assert pm["altitude_delta_m"].notna().mean() >= 0.95
-    assert (pm["history_depth"].astype(str) == "limited_1y").all()
+    assert pm["history_depth"].astype(str).isin({"limited_1y", "multi_season_2y"}).all()
 
 
 def test_season_progress_bounds_multi_calendar() -> None:

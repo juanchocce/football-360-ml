@@ -34,7 +34,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.5.1"
+MODULE_VERSION = "v7.6.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -244,12 +244,33 @@ def load_peru_liga1_lazy(cache_version: str) -> tuple[pd.DataFrame, pd.DataFrame
 
 @st.cache_data(show_spinner=False)
 def load_league_standings_history_lazy(cache_version: str) -> pd.DataFrame:
-    """Strictly lazy load of 39-league historical standings (~199 KB, Cloud-portable without matches_canonical)."""
+    """Strictly lazy load of 40-league historical standings (~201 KB, Cloud-portable without matches_canonical)."""
     _ = cache_version
     fpath = PROCESSED_DIR / "league_standings_history_360.parquet"
     if not fpath.exists():
         return pd.DataFrame()
     return pd.read_parquet(fpath)
+
+
+@st.cache_data(show_spinner=False)
+def load_cr7_al_nassr_lazy(cache_version: str) -> pd.DataFrame:
+    """Strictly lazy load of Cristiano Ronaldo Al-Nassr KSA logs & season summaries (~17 KB, Bzzoiro v2)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "cr7_al_nassr_logs_360.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    return pd.read_parquet(fpath)
+
+
+@st.cache_data(show_spinner=False)
+def load_international_tournaments_lazy(cache_version: str) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Strictly lazy load of National-Team tournaments (World Cup 2026, Copa America 2024, WCQ CONMEBOL)."""
+    _ = cache_version
+    p_path = PROCESSED_DIR / "international_tournaments_360.parquet"
+    j_path = _ROOT_DIR / "app" / "assets" / "v76_international_audit.json"
+    df = pd.read_parquet(p_path) if p_path.exists() else pd.DataFrame()
+    meta = json.loads(j_path.read_text(encoding="utf-8")) if j_path.exists() else {}
+    return df, meta
 
 
 @st.cache_data(show_spinner=False)

@@ -31,7 +31,7 @@ import streamlit as st
 from scipy.stats import norm
 
 PROJECT_ROOT = ROOT_DIR
-ASSET_CACHE_VERSION = "v7.5.1"
+ASSET_CACHE_VERSION = "v7.6.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -94,6 +94,7 @@ try:
     from app.views_v5_addons import (
         load_club_fit_player_catalog,
         load_club_fit_slice,
+        load_cr7_al_nassr_lazy,
         load_mc_live_2627_lazy,
         render_cyclical_corroboration_block,
         tx,
@@ -106,6 +107,7 @@ except ImportError:
     from views_v5_addons import (
         load_club_fit_player_catalog,
         load_club_fit_slice,
+        load_cr7_al_nassr_lazy,
         load_mc_live_2627_lazy,
         render_cyclical_corroboration_block,
         tx,
@@ -622,6 +624,17 @@ def render_view_transfer_fit_v7(
         _sel_p_nm = str(p_mat["player_disp"].iloc[0])
         _live_hit_v9 = _live_club_map.get(_sel_p_nm.strip().lower())
         if _live_hit_v9 and _live_hit_v9[1] not in {"E0", "SP1", "D1", "I1", "F1"}:
+            _ksa_extra_v9 = ""
+            if "cristiano ronaldo" in _sel_p_nm.strip().lower():
+                _cr7_v9 = load_cr7_al_nassr_lazy(cache_version)
+                if not _cr7_v9.empty:
+                    _cs9 = _cr7_v9[_cr7_v9["record_type"].astype(str) == "season_summary"]
+                    if not _cs9.empty:
+                        _ksa_extra_v9 = tx(
+                            f" Registro real en Al-Nassr (2022/23–2026/27 · Bzzoiro v2): {int(_cs9['matches_played'].sum())} PJ, {int(_cs9['goals'].sum())} G, {int(_cs9['assists'].sum())} A y {float(_cs9['xg'].dropna().sum()):.2f} xG reales (2025/26–2026/27).",
+                            f" Verified Al-Nassr tally (2022/23–2026/27 · Bzzoiro v2): {int(_cs9['matches_played'].sum())} MP, {int(_cs9['goals'].sum())} G, {int(_cs9['assists'].sum())} A, and {float(_cs9['xg'].dropna().sum()):.2f} real xG (2025/26–2026/27).",
+                            lang,
+                        )
             render_callout_box(
                 tx(
                     f"Club Actual 2026/27: {_live_hit_v9[0]} ({format_league_label(_live_hit_v9[1], lang)}) · Óptico Top-5 hasta 2022/23",
@@ -629,8 +642,8 @@ def render_view_transfer_fit_v7(
                     lang,
                 ),
                 tx(
-                    f"El modelo de encaje utiliza el último perfil óptico Top-5 europeo disponible de {_sel_p_nm} ({p_mat['current_team_name'].iloc[0]}), manteniendo actualizado su club actual ({_live_hit_v9[0]}).",
-                    f"The fit engine uses {_sel_p_nm}'s latest available Top-5 European optical profile ({p_mat['current_team_name'].iloc[0]}), while displaying their current 2026/27 club ({_live_hit_v9[0]}).",
+                    f"El modelo de encaje utiliza el vector óptico comparable Top-5 europeo de {_sel_p_nm} ({p_mat['current_team_name'].iloc[0]}) junto a la referencia actual en {_live_hit_v9[0]}.{_ksa_extra_v9}",
+                    f"The fit engine uses {_sel_p_nm}'s comparable Top-5 European optical vector ({p_mat['current_team_name'].iloc[0]}) alongside their current {_live_hit_v9[0]} reference.{_ksa_extra_v9}",
                     lang,
                 ),
                 tone="accent",
@@ -1083,7 +1096,7 @@ def render_view_monte_carlo(
     theme: dict[str, str],
     cyclical_audit: dict[str, Any] | None = None,
     lang: str = "es",
-    cache_version: str = "v7.5.1",
+    cache_version: str = "v7.6.0",
 ) -> None:
     mc_hist = serving["mc"].copy()
     mc_live = load_mc_live_2627_lazy(cache_version)

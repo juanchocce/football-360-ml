@@ -24,7 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import poisson
 
-MODULE_VERSION = "v7.5.1"
+MODULE_VERSION = "v7.6.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -617,7 +617,7 @@ def _compute_league_standings(
     hist_df: pd.DataFrame,
     league_code: str,
     lang: str = "es",
-    cache_version: str = "v7.5.1",
+    cache_version: str = "v7.6.0",
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """Resolve clean league standings strictly by canonical team_id (never exceeding 24 clubs per division)."""
     if str(league_code).upper() in {"UCL", "UEL", "UECL"}:
@@ -779,7 +779,7 @@ def render_view_upcoming_and_sim_v7(
     theme: dict[str, str],
     lang: str = "es",
     preds_hist: pd.DataFrame | None = None,
-    cache_version: str = "v7.5.1",
+    cache_version: str = "v7.6.0",
 ) -> None:
     """Render View 10: Adaptive Master-Detail 4-Pillar Schedule + Unified Free Match Simulator."""
     preds_raw = v6_tables.get("upcoming_preds", pd.DataFrame())

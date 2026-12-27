@@ -22,7 +22,7 @@ import streamlit as st
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _I18N_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
-MODULE_VERSION = "v7.5.1"
+MODULE_VERSION = "v7.6.0"
 
 # Global human-readable league dictionary covering 100% of all 44+ Lakehouse & live leagues
 LEAGUE_LABELS_ES: dict[str, str] = {
@@ -79,6 +79,7 @@ LEAGUE_LABELS_ES: dict[str, str] = {
     "WC": "Copa del Mundo FIFA",
     "EURO": "Eurocopa UEFA",
     "COPA": "Copa América CONMEBOL",
+    "WCQ_CONMEBOL": "Eliminatorias CONMEBOL",
 }
 
 LEAGUE_LABELS_EN: dict[str, str] = {
@@ -135,6 +136,7 @@ LEAGUE_LABELS_EN: dict[str, str] = {
     "WC": "FIFA World Cup",
     "EURO": "UEFA Euro",
     "COPA": "CONMEBOL Copa América",
+    "WCQ_CONMEBOL": "CONMEBOL World Cup Qualifiers",
 }
 
 

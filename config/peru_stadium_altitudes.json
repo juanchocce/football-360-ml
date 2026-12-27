@@ -50,6 +50,9 @@
     "Sport Huancayo": {"espn_id": "10318", "city": "Huancayo", "stadium": "Estadio Huancayo", "altitude_m": 3259, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["sport huancayo", "huancayo"]},
     "Cienciano del Cusco": {"espn_id": "3372", "city": "Cusco", "stadium": "Estadio Inca Garcilaso de la Vega", "altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["cienciano", "cienciano del cusco"]},
     "Cusco FC": {"espn_id": "11995", "city": "Cusco", "stadium": "Estadio Inca Garcilaso de la Vega", "altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["cusco", "cusco fc"]},
-    "Deportivo Garcilaso": {"espn_id": "21819", "city": "Cusco", "stadium": "Estadio Inca Garcilaso de la Vega", "altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["deportivo garcilaso", "garcilaso"]}
+    "Deportivo Garcilaso": {"espn_id": "21819", "city": "Cusco", "stadium": "Estadio Inca Garcilaso de la Vega", "altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["deportivo garcilaso", "garcilaso"]},
+    "Alianza Universidad": {"espn_id": "", "city": "Huanuco", "stadium": "Estadio Heraclio Tapia", "altitude_m": 1894, "tier": "Altura Media", "source_precision": "city_approx_msnm", "aliases": ["alianza universidad", "alianza universidad de huanuco", "alianza udh"]},
+    "Ayacucho FC": {"espn_id": "", "city": "Ayacucho", "stadium": "Estadio Ciudad de Cumaná", "altitude_m": 2746, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["ayacucho", "ayacucho fc"]},
+    "Deportivo Binacional": {"espn_id": "", "city": "Juliaca", "stadium": "Estadio Guillermo Briceño Rosamedina", "altitude_m": 3825, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["deportivo binacional", "binacional", "em deportivo binacional"]}
   }
 }

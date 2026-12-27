@@ -26,7 +26,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.5.1"
+MODULE_VERSION = "v7.6.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -79,7 +79,9 @@ try:
     if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from app.views_v5_addons import (
+        load_cr7_al_nassr_lazy,
         load_disciplinary_balance_lazy,
+        load_international_tournaments_lazy,
         load_league_standings_history_lazy,
         load_penalties_pressure_lazy,
         load_peru_liga1_lazy,
@@ -99,7 +101,9 @@ except ImportError:
     if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from views_v5_addons import (
+        load_cr7_al_nassr_lazy,
         load_disciplinary_balance_lazy,
+        load_international_tournaments_lazy,
         load_league_standings_history_lazy,
         load_penalties_pressure_lazy,
         load_peru_liga1_lazy,
@@ -432,10 +436,69 @@ def _classify_goat_comp_category(comp_name: Any) -> str:
 # ---------------------------------------------------------------------------
 # View 2: Perfil de Jugador y Comparador 1v1 (Default: Cristiano Ronaldo)
 # ---------------------------------------------------------------------------
+def _render_v2_cr7_al_nassr_block(
+    p1_name: str,
+    theme: dict[str, str],
+    cache_version: str,
+    lang: str = "es",
+) -> None:
+    """Strictly lazy Saudi Pro League (Al-Nassr 2022/23–2026/27, Bzzoiro v2 real xG) block for CR7."""
+    if "cristiano ronaldo" not in str(p1_name).strip().lower():
+        return
+    cr7_ksa = load_cr7_al_nassr_lazy(cache_version)
+    if cr7_ksa.empty:
+        return
+    cr7_ssns = cr7_ksa[cr7_ksa["record_type"].astype(str) == "season_summary"].sort_values("season_start_year", ascending=False)
+    if cr7_ssns.empty:
+        return
+    tot_pj = int(cr7_ssns["matches_played"].sum())
+    tot_g = int(cr7_ssns["goals"].sum())
+    tot_a = int(cr7_ssns["assists"].sum())
+    tot_xg = float(cr7_ssns["xg"].dropna().sum())
+    with st.expander(
+        tx(
+            f"🇸🇦 Temporadas Reales en Al-Nassr (2022/23–2026/27 · Saudi Pro League · Bzzoiro v2: {tot_pj} PJ · {tot_g}G + {tot_a}A)",
+            f"🇸🇦 Real Al-Nassr Seasons (2022/23–2026/27 · Saudi Pro League · Bzzoiro v2: {tot_pj} MP · {tot_g}G + {tot_a}A)",
+            lang,
+        ),
+        expanded=False,
+    ):
+        st.caption(
+            tx(
+                f"Fuente: Bzzoiro v2 (Saudi Pro League · escala separada del bloque óptico Top-5 EU). xG real disponible desde 2025/26 ({tot_xg:.2f} xG acumulados en 2025/26–2026/27; '—' en 2022/23–2024/25 sin fabricación).",
+                f"Source: Bzzoiro v2 (Saudi Pro League · kept strictly separate from Top-5 EU optical scale). Real xG available from 2025/26 onward ({tot_xg:.2f} cumulative xG in 2025/26–2026/27; '—' in 2022/23–2024/25 with zero fabrication).",
+                lang,
+            )
+        )
+        ksa_tbl = pd.DataFrame(
+            {
+                tx("Temporada", "Season", lang): cr7_ssns["season_label"].astype(str),
+                "Club": cr7_ssns["club"].astype(str),
+                tx("Liga", "League", lang): [format_league_label(c, lang) for c in cr7_ssns["league_code"]],
+                tx("PJ", "MP", lang): cr7_ssns["matches_played"].astype(int),
+                "Min": cr7_ssns["minutes"].astype(int),
+                tx("Goles", "Goals", lang): cr7_ssns["goals"].astype(int),
+                tx("Asist.", "Assists", lang): cr7_ssns["assists"].astype(int),
+                "xG": cr7_ssns["xg"],
+                "G/90": cr7_ssns["goals_90"],
+                "xG/90": cr7_ssns["xg_90"],
+            }
+        )
+        render_centered_table(ksa_tbl, max_chars=30, download_filename="cr7_al_nassr_ksa_seasons.csv", download_key="dl_v2_cr7_ksa", theme=theme, lang=lang)
+        render_table_legend(
+            [
+                ("Saudi Pro League · Bzzoiro v2", tx("Match logs verificados en liga doméstica saudí (no mezclados con el Z-Score óptico Top-5 europeo).", "Verified domestic Saudi Pro League match logs (kept separate from Top-5 EU optical Z-Scores).", lang)),
+                ("xG / xG/90", tx("Goles esperados reales de Bzzoiro v2 desde 2025/26 ('—' en campañas previas sin tracking xG).", "Real Bzzoiro v2 expected goals from 2025/26 onward ('—' in prior seasons without xG tracking).", lang)),
+            ],
+            theme=theme,
+            lang=lang,
+        )
+
+
 def render_view_player_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.5.1",
+    cache_version: str = "v7.6.0",
     lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
@@ -533,6 +596,7 @@ def render_view_player_360(
             lang=lang,
         )
         _render_v2_roledrift_and_penalties(int(pid1), p1_name, theme, cache_version, lang=lang)
+        _render_v2_cr7_al_nassr_block(p1_name, theme, cache_version, lang=lang)
         return
 
     radar_cols = ["radar_goles", "radar_asistencias", "radar_peligro_npxg", "radar_creatividad_xa", "radar_construccion", "radar_definicion"]
@@ -890,6 +954,7 @@ def render_view_player_360(
         )
 
     _render_v2_roledrift_and_penalties(int(pid1), p1_name, theme, cache_version, lang=lang)
+    _render_v2_cr7_al_nassr_block(p1_name, theme, cache_version, lang=lang)
 
 
 # ---------------------------------------------------------------------------
@@ -898,7 +963,7 @@ def render_view_player_360(
 def render_view_club_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.5.1",
+    cache_version: str = "v7.6.0",
     lang: str = "es",
 ) -> None:
     cs = analytics["club_seasons"].copy()
@@ -914,18 +979,19 @@ def render_view_club_360(
         title=tr("v3.hero_title", lang),
         subtitle=tr("v3.hero_sub", lang),
         badges=[
-            tx("1,323 Clubes · 39 Ligas Históricas", "1,323 Clubs · 39 Historical Leagues", lang),
+            tx("1,323 Clubes · 40 Ligas Históricas (incl. KSA y PER 25/26)", "1,323 Clubs · 40 Historical Leagues (incl. KSA & PER 25/26)", lang),
             tx("Cuota Top-1 G+A (Gini) + XI Churn", "Top-1 G+A Share (Gini) + XI Churn", lang),
-            tx("Balance Disciplinario Ajustado (Z)", "Dominance-Adjusted Disciplinary Z", lang),
+            tx("Balance Disciplinario + Torneos de Selecciones", "Disciplinary Balance + National-Team Tournaments", lang),
         ],
         theme=theme,
     )
 
-    tab_club_360, tab_leagues_39, tab_disc = st.tabs(
+    tab_club_360, tab_leagues_39, tab_disc, tab_intl = st.tabs(
         [
             tr("v74.v3_tab_club", lang),
             tr("v74.v3_tab_leagues39", lang),
             tr("v74.v3_tab_disc", lang),
+            tr("v74.v3_tab_intl", lang),
         ]
     )
 
@@ -1270,7 +1336,7 @@ def render_view_club_360(
 
             fl1, fl2 = st.columns([1.4, 1.0])
             with fl1:
-                sel_lg_lbl = st.selectbox(tx("Seleccionar Liga (39 Competiciones)", "Select League (39 Competitions)", lang), lg_lbls, key="v3_hist_league_sel")
+                sel_lg_lbl = st.selectbox(tx("Seleccionar Liga (40 Competiciones)", "Select League (40 Competitions)", lang), lg_lbls, key="v3_hist_league_sel")
             sel_lg_code = str(lbl_to_lg[sel_lg_lbl])
             lg_slice = st_hist[st_hist["league_code"].astype(str) == sel_lg_code].copy()
             ssn_meta = (
@@ -1338,7 +1404,7 @@ def render_view_club_360(
             render_table_legend(
                 [
                     ("PJ / PG / PE / PP", tx("Partidos jugados, ganados, empatados y perdidos agrupados estrictamente por ID canónico de club.", "Matches played, won, drawn, and lost grouped strictly by canonical club ID.", lang)),
-                    ("PTS / DG / PPG", tx("Puntos totales, diferencia de goles y puntos por partido (precalculado offline para las 39 ligas 1993–2026).", "Total points, goal difference, and points per game (pre-computed offline across all 39 leagues 1993–2026).", lang)),
+                    ("PTS / DG / PPG", tx("Puntos totales, diferencia de goles y puntos por partido (precalculado offline para las 40 ligas 1993–2026).", "Total points, goal difference, and points per game (pre-computed offline across all 40 leagues 1993–2026).", lang)),
                 ],
                 theme=theme,
                 lang=lang,
@@ -1349,22 +1415,27 @@ def render_view_club_360(
                 p_matches, _p_standings, _p_cfg = load_peru_liga1_lazy(cache_version)
                 if not p_matches.empty:
                     st.markdown("---")
-                    ht_cov = float(p_matches[["hthg", "htag"]].notna().all(axis=1).mean()) * 100.0
+                    p_ssn_all = p_matches.copy()
+                    p_ssn_sel = p_matches[p_matches["season_start_year"] == sel_ssn_yr].copy()
+                    if p_ssn_sel.empty:
+                        p_ssn_sel = p_ssn_all
+                    ht_cov_26 = float(p_ssn_sel[["hthg", "htag"]].notna().all(axis=1).mean()) * 100.0
+                    hist_d = str(p_matches["history_depth"].iloc[0]) if "history_depth" in p_matches.columns else "multi_season_2y"
                     render_callout_box(
                         tx(
-                            f"Contexto Especial Liga 1 Perú 2026 · history_depth: limited_1y ({len(p_matches)} partidos)",
-                            f"Liga 1 Peru 2026 Context · history_depth: limited_1y ({len(p_matches)} matches)",
+                            f"Contexto Especial Liga 1 Perú (2025 + 2026) · history_depth: {hist_d} ({len(p_ssn_all)} partidos totales; {len(p_ssn_sel)} en {sel_ssn_lbl})",
+                            f"Liga 1 Peru Context (2025 + 2026) · history_depth: {hist_d} ({len(p_ssn_all)} total matches; {len(p_ssn_sel)} in {sel_ssn_lbl})",
                             lang,
                         ),
                         tx(
-                            f"Precisión declarada: 'city_approx_msnm' · Marcador real al descanso (HT) en {ht_cov:.2f}% de partidos. Nota honesta: al disponer de 1 sola temporada (2026), los cortes por altitud mezclan el efecto geográfico de altura con la jerarquía de planteles (p. ej. clubes grandes de Lima en Costa). Se omiten travel_distance_km (4.0%) y pitch_condition (6.5%).",
-                            f"Declared precision: 'city_approx_msnm' · Real half-time (HT) score coverage {ht_cov:.2f}%. Honest scope note: with only 1 season (2026), altitude splits conflate elevation effects with squad strength hierarchy (e.g., top Lima clubs on the Coast). travel_distance_km (4.0%) and pitch_condition (6.5%) omitted.",
+                            f"Precisión declarada: 'city_approx_msnm' · Cobertura HT real en {sel_ssn_lbl}: {ht_cov_26:.1f}% (Bzzoiro v2 en 2026: 99.7%; PitchAPI en 2025: sin HT). Al integrar 2 temporadas completas (2025 + 2026), los cortes de altitud ganan estabilidad muestral (n={len(p_ssn_all)}), aunque todavía conviven efecto altura y jerarquía de planteles.",
+                            f"Declared precision: 'city_approx_msnm' · Real HT coverage in {sel_ssn_lbl}: {ht_cov_26:.1f}% (Bzzoiro v2 in 2026: 99.7%; PitchAPI in 2025: no HT). Combining 2 full seasons (2025 + 2026) stabilizes altitude splits (n={len(p_ssn_all)}), while still reflecting both elevation and squad hierarchy.",
                             lang,
                         ),
                         tone="accent",
                         theme=theme,
                     )
-                    pm_sub = p_matches if sel_stage == "Todas" else p_matches[p_matches["stage_group"].astype(str) == sel_stage].copy()
+                    pm_sub = p_ssn_sel if sel_stage == "Todas" else p_ssn_sel[p_ssn_sel["stage_group"].astype(str) == sel_stage].copy()
                     pm_rec = pm_sub.sort_values("match_date", ascending=False).head(20).copy()
                     ht_lbls = [f"{int(h)}–{int(a)}" if (pd.notna(h) and pd.notna(a)) else "—" for h, a in zip(pm_rec["hthg"], pm_rec["htag"])]
                     st_lbls = [f"{int(h)}–{int(a)}" if (pd.notna(h) and pd.notna(a)) else "—" for h, a in zip(pm_rec["home_score_2t"], pm_rec["away_score_2t"])]
@@ -1381,44 +1452,43 @@ def render_view_club_360(
                             tx("Cruce", "Clash", lang): pm_rec["altitude_clash"].astype(str),
                         }
                     )
-                    render_centered_table(ptbl_rec, max_chars=34, download_filename="peru_liga1_recent_ht.csv", download_key="dl_v3_peru_recent_v741", theme=theme, lang=lang)
+                    render_centered_table(ptbl_rec, max_chars=34, download_filename=f"peru_liga1_recent_{sel_ssn_yr}.csv", download_key="dl_v3_peru_recent_v741", theme=theme, lang=lang)
                     render_table_legend(
                         [
-                            ("1T (HT) / 2T", tx("Marcadores reales al descanso y segundo tiempo (Bzzoiro v2, cobertura 99.68%; nunca estimados).", "Real half-time and second-half scores (Bzzoiro v2, 99.68% coverage; never fabricated).", lang)),
+                            ("1T (HT) / 2T", tx("Marcadores reales al descanso y segundo tiempo (Bzzoiro v2 en 2026; '—' en 2025 PitchAPI, nunca estimados).", "Real half-time and second-half scores (Bzzoiro v2 in 2026; '—' in 2025 PitchAPI, never fabricated).", lang)),
                             (tx("Δ Altitud (m)", "Δ Altitude (m)", lang), tx("Altitud Local − Altitud Visitante ('city_approx_msnm'; positivo = local juega en mayor altura).", "Home Altitude − Away Altitude ('city_approx_msnm'; positive = home plays higher).", lang)),
                         ],
                         theme=theme,
                         lang=lang,
                     )
 
+                    # Compute empirical splits across full 2-season Peru sample (2025 + 2026)
                     clash_order = ["Costa vs Altura", "Altura vs Costa", "Neutral/Similar"]
                     cl_rows = []
+                    cl_lookup: dict[str, tuple[int, float, float]] = {}
                     for ck in clash_order:
-                        c_df = pm_sub[pm_sub["altitude_clash"].astype(str) == ck]
+                        c_df = p_ssn_all[p_ssn_all["altitude_clash"].astype(str) == ck]
                         if c_df.empty:
                             continue
-                        cl_rows.append(
-                            {
-                                "clash": f"{ck} (n={len(c_df)})",
-                                "home_pct": float((c_df["ftr"].astype(str) == "H").mean()) * 100.0,
-                                "draw_pct": float((c_df["ftr"].astype(str) == "D").mean()) * 100.0,
-                                "away_pct": float((c_df["ftr"].astype(str) == "A").mean()) * 100.0,
-                                "avg_goals": float((c_df["home_goals"] + c_df["away_goals"]).mean()),
-                            }
-                        )
+                        hp = float((c_df["ftr"].astype(str) == "H").mean()) * 100.0
+                        dp_v = float((c_df["ftr"].astype(str) == "D").mean()) * 100.0
+                        ap = float((c_df["ftr"].astype(str) == "A").mean()) * 100.0
+                        ag = float((c_df["home_goals"] + c_df["away_goals"]).mean())
+                        cl_lookup[ck] = (len(c_df), hp, ag)
+                        cl_rows.append({"clash": f"{ck} (n={len(c_df)})", "home_pct": hp, "draw_pct": dp_v, "away_pct": ap, "avg_goals": ag})
                     cl_df = pd.DataFrame(cl_rows)
                     render_chart_header(
                         conclusion_title=tx(
-                            f"Factor Altitud en Liga 1 Perú 2026 ({sel_stage}): reparto Local / Empate / Visita",
-                            f"Altitude Factor in Liga 1 Peru 2026 ({sel_stage}): Home / Draw / Away split",
+                            f"Factor Altitud Acumulado en Liga 1 Perú (2025 + 2026, n={len(p_ssn_all)}): reparto Local / Empate / Visita",
+                            f"Accumulated Altitude Factor in Liga 1 Peru (2025 + 2026, n={len(p_ssn_all)}): Home / Draw / Away split",
                             lang,
                         ),
                         subtitle=tx(
-                            "Precisión declarada: city_approx_msnm · En 1 temporada (limited_1y) mezcla altitud geográfica y jerarquía de planteles.",
-                            "Declared precision: city_approx_msnm · Over 1 season (limited_1y), splits reflect both elevation and squad hierarchy.",
+                            "Precisión declarada: city_approx_msnm · Acumulado de 2 temporadas completas (PitchAPI 2025 + Bzzoiro v2 2026).",
+                            "Declared precision: city_approx_msnm · Combined across 2 full seasons (PitchAPI 2025 + Bzzoiro v2 2026).",
                             lang,
                         ),
-                        kicker=tx("FACTOR ALTITUD · LIGA 1 PERÚ (2026)", "ALTITUDE FACTOR · LIGA 1 PERU (2026)"),
+                        kicker=tx("FACTOR ALTITUD · LIGA 1 PERÚ (2025–2026)", "ALTITUDE FACTOR · LIGA 1 PERU (2025–2026)"),
                         theme=theme,
                     )
                     fig_alt = go.Figure()
@@ -1430,10 +1500,13 @@ def render_view_club_360(
                     fig_alt.update_yaxes(title_text=tx("Porcentaje de Partidos (%)", "Share of Matches (%)", lang), range=[0, 95])
                     apply_stadium_plotly_layout(fig_alt, theme, height=370)
                     st.plotly_chart(fig_alt, width="stretch", theme=None, config=PLOTLY_CONFIG)
+                    c_ca = cl_lookup.get("Costa vs Altura", (0, 0.0, 0.0))
+                    c_ac = cl_lookup.get("Altura vs Costa", (0, 0.0, 0.0))
+                    c_ns = cl_lookup.get("Neutral/Similar", (0, 0.0, 0.0))
                     render_chart_guide(
-                        why_chart=tx("Contrasta empíricamente los cruces Costa vs. Altura y Altura vs. Costa dentro de la temporada 2026 de Liga 1 Perú.", "Empirically contrasts Coast vs. Altitude and Altitude vs. Coast clashes in the 2026 Liga 1 Peru season.", lang),
-                        what_it_does=tx("Agrupa partidos por Δ Altitud = Altitud Local − Altitud Visitante (city_approx_msnm) y compara % Local / Empate / Visita.", "Groups matches by Δ Altitude = Home − Away elevation (city_approx_msnm) and compares Home / Draw / Away shares.", lang),
-                        key_finding=tx("En 2026 (n=310), Costa vs Altura registra 70.4% local (3.00 goles), Altura vs Costa 53.5% (2.90) y Neutral/Similar 42.3% (2.71). Nota: en 1 temporada mezcla efecto altura y jerarquía de planteles.", "In 2026 (n=310), Coast vs Altitude shows 70.4% home wins (3.00 goals), Altitude vs Coast 53.5% (2.90), and Neutral/Similar 42.3% (2.71). Note: 1 season conflates elevation and squad quality.", lang),
+                        why_chart=tx("Contrasta empíricamente los cruces Costa vs. Altura y Altura vs. Costa sobre 2 temporadas completas de Liga 1 Perú (2025–2026).", "Empirically contrasts Coast vs. Altitude and Altitude vs. Coast clashes across 2 full Liga 1 Peru seasons (2025–2026).", lang),
+                        what_it_does=tx("Agrupa los partidos por Δ Altitud = Altitud Local − Altitud Visitante (city_approx_msnm) y compara % Local / Empate / Visita.", "Groups matches by Δ Altitude = Home − Away elevation (city_approx_msnm) and compares Home / Draw / Away shares.", lang),
+                        key_finding=tx(f"En 2025–2026 (n={len(p_ssn_all)}), Costa vs Altura (n={c_ca[0]}) logra {c_ca[1]:.1f}% local ({c_ca[2]:.2f} goles), Altura vs Costa (n={c_ac[0]}) {c_ac[1]:.1f}% ({c_ac[2]:.2f}) y Neutral/Similar (n={c_ns[0]}) {c_ns[1]:.1f}% ({c_ns[2]:.2f}).", f"Across 2025–2026 (n={len(p_ssn_all)}), Coast vs Altitude (n={c_ca[0]}) posts {c_ca[1]:.1f}% home wins ({c_ca[2]:.2f} goals), Altitude vs Coast (n={c_ac[0]}) {c_ac[1]:.1f}% ({c_ac[2]:.2f}), and Neutral/Similar (n={c_ns[0]}) {c_ns[1]:.1f}% ({c_ns[2]:.2f}).", lang),
                         theme=theme,
                         lang=lang,
                     )
@@ -1633,6 +1706,149 @@ def render_view_club_360(
                         lang=lang,
                     )
 
+    # -------------------------------------------------------------------------
+    # TAB 4 (V3): National-Team International Tournaments (Strictly Lazy)
+    # -------------------------------------------------------------------------
+    with tab_intl:
+        intl_df, intl_meta = load_international_tournaments_lazy(cache_version)
+        t_dict = (intl_meta or {}).get("tournaments") or {}
+        if intl_df.empty or not t_dict:
+            st.info(tx("Datos de torneos de selecciones no disponibles localmente.", "National-team tournament data unavailable locally.", lang))
+        else:
+            t_codes = list(t_dict.keys())
+            ic1, ic2 = st.columns([1.3, 1.0])
+            with ic1:
+                sel_tc = st.selectbox(
+                    tx("Torneo de Selecciones", "National-Team Tournament", lang),
+                    t_codes,
+                    format_func=lambda c: str((t_dict.get(c) or {}).get("tournament_name") or format_league_label(c, lang)),
+                    key="v3_intl_tourn_sel",
+                )
+            t_info = t_dict.get(sel_tc) or {}
+            cov_t = t_info.get("coverage_pct") or {}
+            tsum = pd.DataFrame(t_info.get("team_summary") or [])
+
+            has_cards_t = float(cov_t.get("cards_pct", 0.0)) > 0.0
+            has_xg_t = float(cov_t.get("xg_pct", 0.0)) > 0.0
+            has_trav_t = float(cov_t.get("travel_km_pct", 0.0)) > 0.0
+
+            sort_opts = [
+                ("pts", tx("Puntos / Rendimiento", "Points / Performance", lang)),
+                ("gd", tx("Diferencial de Goles (DG)", "Goal Difference (GD)", lang)),
+            ]
+            if has_cards_t:
+                sort_opts.append(("yellow_diff_pg", tx("Balance Amarillas (Rival − Propio)", "Yellow-Card Margin (Opp − Own)", lang)))
+            if has_xg_t:
+                sort_opts.append(("xg_diff", tx("Diferencial xG", "xG Differential", lang)))
+            if has_trav_t:
+                sort_opts.append(("travel_total_km", tx("Distancia Total Viaje (km)", "Total Travel Distance (km)", lang)))
+            sort_keys = [k for k, _ in sort_opts]
+            sort_lbl_map = dict(sort_opts)
+            with ic2:
+                sel_intl_sort = st.selectbox(
+                    tx("Ordenar Selecciones por", "Sort National Teams by", lang),
+                    sort_keys,
+                    format_func=lambda k: sort_lbl_map.get(k, k),
+                    key="v3_intl_sort_sel",
+                )
+
+            render_callout_box(
+                tx(
+                    f"{t_info.get('tournament_name', sel_tc)} · {t_info.get('matches', 0)} partidos ({t_info.get('date_range', ['',''])[0]} → {t_info.get('date_range', ['',''])[1]})",
+                    f"{t_info.get('tournament_name', sel_tc)} · {t_info.get('matches', 0)} matches ({t_info.get('date_range', ['',''])[0]} → {t_info.get('date_range', ['',''])[1]})",
+                    lang,
+                ),
+                tx(
+                    f"Cobertura real verificada ({t_info.get('source_provider', '')}): HT={cov_t.get('ht_pct', 0):.1f}% · Tarjetas={cov_t.get('cards_pct', 0):.1f}% · Faltas={cov_t.get('fouls_pct', 0):.1f}% · xG={cov_t.get('xg_pct', 0):.1f}% · xT={cov_t.get('xt_pct', 0):.1f}% · Viaje km={cov_t.get('travel_km_pct', 0):.1f}%. Nota transparente: Mundial 2022 (HTTP 403 tier gratuito) y Euro 2024 siguen AUSENTE; los campos sin cobertura permanecen en '—' (cero fabricación). Misma vara estadística para todas las selecciones.",
+                    f"Verified real coverage ({t_info.get('source_provider', '')}): HT={cov_t.get('ht_pct', 0):.1f}% · Cards={cov_t.get('cards_pct', 0):.1f}% · Fouls={cov_t.get('fouls_pct', 0):.1f}% · xG={cov_t.get('xg_pct', 0):.1f}% · xT={cov_t.get('xt_pct', 0):.1f}% · Travel km={cov_t.get('travel_km_pct', 0):.1f}%. Transparent scope: World Cup 2022 (HTTP 403 free tier) & Euro 2024 remain ABSENT; unavailable fields stay '—' (zero fabrication). Equal yardstick for every national team.",
+                    lang,
+                ),
+                tone="model",
+                theme=theme,
+            )
+
+            if not tsum.empty:
+                tsum_sorted = tsum.sort_values(sel_intl_sort, ascending=False, na_position="last").reset_index(drop=True)
+                # Chart: plot top-16 teams on highest-coverage metric (Cards balance if available, else GD)
+                if has_cards_t and tsum_sorted["yellow_diff_pg"].notna().any():
+                    ch_col = "yellow_diff_pg"
+                    ch_title = tx(f"Balance Disciplinario por Selección (Amarillas Rival − Propio / PJ) — {t_info.get('tournament_name', sel_tc)}", f"Disciplinary Balance by Team (Opp − Own Yellows / Match) — {t_info.get('tournament_name', sel_tc)}", lang)
+                    ch_x_lbl = tx("Dif. Amarillas por Partido (Rival − Propio)", "Yellow-Card Margin per Match (Opp − Own)", lang)
+                else:
+                    ch_col = "gd"
+                    ch_title = tx(f"Diferencial de Goles (Top-16 Selecciones) — {t_info.get('tournament_name', sel_tc)}", f"Goal Difference (Top-16 National Teams) — {t_info.get('tournament_name', sel_tc)}", lang)
+                    ch_x_lbl = tx("Diferencial de Goles (DG)", "Goal Difference (GD)", lang)
+
+                plot_t = tsum_sorted.dropna(subset=[ch_col]).sort_values(ch_col, ascending=False).head(16)
+                render_chart_header(
+                    conclusion_title=ch_title,
+                    subtitle=tx("Evaluación imparcial con métricas reales sin imputar datos ausentes.", "Impartial comparison using real recorded metrics without fabricating missing fields.", lang),
+                    kicker=tx("ANÁLISIS COMPARATIVO DE SELECCIONES", "NATIONAL-TEAM COMPARATIVE ANALYSIS"),
+                    theme=theme,
+                )
+                fig_intl = go.Figure(
+                    go.Bar(
+                        y=plot_t["team"].astype(str),
+                        x=plot_t[ch_col].astype(float),
+                        orientation="h",
+                        marker={"color": [theme["primary"] if float(v) >= 0 else theme["danger"] for v in plot_t[ch_col]]},
+                        text=[f"{float(v):+.2f}" if ch_col == "yellow_diff_pg" else f"{int(round(float(v))):+d}" for v in plot_t[ch_col]],
+                        textposition="outside",
+                        cliponaxis=False,
+                    )
+                )
+                fig_intl.update_yaxes(autorange="reversed")
+                fig_intl.update_xaxes(title_text=ch_x_lbl)
+                apply_stadium_plotly_layout(fig_intl, theme, height=420, show_legend=False)
+                st.plotly_chart(fig_intl, width="stretch", theme=None, config=PLOTLY_CONFIG)
+                top_tn = str(plot_t.iloc[0]["team"]) if not plot_t.empty else "—"
+                top_tv = float(plot_t.iloc[0][ch_col]) if not plot_t.empty else 0.0
+                render_chart_guide(
+                    why_chart=tx("Compara todas las selecciones del torneo bajo el mismo indicador real disponible sin sesgos narrativos.", "Compares every national team in the tournament under the exact same available metric without narrative bias.", lang),
+                    what_it_does=tx("Barras horizontales divergentes ordenadas de mayor a menor; verde = saldo positivo, rojo = saldo negativo.", "Diverging horizontal bars sorted descending; green = positive margin, red = negative margin.", lang),
+                    key_finding=tx(f"En {t_info.get('tournament_name', sel_tc)} (n={t_info.get('matches', 0)} partidos), {top_tn} lidera el corte actual con {top_tv:+.2f}.", f"In {t_info.get('tournament_name', sel_tc)} (n={t_info.get('matches', 0)} matches), {top_tn} leads the active slice at {top_tv:+.2f}.", lang),
+                    theme=theme,
+                    lang=lang,
+                )
+
+                itbl_dict: dict[str, Any] = {
+                    tx("Selección", "National Team", lang): tsum_sorted["team"].astype(str),
+                    tx("PJ", "MP", lang): tsum_sorted["played"].astype(int),
+                    tx("PG/PE/PP", "W/D/L", lang): [f"{int(w)}/{int(d)}/{int(l)}" for w, d, l in zip(tsum_sorted["wins"], tsum_sorted["draws"], tsum_sorted["losses"])],
+                    "PTS": tsum_sorted["pts"].astype(int),
+                    "GF–GC": [f"{int(g)}–{int(c)}" for g, c in zip(tsum_sorted["gf"], tsum_sorted["ga"])],
+                    "DG": tsum_sorted["gd"].astype(int),
+                }
+                if has_cards_t:
+                    itbl_dict[tx("Am. Prop/PJ", "Own Y/M", lang)] = tsum_sorted["yellow_own_pg"]
+                    itbl_dict[tx("Am. Riv/PJ", "Opp Y/M", lang)] = tsum_sorted["yellow_opp_pg"]
+                    itbl_dict[tx("Dif. Am./PJ", "Y Diff/M", lang)] = tsum_sorted["yellow_diff_pg"]
+                    itbl_dict[tx("Faltas P/R", "Fouls O/Op", lang)] = [
+                        f"{float(fo):.1f}/{float(fa):.1f}" if (pd.notna(fo) and pd.notna(fa)) else "—"
+                        for fo, fa in zip(tsum_sorted["fouls_own_pg"], tsum_sorted["fouls_opp_pg"])
+                    ]
+                if has_xg_t:
+                    itbl_dict["xG Diff"] = tsum_sorted["xg_diff"]
+                if has_trav_t:
+                    itbl_dict[tx("Viaje km", "Travel km", lang)] = tsum_sorted["travel_total_km"]
+
+                render_centered_table(
+                    pd.DataFrame(itbl_dict),
+                    max_chars=30,
+                    download_filename=f"international_{sel_tc}.csv",
+                    download_key=f"dl_v3_intl_{sel_tc}",
+                    theme=theme,
+                    lang=lang,
+                )
+                render_table_legend(
+                    [
+                        (tx("Dif. Am./PJ / Faltas", "Y Diff/M / Fouls", lang), tx("Tarjetas amarillas rival − propias y faltas por partido (disponible en Copa América 2024 y WCQ CONMEBOL vía Bzzoiro v2).", "Opponent − own yellow cards and fouls per match (available in Copa América 2024 & CONMEBOL WCQ via Bzzoiro v2).", lang)),
+                        ("xG Diff / Viaje km", tx("Diferencial de goles esperados y distancia de viaje cuando la API entrega el campo ('—' si ausente).", "Expected-goals differential and travel distance whenever provided by the API ('—' if absent).", lang)),
+                    ],
+                    theme=theme,
+                    lang=lang,
+                )
+
 
 # ---------------------------------------------------------------------------
 # View 4: Rankings por Posición y Niveles (Top 10 / 25 / 50 / 100)
@@ -1642,7 +1858,7 @@ def render_view_rankings_tiers(
     cohort_curves: dict[str, Any],
     theme: dict[str, str],
     lang: str = "es",
-    cache_version: str = "v7.5.1",
+    cache_version: str = "v7.6.0",
 ) -> None:
     ps = analytics["player_seasons"].copy()
     ps["player_disp"] = ps["player"].replace(DISPLAY_NAME_MAP)
@@ -1875,7 +2091,7 @@ def render_view_rankings_tiers(
 def render_view_goat_longevity(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.5.1",
+    cache_version: str = "v7.6.0",
     lang: str = "es",
 ) -> None:
     gb = analytics["goat_bench"].copy()
@@ -2216,6 +2432,7 @@ def render_view_clustering_ml(
     summaries: dict[str, Any],
     theme: dict[str, str],
     lang: str = "es",
+    cache_version: str = "v7.6.0",
 ) -> None:
     ps = analytics["player_seasons"].copy()
     ps["player_disp"] = ps["player"].replace(DISPLAY_NAME_MAP)
@@ -2277,6 +2494,17 @@ def render_view_clustering_ml(
             _cur_club = str(_p_hit.iloc[0]["club"])
             _cur_lg = str(_p_hit.iloc[0]["league_code"])
             if _cur_lg not in {"E0", "SP1", "D1", "I1", "F1"} or _cur_club.lower() != str(t_row["team_name"]).strip().lower():
+                _ksa_extra = ""
+                if "cristiano ronaldo" in str(t_row["player_disp"]).strip().lower():
+                    _cr7_df = load_cr7_al_nassr_lazy(cache_version)
+                    if not _cr7_df.empty:
+                        _cs = _cr7_df[_cr7_df["record_type"].astype(str) == "season_summary"]
+                        if not _cs.empty:
+                            _ksa_extra = tx(
+                                f" Acumulado real en Al-Nassr (2022/23–2026/27 · Bzzoiro v2): {int(_cs['matches_played'].sum())} PJ, {int(_cs['goals'].sum())} G, {int(_cs['assists'].sum())} A y {float(_cs['xg'].dropna().sum()):.2f} xG reales (2025/26–2026/27).",
+                                f" Real Al-Nassr cumulative tally (2022/23–2026/27 · Bzzoiro v2): {int(_cs['matches_played'].sum())} MP, {int(_cs['goals'].sum())} G, {int(_cs['assists'].sum())} A, and {float(_cs['xg'].dropna().sum()):.2f} real xG (2025/26–2026/27).",
+                                lang,
+                            )
                 render_callout_box(
                     tx(
                         f"Club Actual 2026/27: {_cur_club} ({format_league_label(_cur_lg, lang)})",
@@ -2284,8 +2512,8 @@ def render_view_clustering_ml(
                         lang,
                     ),
                     tx(
-                        f"Perfil óptico analizado en el mapa KNN: {t_row['season_label']} ({t_row['team_name']} · {format_league_label(t_row['league_code'], lang)}). Los modelos espaciales UMAP/KNN usan temporadas con tracking óptico Top-5 europeo (hasta 2022/23 en jugadores fuera de Europa).",
-                        f"Optical profile analyzed in KNN map: {t_row['season_label']} ({t_row['team_name']} · {format_league_label(t_row['league_code'], lang)}). Spatial UMAP/KNN models use Top-5 European optical tracking seasons (through 2022/23 for stars now outside Europe).",
+                        f"Perfil óptico analizado en el mapa KNN: {t_row['season_label']} ({t_row['team_name']} · {format_league_label(t_row['league_code'], lang)}). Los modelos espaciales UMAP/KNN usan el vector óptico comparable Top-5 europeo más la referencia actual en KSA.{_ksa_extra}",
+                        f"Optical profile analyzed in KNN map: {t_row['season_label']} ({t_row['team_name']} · {format_league_label(t_row['league_code'], lang)}). Spatial UMAP/KNN models use the comparable Top-5 European optical vector alongside the current KSA reference.{_ksa_extra}",
                         lang,
                     ),
                     tone="accent",

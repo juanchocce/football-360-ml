@@ -34,6 +34,7 @@ from src.features.season_calendar import (
     load_peru_altitudes,
     resolve_peru_club_altitude,
 )
+from src.ingestion.entity_resolution import normalize_text
 from src.ingestion.sync_daily_live import parse_bzzoiro_rich_metadata, safe_float
 from src.models.poisson_baseline import dixon_coles_matrix_probs
 from src.models.prob_metrics import multiclass_brier_score, multiclass_log_loss, ranked_probability_score
@@ -58,6 +59,38 @@ def _classify_peru_stage(stage: str, round_name: str, match_date: str) -> str:
     except (ValueError, IndexError):
         return "Regular"
     return "Apertura" if month <= 6 else "Clausura"
+
+
+def _canonicalize_peru_club(raw_name: str, cat: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Map any 2025 PitchAPI or 2026 Bzzoiro Peruvian club name to its canonical key in config/peru_stadium_altitudes.json."""
+    info = resolve_peru_club_altitude(raw_name, cat)
+    norm_in = normalize_text(raw_name)
+    for canon_name, meta in (cat.get("clubs") or {}).items():
+        cands = [canon_name] + list(meta.get("aliases") or [])
+        if any(normalize_text(c) == norm_in for c in cands):
+            return canon_name, info
+    for canon_name, meta in (cat.get("clubs") or {}).items():
+        cands = [canon_name] + list(meta.get("aliases") or [])
+        if any(normalize_text(c) in norm_in or norm_in in normalize_text(c) for c in cands if len(normalize_text(c)) >= 4):
+            return canon_name, info
+    return raw_name.strip(), info
+
+
+def _fetch_pitchapi_peru_2025(pitch_key: str, sess: requests.Session) -> list[dict[str, Any]]:
+    if not pitch_key:
+        return []
+    try:
+        r = sess.get(
+            "https://api.pitchapi.dev/v1/leagues/l_3uNwVX/matches",
+            headers={"X-API-KEY": pitch_key},
+            params={"season": "2025"},
+            timeout=15,
+        )
+        if r.status_code != 200:
+            return []
+        return (r.json().get("data") or {}).get("matches") or []
+    except requests.RequestException:
+        return []
 
 
 def _fetch_bzzoiro_peru_events(token: str, sess: requests.Session) -> list[dict[str, Any]]:
@@ -193,26 +226,37 @@ def _evaluate_cold_start_peru_baseline(df: pd.DataFrame) -> dict[str, Any]:
     p_dc_arr = np.asarray(probs_dc[warm:], dtype=np.float64)
     y_eval = np.asarray(y_true[warm:])
 
-    # Descriptive altitude split across all finished matches
-    alt_splits = {}
-    for clash_lbl, grp in work.groupby("altitude_clash", observed=True):
-        n_c = int(len(grp))
-        if n_c == 0:
-            continue
-        alt_splits[str(clash_lbl)] = {
-            "n": n_c,
-            "home_win_pct": round(float((grp["ftr"] == "H").mean() * 100.0), 2),
-            "draw_pct": round(float((grp["ftr"] == "D").mean() * 100.0), 2),
-            "away_win_pct": round(float((grp["ftr"] == "A").mean() * 100.0), 2),
-            "avg_total_goals": round(float((grp["home_goals"] + grp["away_goals"]).mean()), 3),
-        }
+    # Descriptive altitude splits: total (2025+2026) and per season
+    def _calc_splits(frame: pd.DataFrame) -> dict[str, Any]:
+        out_sp: dict[str, Any] = {}
+        for clash_lbl, grp in frame.groupby("altitude_clash", observed=True):
+            n_c = int(len(grp))
+            if n_c == 0:
+                continue
+            out_sp[str(clash_lbl)] = {
+                "n": n_c,
+                "home_win_pct": round(float((grp["ftr"] == "H").mean() * 100.0), 2),
+                "draw_pct": round(float((grp["ftr"] == "D").mean() * 100.0), 2),
+                "away_win_pct": round(float((grp["ftr"] == "A").mean() * 100.0), 2),
+                "avg_total_goals": round(float((grp["home_goals"] + grp["away_goals"]).mean()), 3),
+            }
+        return out_sp
+
+    alt_splits = _calc_splits(work)
+    alt_splits_by_season = {
+        str(yr): _calc_splits(grp)
+        for yr, grp in work.groupby("season_start_year", sort=True)
+    }
+    n_ssns = int(work["season_start_year"].nunique())
+    hist_depth = "multi_season_2y" if n_ssns >= 2 else "limited_1y"
 
     return {
         "n_total_matches": int(len(work)),
+        "seasons_covered": sorted(work["season_label"].astype(str).unique().tolist()),
         "warmup_skipped": int(warm),
         "n_evaluated": int(len(y_eval)),
-        "history_depth": "limited_1y",
-        "limitation_note": "Single season (2026, n=310): Elo & Poisson ratings start cold without multi-year prior; descriptive/prospective baseline only, NOT merged into global Top-5 model.",
+        "history_depth": hist_depth,
+        "limitation_note": f"{n_ssns} season(s) (n={len(work)}): Elo & Poisson descriptive/prospective baseline only, NOT merged into global Top-5 model.",
         "cold_start_elo": {
             "log_loss": round(multiclass_log_loss(p_elo_arr, y_eval), 5),
             "rps": round(ranked_probability_score(p_elo_arr, y_eval), 5),
@@ -224,24 +268,97 @@ def _evaluate_cold_start_peru_baseline(df: pd.DataFrame) -> dict[str, Any]:
             "brier": round(multiclass_brier_score(p_dc_arr, y_eval), 5),
         },
         "altitude_empirical_splits": alt_splits,
+        "altitude_empirical_splits_by_season": alt_splits_by_season,
     }
 
 
 def build_peru_liga1() -> dict[str, Any]:
     load_dotenv(PROJECT_ROOT / ".env")
     token = os.getenv("BZZOIRO_API_TOKEN", "").strip()
-    if not token:
-        raise RuntimeError("BZZOIRO_API_TOKEN not configured in environment.")
+    pitch_key = os.getenv("PITCHAPI_API_KEY", "").strip()
+    if not token and not pitch_key:
+        raise RuntimeError("Neither BZZOIRO_API_TOKEN nor PITCHAPI_API_KEY configured in environment.")
 
     sess = requests.Session()
     sess.headers["User-Agent"] = "python-requests/football-360-ml-peru-etl"
     cat = load_peru_altitudes()
 
-    events = _fetch_bzzoiro_peru_events(token, sess)
+    events_2026 = _fetch_bzzoiro_peru_events(token, sess) if token else []
+    events_2025 = _fetch_pitchapi_peru_2025(pitch_key, sess) if pitch_key else []
     standings_df = _fetch_espn_peru_standings(sess)
 
     rows: list[dict[str, Any]] = []
-    for ev in events:
+
+    # 1) 2025 season from PitchAPI (l_3uNwVX)
+    for idx_25, ev in enumerate(events_2025, start=1):
+        if str(ev.get("status") or "").lower() not in {"finished", "ft", "completed"}:
+            continue
+        dt_str = str(ev.get("date") or ev.get("time_utc") or "")[:10]
+        if len(dt_str) != 10:
+            continue
+        hg = safe_float(ev.get("score_home"))
+        ag = safe_float(ev.get("score_away"))
+        if not (np.isfinite(hg) and np.isfinite(ag)):
+            continue
+        h_raw = str((ev.get("home_team") or {}).get("name") or "").strip()
+        a_raw = str((ev.get("away_team") or {}).get("name") or "").strip()
+        if not h_raw or not a_raw:
+            continue
+        h_name, h_info = _canonicalize_peru_club(h_raw, cat)
+        a_name, a_info = _canonicalize_peru_club(a_raw, cat)
+        alt_d = compute_altitude_delta(h_info.get("city"), a_info.get("city"), cat)
+        stage_grp = _classify_peru_stage("", "", dt_str)
+        # In Liga 1 2025, Apertura ran Feb-Jul 13, Clausura Jul 18-Nov, Playoffs Dec
+        if dt_str >= "2025-12-01":
+            stage_grp = "Playoffs"
+        elif dt_str >= "2025-07-18":
+            stage_grp = "Clausura"
+        else:
+            stage_grp = "Apertura"
+        ftr = "H" if hg > ag else ("A" if hg < ag else "D")
+        h_slug = normalize_text(h_name).replace(" ", "_")
+        a_slug = normalize_text(a_name).replace(" ", "_")
+        rows.append(
+            {
+                "bzzoiro_event_id": -int(idx_25),
+                "source_provider": "pitchapi_2025",
+                "match_date": dt_str,
+                "league_code": "PER",
+                "season_start_year": np.int16(int(dt_str[:4])),
+                "season_label": dt_str[:4],
+                "stage_group": stage_grp,
+                "round_label": None,
+                "home_team_id": f"PER_{h_slug}",
+                "away_team_id": f"PER_{a_slug}",
+                "home_team_name": h_name,
+                "away_team_name": a_name,
+                "home_goals": np.int16(int(round(hg))),
+                "away_goals": np.int16(int(round(ag))),
+                "ftr": ftr,
+                "hthg": np.float32(float("nan")),
+                "htag": np.float32(float("nan")),
+                "home_score_2t": np.float32(float("nan")),
+                "away_score_2t": np.float32(float("nan")),
+                "home_city": h_info.get("city"),
+                "away_city": a_info.get("city"),
+                "home_alt_m": np.float32(alt_d["home_alt_m"]),
+                "away_alt_m": np.float32(alt_d["away_alt_m"]),
+                "altitude_delta_m": np.float32(alt_d["altitude_delta_m"]),
+                "altitude_clash": alt_d["clash"],
+                "altitude_precision": alt_d["source_precision"],
+                "travel_distance_km": np.float32(float("nan")),
+                "is_local_derby": None,
+                "coach_home": None,
+                "coach_away": None,
+                "weather_code": np.float32(float("nan")),
+                "pitch_condition": np.float32(float("nan")),
+                "penalty_shootout": None,
+                "history_depth": "multi_season_2y",
+            }
+        )
+
+    # 2) 2026 season from Bzzoiro v2 (league=113)
+    for ev in events_2026:
         dt_str = str(ev.get("event_date") or "")[:10]
         if len(dt_str) != 10:
             continue
@@ -249,32 +366,35 @@ def build_peru_liga1() -> dict[str, Any]:
         ag = safe_float(ev.get("away_score"))
         if not (np.isfinite(hg) and np.isfinite(ag)):
             continue
-        h_name = str(ev.get("home_team") or "").strip()
-        a_name = str(ev.get("away_team") or "").strip()
-        if not h_name or not a_name:
+        h_raw = str(ev.get("home_team") or "").strip()
+        a_raw = str(ev.get("away_team") or "").strip()
+        if not h_raw or not a_raw:
             continue
 
         rich = parse_bzzoiro_rich_metadata(ev)
-        h_info = resolve_peru_club_altitude(h_name, cat)
-        a_info = resolve_peru_club_altitude(a_name, cat)
+        h_name, h_info = _canonicalize_peru_club(h_raw, cat)
+        a_name, a_info = _canonicalize_peru_club(a_raw, cat)
         alt_d = compute_altitude_delta(h_info.get("city"), a_info.get("city"), cat)
 
         stage_raw = str(ev.get("stage") or "")
         round_raw = str(ev.get("round_name") or ev.get("round_label") or "")
         stage_grp = _classify_peru_stage(stage_raw, round_raw, dt_str)
         ftr = "H" if hg > ag else ("A" if hg < ag else "D")
+        h_slug = normalize_text(h_name).replace(" ", "_")
+        a_slug = normalize_text(a_name).replace(" ", "_")
 
         rows.append(
             {
                 "bzzoiro_event_id": int(ev["id"]),
+                "source_provider": "bzzoiro_2026",
                 "match_date": dt_str,
                 "league_code": "PER",
                 "season_start_year": np.int16(int(dt_str[:4])),
                 "season_label": dt_str[:4],
                 "stage_group": stage_grp,
                 "round_label": round_raw or None,
-                "home_team_id": f"PER_{ev.get('home_team_id')}",
-                "away_team_id": f"PER_{ev.get('away_team_id')}",
+                "home_team_id": f"PER_{h_slug}",
+                "away_team_id": f"PER_{a_slug}",
                 "home_team_name": h_name,
                 "away_team_name": a_name,
                 "home_goals": np.int16(int(round(hg))),
@@ -298,14 +418,25 @@ def build_peru_liga1() -> dict[str, Any]:
                 "weather_code": np.float32(rich["weather_code"]),
                 "pitch_condition": np.float32(rich["pitch_condition"]),
                 "penalty_shootout": rich["penalty_shootout"],
-                "history_depth": "limited_1y",
+                "history_depth": "multi_season_2y",
             }
         )
 
-    matches_df = pd.DataFrame(rows).drop_duplicates(subset=["bzzoiro_event_id"]).sort_values(["match_date", "bzzoiro_event_id"]).reset_index(drop=True)
+    matches_df = pd.DataFrame(rows)
     if not matches_df.empty:
+        matches_df["_h_norm"] = matches_df["home_team_name"].map(normalize_text)
+        matches_df["_a_norm"] = matches_df["away_team_name"].map(normalize_text)
+        # Strict deduplication by (match_date, home_norm, away_norm), preferring Bzzoiro (has HT)
+        matches_df = (
+            matches_df.sort_values(["match_date", "bzzoiro_event_id"])
+            .drop_duplicates(subset=["match_date", "_h_norm", "_a_norm"], keep="last")
+            .drop(columns=["_h_norm", "_a_norm"])
+            .reset_index(drop=True)
+        )
+        n_ssns = int(matches_df["season_start_year"].nunique())
+        matches_df["history_depth"] = "multi_season_2y" if n_ssns >= 2 else "limited_1y"
         matches_df["season_progress"] = compute_season_progress(matches_df, stage_col="stage_group")
-        for cat_col in ("league_code", "season_label", "stage_group", "ftr", "altitude_clash", "altitude_precision", "history_depth"):
+        for cat_col in ("league_code", "season_label", "stage_group", "ftr", "altitude_clash", "altitude_precision", "history_depth", "source_provider"):
             matches_df[cat_col] = matches_df[cat_col].astype("category")
 
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)

@@ -62,6 +62,7 @@ LEAGUE_DISPLAY_NAMES: dict[str, str] = {
     "SWZ": "Super League (SUI)",
     "USA": "MLS (USA)",
     "PER": "Liga 1 Perú (PER)",
+    "KSA": "Saudi Pro League (KSA)",
 }
 
 CALENDAR_YEAR_LEAGUES = {"ARG", "BRA", "CHN", "FIN", "IRL", "JPN", "NOR", "PER", "SWE", "USA"}
@@ -204,7 +205,7 @@ def build_league_standings_history() -> dict[str, Any]:
             continue
         all_rows.extend(_compute_standings_from_matches(grp, str(lg_code), int(ssn_yr), "Regular"))
 
-    # Add Liga 1 Peru 2026 (Todas + Apertura + Clausura + Playoffs)
+    # Add Liga 1 Peru 2025 + 2026 (Todas + Apertura + Clausura + Playoffs)
     peru_path = PROCESSED_DIR / "peru_liga1_matches.parquet"
     if peru_path.exists():
         pm = pd.read_parquet(peru_path)
@@ -215,6 +216,15 @@ def build_league_standings_history() -> dict[str, Any]:
                     s_grp = grp[grp["stage_group"].astype(str) == stg]
                     if not s_grp.empty:
                         all_rows.extend(_compute_standings_from_matches(s_grp, "PER", int(ssn_yr), stg))
+
+    # Add Saudi Pro League (KSA 2021/22..2026/27) -> 40th league in Explorer!
+    ksa_path = PROCESSED_DIR / "ksa_pro_league_matches.parquet"
+    if ksa_path.exists():
+        km = pd.read_parquet(ksa_path)
+        if not km.empty:
+            for ssn_yr, grp in km.groupby("season_start_year", sort=True):
+                if len(grp) >= 10:
+                    all_rows.extend(_compute_standings_from_matches(grp, "KSA", int(ssn_yr), "Regular"))
 
     out_df = pd.DataFrame(all_rows)
     out_df = out_df[
