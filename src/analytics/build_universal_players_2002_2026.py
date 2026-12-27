@@ -801,12 +801,40 @@ def build_universal_players_2002_2026() -> tuple[pd.DataFrame, dict[str, Any]]:
     ):
         df[p90_c] = np.where((~no_opt) & (mins > 0) & df[raw_c].notna(), df[raw_c] * 90.0 / denom, np.nan)
 
-    # Assign 5 Exact Tactical Roles & Adaptive Finishing / Playmaking Weights
+    # Assign per-season Tactical Roles strictly without retroactive late-career propagation
+    goat_role_map: dict[tuple[str, int], str] = {}
+    goat_path = PROCESSED_DIR / "goat_all_goals_360.parquet"
+    if goat_path.exists():
+        g_df = pd.read_parquet(goat_path, columns=["player", "season_start_year", "position"])
+        g_pos_map = {
+            "CF": "Delantero Centro",
+            "LW": "Extremo / Segundo Punta",
+            "RW": "Extremo / Segundo Punta",
+            "SS": "Extremo / Segundo Punta",
+            "AM": "Mediocentro Ofensivo",
+        }
+        g_df["g_role"] = g_df["position"].astype(str).str.strip().str.upper().map(g_pos_map)
+        g_df = g_df.dropna(subset=["g_role", "season_start_year"]).copy()
+        for (p_nm, ssn), grp in g_df.groupby(["player", "season_start_year"], observed=False):
+            if len(grp) >= 2:
+                pid_c = CORE_GOAT_CANONICAL_IDS.get(str(p_nm)) or name_to_canon.get(norm_nfkd(str(p_nm)))
+                if pid_c:
+                    goat_role_map[(str(pid_c), int(ssn))] = str(grp["g_role"].mode().iloc[0])
+
+    role_from_goat = pd.Series(
+        [goat_role_map.get((str(pid), int(ssn)), np.nan) for pid, ssn in zip(df["player_id"], df["season_start_year"])],
+        index=df.index,
+        dtype="object",
+    )
+    role_from_us = df["raw_position"].astype(str).str.upper().map(US_POS_TO_ROLE)
     tm_sub = df["tm_player_id"].map(tm_subpos_map)
     role_from_tm = tm_sub.map(TM_SUBPOS_TO_ROLE)
-    role_from_us = df["raw_position"].astype(str).str.upper().map(US_POS_TO_ROLE)
     role_from_prim = df["primary_position"].map(PRIMARY_POS_TO_ROLE)
-    df["tactical_role"] = role_from_tm.fillna(role_from_us).fillna(role_from_prim).fillna("Pivote / Interior")
+
+    # Display-safe per-season role: NEVER back-propagates static career-end role to pre-2014 without season evidence
+    df["season_tactical_role"] = role_from_goat.fillna(role_from_us).fillna("No registrado por temporada")
+    # Scoring taxonomy role (5 canonical roles): per-season evidence FIRST, career fallback only for weights
+    df["tactical_role"] = role_from_goat.fillna(role_from_us).fillna(role_from_tm).fillna(role_from_prim).fillna("Pivote / Interior")
     df["finishing_weight"] = df["tactical_role"].map(lambda r: ROLE_WEIGHTS[r][0]).astype("float32")
     df["playmaking_weight"] = df["tactical_role"].map(lambda r: ROLE_WEIGHTS[r][1]).astype("float32")
 

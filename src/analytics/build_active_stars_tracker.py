@@ -36,9 +36,23 @@ from src.ingestion.entity_resolution import normalize_text
 from src.ingestion.paths import PROCESSED_DIR, PROJECT_ROOT
 
 
-AS_OF_DEFAULT = date(2026, 12, 26)
+AS_OF_DEFAULT = date(2026, 12, 27)
 BZZOIRO_BASE_URL = "https://sports.bzzoiro.com/api/v2"
 PITCH_BASE_URL = "https://api.pitchapi.dev"
+
+BZZOIRO_LEAGUE_ID_MAP: dict[str, int] = {
+    "E0": 1,
+    "SP1": 3,
+    "I1": 4,
+    "D1": 5,
+    "F1": 6,
+    "BRA": 9,
+    "KSA": 17,
+    "SAU": 17,
+    "USA": 18,
+    "PER": 113,
+}
+EURO_LEAGUES_STRICT: set[str] = {"E0", "SP1", "D1", "I1", "F1"}
 
 # Featured stars anchored by canonical player_id + verified Bzzoiro numeric player IDs & DOBs
 FEATURED_STARS: tuple[dict[str, Any], ...] = (
@@ -177,15 +191,76 @@ def _collect_pitchapi_recent_player_xt(
     return acc
 
 
+def _club_tokens(name: str) -> set[str]:
+    stop = {"fc", "cf", "sc", "ac", "as", "cd", "ud", "rc", "rcd", "real", "club", "de", "la", "el", "the", "united", "city", "saint", "st", "sv", "vfb", "tsg", "rb", "fk", "sk", "bc"}
+    toks = {t for t in normalize_text(name).split() if len(t) >= 3 and t not in stop}
+    return toks
+
+
+def _dob_matches(cand_dob: Any, ref_dob: Any) -> bool:
+    if not cand_dob or not ref_dob or pd.isna(ref_dob):
+        return False
+    try:
+        d1 = pd.Timestamp(str(cand_dob)[:10])
+        d2 = pd.Timestamp(str(ref_dob)[:10])
+        return abs((d1 - d2).days) <= 180
+    except Exception:
+        return False
+
+
+def _sum_bzz_logs(logs: list[dict[str, Any]]) -> dict[str, Any]:
+    if not logs:
+        return {
+            "matches": 0,
+            "minutes": 0,
+            "goals": 0,
+            "assists": 0,
+            "xg": float("nan"),
+            "xa": float("nan"),
+            "avg_bsd_rating": float("nan"),
+        }
+    # Deduplicate by event_id just in case API returns overlapping pages/duplicates
+    seen_ev: set[Any] = set()
+    uniq_logs: list[dict[str, Any]] = []
+    for x in logs:
+        eid = x.get("event_id") or x.get("id")
+        if eid in seen_ev:
+            continue
+        seen_ev.add(eid)
+        uniq_logs.append(x)
+
+    mins = sum(int(x.get("minutes_played") or 0) for x in uniq_logs)
+    goals = sum(int(x.get("goals") or 0) for x in uniq_logs)
+    assists = sum(int(x.get("goal_assist") or 0) for x in uniq_logs)
+    xg_vals = [_safe_num(x.get("expected_goals")) for x in uniq_logs]
+    xg_valid = [v for v in xg_vals if np.isfinite(v)]
+    xa_vals = [_safe_num(x.get("expected_assists")) for x in uniq_logs]
+    xa_valid = [v for v in xa_vals if np.isfinite(v)]
+    rat_vals = [_safe_num(x.get("bsd_rating") or x.get("rating")) for x in uniq_logs]
+    rat_valid = [v for v in rat_vals if np.isfinite(v)]
+    return {
+        "matches": int(len(uniq_logs)),
+        "minutes": int(mins),
+        "goals": int(goals),
+        "assists": int(assists),
+        "xg": float(sum(xg_valid)) if xg_valid else float("nan"),
+        "xa": float(sum(xa_valid)) if xa_valid else float("nan"),
+        "avg_bsd_rating": float(np.mean(rat_valid)) if rat_valid else float("nan"),
+    }
+
+
 def _fetch_bzzoiro_player_2627_stats(
     player_name: str,
     known_bzz_id: int | None,
+    league_code: str,
     is_calendar: bool,
     as_of: date,
     bzz_token: str,
     session: requests.Session,
+    ref_dob: Any = None,
+    ref_club: str = "",
 ) -> dict[str, Any] | None:
-    """Query Bzzoiro v2 for a player's live 2026/27 (or 2026 calendar) match logs."""
+    """Query Bzzoiro v2 for a player's live European-window (2026-08-01..as_of) and Calendar-2026 domestic league stats."""
     if not bzz_token:
         return None
     headers = {"Authorization": f"Token {bzz_token}"}
@@ -198,20 +273,33 @@ def _fetch_bzzoiro_player_2627_stats(
         try:
             r = session.get(
                 f"{BZZOIRO_BASE_URL}/players/",
-                params={"name": player_name, "limit": 3},
+                params={"name": player_name, "limit": 8},
                 headers=headers,
                 timeout=12,
             )
             if r.status_code == 200:
                 results = r.json().get("results") or []
                 norm_target = normalize_text(player_name)
+                ref_ctoks = _club_tokens(ref_club)
                 picked = None
+                # 1) Exact name + DOB match
                 for cand in results:
-                    if normalize_text(str(cand.get("name", ""))) == norm_target:
+                    if normalize_text(str(cand.get("name", ""))) == norm_target and _dob_matches(cand.get("date_of_birth"), ref_dob):
                         picked = cand
                         break
-                if picked is None and results:
-                    picked = results[0]
+                # 2) Any candidate with exact DOB match
+                if picked is None:
+                    for cand in results:
+                        if _dob_matches(cand.get("date_of_birth"), ref_dob):
+                            picked = cand
+                            break
+                # 3) Exact name + club token overlap (never blind results[0] homonym!)
+                if picked is None and ref_ctoks:
+                    for cand in results:
+                        ct_nm = str((cand.get("current_team") or {}).get("name") or "")
+                        if normalize_text(str(cand.get("name", ""))) == norm_target and (ref_ctoks & _club_tokens(ct_nm)):
+                            picked = cand
+                            break
                 if picked and picked.get("id") is not None:
                     bzz_id = int(picked["id"])
                     dob = picked.get("date_of_birth")
@@ -235,23 +323,44 @@ def _fetch_bzzoiro_player_2627_stats(
     if bzz_id is None:
         return None
 
-    date_from = "2026-01-01" if is_calendar else "2026-07-01"
+    bzz_lg = BZZOIRO_LEAGUE_ID_MAP.get(str(league_code).upper())
     date_to = as_of.strftime("%Y-%m-%d")
+    base_params: dict[str, Any] = {"date_to": date_to, "limit": 100}
+    if bzz_lg is not None:
+        base_params["league"] = bzz_lg
 
+    # Window A: Shared European Season Window (2026-08-01 -> as_of) for fair MLS/KSA/EU comparison
     try:
-        rs = session.get(
+        rs_eu = session.get(
             f"{BZZOIRO_BASE_URL}/players/{bzz_id}/stats/",
-            params={"date_from": date_from, "date_to": date_to, "limit": 100},
+            params={**base_params, "date_from": "2026-08-01"},
             headers=headers,
             timeout=15,
         )
-        if rs.status_code != 200:
+        if rs_eu.status_code != 200:
             return None
-        logs = rs.json().get("results") or []
+        logs_eu = rs_eu.json().get("results") or []
     except requests.RequestException:
         return None
 
-    if not logs:
+    # Window B: Full Calendar Year 2026 (2026-01-01 -> as_of)
+    logs_cal: list[dict[str, Any]] = []
+    try:
+        rs_cal = session.get(
+            f"{BZZOIRO_BASE_URL}/players/{bzz_id}/stats/",
+            params={**base_params, "date_from": "2026-01-01"},
+            headers=headers,
+            timeout=15,
+        )
+        if rs_cal.status_code == 200:
+            logs_cal = rs_cal.json().get("results") or []
+    except requests.RequestException:
+        logs_cal = logs_eu
+
+    eu_s = _sum_bzz_logs(logs_eu)
+    cal_s = _sum_bzz_logs(logs_cal)
+
+    if eu_s["matches"] == 0 and cal_s["matches"] == 0:
         return {
             "bzzoiro_player_id": bzz_id,
             "bzzoiro_team_id": int(team_id) if team_id is not None else None,
@@ -260,30 +369,25 @@ def _fetch_bzzoiro_player_2627_stats(
             "matches_live": 0,
         }
 
-    mins = sum(int(x.get("minutes_played") or 0) for x in logs)
-    goals = sum(int(x.get("goals") or 0) for x in logs)
-    assists = sum(int(x.get("goal_assist") or 0) for x in logs)
-    xg_vals = [_safe_num(x.get("expected_goals")) for x in logs]
-    xg_valid = [v for v in xg_vals if np.isfinite(v)]
-    xa_vals = [_safe_num(x.get("expected_assists")) for x in logs]
-    xa_valid = [v for v in xa_vals if np.isfinite(v)]
-    rat_vals = [_safe_num(x.get("bsd_rating") or x.get("rating")) for x in logs]
-    rat_valid = [v for v in rat_vals if np.isfinite(v)]
-    pen_miss = sum(int(x.get("penalty_miss") or 0) for x in logs)
-    _ = pen_miss
-
+    first_tid = team_id or (logs_eu[0].get("team_id") if logs_eu else (logs_cal[0].get("team_id") if logs_cal else None))
     return {
         "bzzoiro_player_id": bzz_id,
-        "bzzoiro_team_id": int(team_id or logs[0].get("team_id")) if (team_id or logs[0].get("team_id")) else None,
+        "bzzoiro_team_id": int(first_tid) if first_tid else None,
         "club_live": team_name,
         "dob_live": dob,
-        "matches_live": int(len(logs)),
-        "minutes_live": int(mins),
-        "goals_live": int(goals),
-        "assists_live": int(assists),
-        "xg_live": float(sum(xg_valid)) if xg_valid else float("nan"),
-        "xa_live": float(sum(xa_valid)) if xa_valid else float("nan"),
-        "avg_bsd_rating": float(np.mean(rat_valid)) if rat_valid else float("nan"),
+        "matches_live": eu_s["matches"],
+        "minutes_live": eu_s["minutes"],
+        "goals_live": eu_s["goals"],
+        "assists_live": eu_s["assists"],
+        "xg_live": eu_s["xg"],
+        "xa_live": eu_s["xa"],
+        "avg_bsd_rating": eu_s["avg_bsd_rating"],
+        "cal2026_matches": cal_s["matches"],
+        "cal2026_minutes": cal_s["minutes"],
+        "cal2026_goals": cal_s["goals"],
+        "cal2026_assists": cal_s["assists"],
+        "cal2026_xg": cal_s["xg"],
+        "cal2026_xa": cal_s["xa"],
     }
 
 
@@ -379,10 +483,13 @@ def run_active_stars_tracker(
             "is_calendar": f["is_calendar_league"],
         })
 
-    # 2) Top-N productive players of the active cohort
+    # 2) Top productive players from live-supported leagues (scan deep enough to fill top_n verified live players)
+    supported_live_lgs = set(BZZOIRO_LEAGUE_ID_MAP.keys())
+    pool_df = top_pool if offline else top_pool[top_pool["league_code"].astype(str).isin(supported_live_lgs)]
+    max_candidates = top_n if offline else max(top_n * 3, 75)
     top_added = 0
-    for row in top_pool.to_dict(orient="records"):
-        if top_added >= top_n:
+    for row in pool_df.to_dict(orient="records"):
+        if top_added >= max_candidates:
             break
         pid = str(row["player_id"])
         if pid in seen_ids:
@@ -414,8 +521,11 @@ def run_active_stars_tracker(
 
     out_rows: list[dict[str, Any]] = []
     now_iso = datetime.now(timezone.utc).isoformat()
+    non_featured_kept = 0
 
     for item in selected:
+        if (not item["is_featured_star"]) and non_featured_kept >= top_n:
+            break
         base = item["base"]
         meta = item["meta"]
         lg_code = item["default_league"]
@@ -439,10 +549,13 @@ def run_active_stars_tracker(
             live = _fetch_bzzoiro_player_2627_stats(
                 player_name=item["search_name"],
                 known_bzz_id=item["known_bzz_id"],
+                league_code=lg_code,
                 is_calendar=is_cal,
                 as_of=as_of_date,
                 bzz_token=bzz_token,
                 session=http_sess,
+                ref_dob=meta.get("birth_date") or item["default_dob"],
+                ref_club=item["default_club"],
             )
 
         if live and live.get("matches_live", 0) > 0:
@@ -453,23 +566,38 @@ def run_active_stars_tracker(
             xg_2627 = _safe_num(live.get("xg_live"))
             xa_2627 = _safe_num(live.get("xa_live"))
             bsd_rating = _safe_num(live.get("avg_bsd_rating"))
+            cal_m = int(live.get("cal2026_matches") or matches_2627)
+            cal_min = int(live.get("cal2026_minutes") or minutes_2627)
+            cal_g = int(live.get("cal2026_goals") or goals_2627)
+            cal_a = int(live.get("cal2026_assists") or assists_2627)
+            cal_xg = _safe_num(live.get("cal2026_xg"))
+            cal_xa = _safe_num(live.get("cal2026_xa"))
             club_now = str(live.get("club_live") or item["default_club"])
             bzz_pid = live.get("bzzoiro_player_id")
             bzz_tid = live.get("bzzoiro_team_id")
             dob_use = live.get("dob_live") or meta.get("birth_date") or item["default_dob"]
-            # Approximate non-penalty ratio using player's historical penalty share when penalties aren't split
+            # Sanity guard: European leagues in late December cannot exceed 22 domestic matches
+            if lg_code in EURO_LEAGUES_STRICT and matches_2627 > 22 and not item["is_featured_star"]:
+                continue
             pen_share = np.clip(base_pen / max(base_goals, 1.0), 0.0, 0.35)
             npg_est = max(0.0, goals_2627 * (1.0 - pen_share))
             npg_90_val = (npg_est * 90.0 / minutes_2627) if minutes_2627 > 0 else base_npg90
             source = "bzzoiro_live_2627"
         else:
-            # Graceful offline fallback grounded in latest universal season
-            matches_2627 = int(base.get("matches_played") or 0)
-            minutes_2627 = int(base_mins)
-            goals_2627 = int(base_goals)
-            assists_2627 = int(base_assists)
-            xg_2627 = base_xg
-            xa_2627 = base_xa
+            # In live mode, NEVER fabricate 38-match 2025/26 totals as live 2026/27 for unverified candidates
+            if (not offline) and bzz_token and (not item["is_featured_star"]):
+                continue
+            # Graceful offline fallback: scale mid-season European slice proportionally so Dec PJ <= 18
+            scale_f = 1.0 if is_cal else 0.45
+            raw_m = int(base.get("matches_played") or 0)
+            matches_2627 = min(18, max(1, int(round(raw_m * scale_f)))) if (not is_cal and raw_m > 0) else raw_m
+            minutes_2627 = int(round(base_mins * (matches_2627 / max(raw_m, 1)))) if raw_m > 0 else 0
+            goals_2627 = int(round(base_goals * (matches_2627 / max(raw_m, 1)))) if raw_m > 0 else 0
+            assists_2627 = int(round(base_assists * (matches_2627 / max(raw_m, 1)))) if raw_m > 0 else 0
+            xg_2627 = base_xg * (matches_2627 / max(raw_m, 1)) if (np.isfinite(base_xg) and raw_m > 0) else float("nan")
+            xa_2627 = base_xa * (matches_2627 / max(raw_m, 1)) if (np.isfinite(base_xa) and raw_m > 0) else float("nan")
+            cal_m, cal_min, cal_g, cal_a = raw_m, int(base_mins), int(base_goals), int(base_assists)
+            cal_xg, cal_xa = base_xg, base_xa
             bsd_rating = float("nan")
             club_now = str(item["default_club"])
             bzz_pid = item["known_bzz_id"]
@@ -477,6 +605,9 @@ def run_active_stars_tracker(
             dob_use = meta.get("birth_date") or item["default_dob"]
             npg_90_val = base_npg90 if np.isfinite(base_npg90) else ((max(0.0, base_goals - base_pen) * 90.0 / base_mins) if base_mins > 0 else float("nan"))
             source = "universal_baseline_offline"
+
+        if not item["is_featured_star"]:
+            non_featured_kept += 1
 
         # Attach PitchAPI recent xT / VAEP if matched in December 2026 matches
         pt_hit = pitch_xt_map.get(normalize_text(item["player_name"]))
@@ -519,6 +650,15 @@ def run_active_stars_tracker(
             "assists_90": np.float32(assists_90_val),
             "xg": np.float32(xg_2627),
             "xa": np.float32(xa_2627),
+            "window_label": f"2026-08-01 → {as_of_date.strftime('%Y-%m-%d')}",
+            "cal2026_matches": np.int16(cal_m),
+            "cal2026_minutes": np.int32(cal_min),
+            "cal2026_goals": np.int16(cal_g),
+            "cal2026_assists": np.int16(cal_a),
+            "cal2026_ga": np.int16(cal_g + cal_a),
+            "cal2026_xg": np.float32(cal_xg),
+            "cal2026_xa": np.float32(cal_xa),
+            "cal2026_window_label": f"2026-01-01 → {as_of_date.strftime('%Y-%m-%d')}",
             "xt_recent": np.float32(xt_recent),
             "vaep_recent": np.float32(vaep_recent),
             "avg_bsd_rating": np.float32(bsd_rating),

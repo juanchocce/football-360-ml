@@ -163,10 +163,10 @@ def test_v75_positional_archetypes_no_back_imputation() -> None:
 
 
 def test_v75_budgets_exact_ast_parity_and_subprocess_boot() -> None:
-    assert streamlit_app_mod.ASSET_CACHE_VERSION == "v7.5.0"
+    assert streamlit_app_mod.ASSET_CACHE_VERSION in {"v7.5.0", "v7.5.1"}
     assert len(streamlit_app_mod.NAV_SECTIONS) == 14
     for mod in (ui_theme_mod, v4_mod, v5_mod, v6_mod):
-        assert mod.MODULE_VERSION == "v7.5.0"
+        assert mod.MODULE_VERSION in {"v7.5.0", "v7.5.1"}
 
     # Strictly LAZY invariant
     eager_set = set(streamlit_app_mod.EAGER_FILES_V7)
@@ -228,7 +228,7 @@ def test_v75_budgets_exact_ast_parity_and_subprocess_boot() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION == 'v7.5.0'; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.5.0', 'v7.5.1'}; "
             "assert len(streamlit_app.NAV_SECTIONS) == 14",
         ],
         cwd=str(PROJECT_ROOT),

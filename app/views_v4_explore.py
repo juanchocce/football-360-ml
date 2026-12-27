@@ -26,7 +26,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.5.0"
+MODULE_VERSION = "v7.5.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -39,6 +39,7 @@ try:
         _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
+        format_league_label,
         render_callout_box,
         render_centered_table,
         render_chart_guide,
@@ -60,6 +61,7 @@ except ImportError:
         _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
+        format_league_label,
         render_callout_box,
         render_centered_table,
         render_chart_guide,
@@ -433,7 +435,7 @@ def _classify_goat_comp_category(comp_name: Any) -> str:
 def render_view_player_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.5.0",
+    cache_version: str = "v7.5.1",
     lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
@@ -896,7 +898,7 @@ def render_view_player_360(
 def render_view_club_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.5.0",
+    cache_version: str = "v7.5.1",
     lang: str = "es",
 ) -> None:
     cs = analytics["club_seasons"].copy()
@@ -1257,12 +1259,12 @@ def render_view_club_360(
             lg_meta = (
                 st_hist[["league_code", "league_name"]]
                 .drop_duplicates("league_code")
-                .assign(lbl=lambda d: d["league_name"].astype(str) + " [" + d["league_code"].astype(str) + "]")
+                .assign(lbl=lambda d: [format_league_label(c, lang) for c in d["league_code"].astype(str)])
                 .sort_values("lbl")
             )
             lg_lbls = lg_meta["lbl"].tolist()
             lbl_to_lg = lg_meta.set_index("lbl")["league_code"].to_dict()
-            default_lg_lbl = _find_label(lg_lbls, "[E0]", 0)
+            default_lg_lbl = _find_label(lg_lbls, "Premier League", 0)
             if st.session_state.get("v3_hist_league_sel") not in lg_lbls:
                 st.session_state["v3_hist_league_sel"] = default_lg_lbl
 
@@ -1308,7 +1310,7 @@ def render_view_club_360(
             with lk2:
                 render_kpi_card(tx("Goles por Partido", "Goals per Match", lang), f"{avg_g_ssn:.2f}", f"{n_m_ssn} {tx('partidos', 'matches', lang)}", "primary", theme=theme)
             with lk3:
-                render_kpi_card(tx("% Victoria Local", "Home Win %", lang), f"{hw_pct_ssn:.1f}%", f"{sel_lg_code} · {sel_stage}", "home", theme=theme)
+                render_kpi_card(tx("% Victoria Local", "Home Win %", lang), f"{hw_pct_ssn:.1f}%", f"{format_league_label(sel_lg_code, lang)} · {sel_stage}", "home", theme=theme)
 
             st_tbl_disp = pd.DataFrame(
                 {
@@ -1462,8 +1464,17 @@ def render_view_club_360(
                     tx("Liga Europea (22 Divisiones con Tarjetas)", "European League (22 Divisions w/ Cards)", lang),
                     d_lgs,
                     index=d_lgs.index("E0") if "E0" in d_lgs else 0,
+                    format_func=lambda c: format_league_label(c, lang),
                     key="v3_disc_lg_sel",
                 )
+            d_lg_disp = format_league_label(d_lg, lang)
+            st.caption(
+                tx(
+                    "💡 En lenguaje simple: **Residual Z > +2.0** significa que el club recibe mucho más margen disciplinario a favor (más amarillas al rival que propias) de lo esperado por su dominio en cancha; **< -2.0** indica lo contrario.",
+                    "💡 In plain language: **Residual Z > +2.0** means a club gets a much more favorable card margin than expected from its on-pitch dominance; **< -2.0** means the opposite.",
+                    lang,
+                )
+            )
             d_sub_lg = disc_df[disc_df["league_code"].astype(str) == d_lg].copy()
             d_ssns = [tx("Todas las Temporadas (Acumulado)", "All Seasons (Aggregate)", lang)] + sorted(d_sub_lg["season_label"].astype(str).unique().tolist(), reverse=True)
             with dc2:
@@ -1498,8 +1509,8 @@ def render_view_club_360(
 
             render_chart_header(
                 conclusion_title=tx(
-                    f"Dominio en Cancha vs. Balance de Amarillas (Rival − Propio) — {d_lg} ({d_ssn})",
-                    f"On-Pitch Dominance vs. Yellow-Card Balance (Opp − Own) — {d_lg} ({d_ssn})",
+                    f"Dominio en Cancha vs. Balance de Amarillas (Rival − Propio) — {d_lg_disp} ({d_ssn})",
+                    f"On-Pitch Dominance vs. Yellow-Card Balance (Opp − Own) — {d_lg_disp} ({d_ssn})",
                     lang,
                 ),
                 subtitle=tx(
@@ -1631,7 +1642,7 @@ def render_view_rankings_tiers(
     cohort_curves: dict[str, Any],
     theme: dict[str, str],
     lang: str = "es",
-    cache_version: str = "v7.5.0",
+    cache_version: str = "v7.5.1",
 ) -> None:
     ps = analytics["player_seasons"].copy()
     ps["player_disp"] = ps["player"].replace(DISPLAY_NAME_MAP)
@@ -1671,7 +1682,12 @@ def render_view_rankings_tiers(
     with f2:
         ssn_sel = st.selectbox(tx("Temporada", "Season", lang), seasons_avail, index=1, key="lb_season_sel")
     with f3:
-        lg_sel = st.selectbox(tx("Liga", "League", lang), ["Todas (Top-5 EU)", "E0", "SP1", "D1", "I1", "F1"], key="rk_league_sel")
+        lg_sel = st.selectbox(
+            tx("Liga", "League", lang),
+            ["Todas (Top-5 EU)", "E0", "SP1", "D1", "I1", "F1"],
+            format_func=lambda c: format_league_label(c, lang) if c in ("E0", "SP1", "D1", "I1", "F1") else (tx("Todas (Top-5 Europa)", "All (Top-5 Europe)", lang)),
+            key="rk_league_sel",
+        )
     with f4:
         pos_sel = st.selectbox(tx("Posición", "Position", lang), ["Todas", "FW", "MF", "DF", "GK"], key="lb_pos_sel")
 
@@ -1684,19 +1700,23 @@ def render_view_rankings_tiers(
     if pos_sel != "Todas":
         sub = sub[sub["primary_position"] == pos_sel]
 
-    # Secondary filter row: Positional Sub-Archetype + Versatility flag
+    # Secondary filter row: Sort Mode (Season Total Impact vs Pure Per-90 Z-Score), Sub-Archetype & Versatility
+    sort_imp_lbl = tx("Impacto Total de Temporada (Calidad × Volumen)", "Season Total Impact (Quality × Volume)", lang)
+    sort_z_lbl = tx("Calidad por 90 min (Z-Score puro)", "Quality per 90 min (Pure Z-Score)", lang)
     avail_subarchs = [tx("Todos los Sub-Arquetipos", "All Sub-Archetypes", lang)] + sorted(
         [a for a in sub["sub_archetype"].dropna().unique().tolist() if a not in ("—", "Muestra Insuficiente")]
     )
-    af1, af2 = st.columns([1.6, 1.0])
+    af0, af1, af2 = st.columns([1.3, 1.3, 0.9])
+    with af0:
+        sort_mode = st.selectbox(tx("Ordenar Ranking por", "Rank Players by", lang), [sort_imp_lbl, sort_z_lbl], index=0, key="v4_sort_mode_sel")
     with af1:
         sel_subarch = st.selectbox(tx("Sub-Arquetipo Posicional (Opcional)", "Positional Sub-Archetype (Optional)", lang), avail_subarchs, key="v4_subarch_sel")
     with af2:
-        only_vers = st.checkbox(tx("Solo polivalentes (>=2 roles reales)", "Versatile only (>=2 real roles)", lang), value=False, key="v4_versatile_chk")
+        only_vers = st.checkbox(tx("Solo polivalentes (>=2 roles)", "Versatile only (>=2 roles)", lang), value=False, key="v4_versatile_chk")
     st.caption(
         tx(
-            "ℹ️ Cobertura arquetipos: tracking FBRef completo GK/DF (PSxG, entradas, intercepciones, pases progresivos) en 2023/24 · Óptico 2014–2025 (sin imputación retroactiva de PSxG).",
-            "ℹ️ Archetype coverage: full FBRef GK/DF tracking (PSxG, tackles, interceptions, progressive passes) in 2023/24 · Optical 2014–2025 (zero retroactive PSxG imputation).",
+            "💡 **¿Qué es el Z-Score?** Mide cuántas desviaciones está un jugador por encima del promedio de su posición (`+2.0` = rendimiento élite). Este ranking es 100% estadístico en cancha (por eso puede diferir del Balón de Oro, que pondera votación y títulos colectivos). Cobertura arquetipos: FBRef completo GK/DF en 2023/24 · Óptico 2014–2025.",
+            "💡 **What is Z-Score?** Standard deviations above positional average (`+2.0` = elite output). This is a pure on-pitch statistical ranking (unlike Ballon d'Or, which weighs media voting and team trophies). Archetype coverage: full FBRef GK/DF in 2023/24 · Optical 2014–2025.",
             lang,
         )
     )
@@ -1706,7 +1726,15 @@ def render_view_rankings_tiers(
     if only_vers:
         sub = sub[sub["is_versatile"]]
 
-    sub_ranked = sub.sort_values("opta_adjusted_zscore", ascending=False).head(top_n).reset_index(drop=True)
+    # Compute Season Total Impact = Z-Score * min(1.0, minutes / 2700) * league_strength_factor
+    _lg_comp_f = {"E0": 1.00, "SP1": 0.96, "D1": 0.95, "I1": 0.95, "F1": 0.92}
+    sub = sub.copy()
+    _vol_w = np.minimum(1.0, sub["minutes"].fillna(0).astype(float) / 2700.0)
+    _comp_w = sub["league_code"].astype(str).map(_lg_comp_f).fillna(0.92)
+    sub["season_impact_score"] = (sub["opta_adjusted_zscore"].fillna(0.0).astype(float) * _vol_w * _comp_w).round(3)
+    sort_col = "season_impact_score" if sort_mode == sort_imp_lbl else "opta_adjusted_zscore"
+
+    sub_ranked = sub.sort_values(sort_col, ascending=False).head(top_n).reset_index(drop=True)
     sub_ranked["rank_n"] = np.arange(1, len(sub_ranked) + 1)
 
     c_b, c_r = st.columns(2)
@@ -1816,7 +1844,7 @@ def render_view_rankings_tiers(
         tx("Sub-Arquetipo", "Sub-Archetype", lang): sub_ranked["sub_archetype"].astype(str),
         tx("Poliv.", "Vers.", lang): np.where(sub_ranked["is_versatile"], "Sí" if lang != "en" else "Yes", "—"),
         "Club": sub_ranked["team_name"].astype(str),
-        tx("Liga", "League", lang): sub_ranked["league_code"].astype(str),
+        tx("Liga", "League", lang): [format_league_label(c, lang) for c in sub_ranked["league_code"]],
         "Min": sub_ranked["minutes"].astype(int),
     }
     if pos_sel in ("GK", "DF") and "team_ga_90" in sub_ranked.columns:
@@ -1825,7 +1853,8 @@ def render_view_rankings_tiers(
     else:
         tbl_rk_dict["npG+A"] = (sub_ranked["np_goals"] + sub_ranked["assists"]).astype(int)
         tbl_rk_dict["npxG+xA/90"] = sub_ranked["npxg_xa_90"]
-    tbl_rk_dict["Z-Score"] = sub_ranked["opta_adjusted_zscore"]
+    tbl_rk_dict[tx("Impacto Temp.", "Season Impact", lang)] = sub_ranked["season_impact_score"]
+    tbl_rk_dict["Z-Score /90"] = sub_ranked["opta_adjusted_zscore"]
     tbl_rk_dict[tx("Nivel Posicional", "Positional Tier", lang)] = sub_ranked[band_col].astype(str)
     tbl_rk = pd.DataFrame(tbl_rk_dict)
     render_centered_table(tbl_rk, download_filename=f"ranking_{top_n}.csv", download_key="dl_ranking_v4", theme=theme, lang=lang)
@@ -1846,7 +1875,7 @@ def render_view_rankings_tiers(
 def render_view_goat_longevity(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.5.0",
+    cache_version: str = "v7.5.1",
     lang: str = "es",
 ) -> None:
     gb = analytics["goat_bench"].copy()
@@ -2239,6 +2268,30 @@ def render_view_clustering_ml(
     )
     t_row = df_cl[df_cl["item_lbl"] == target_item].iloc[0]
 
+    # Surface current club for stars now playing outside Top-5 EU (e.g., CR7 Al-Nassr, Messi Inter Miami)
+    _stars_path = _ROOT_DIR / "data" / "processed" / "live_stars_tracker_2627.parquet"
+    if _stars_path.exists():
+        _ls_df = pd.read_parquet(_stars_path, columns=["player_name", "club", "league_code"])
+        _p_hit = _ls_df[_ls_df["player_name"].astype(str).str.lower() == str(t_row["player_disp"]).strip().lower()]
+        if not _p_hit.empty:
+            _cur_club = str(_p_hit.iloc[0]["club"])
+            _cur_lg = str(_p_hit.iloc[0]["league_code"])
+            if _cur_lg not in {"E0", "SP1", "D1", "I1", "F1"} or _cur_club.lower() != str(t_row["team_name"]).strip().lower():
+                render_callout_box(
+                    tx(
+                        f"Club Actual 2026/27: {_cur_club} ({format_league_label(_cur_lg, lang)})",
+                        f"Current 2026/27 Club: {_cur_club} ({format_league_label(_cur_lg, lang)})",
+                        lang,
+                    ),
+                    tx(
+                        f"Perfil óptico analizado en el mapa KNN: {t_row['season_label']} ({t_row['team_name']} · {format_league_label(t_row['league_code'], lang)}). Los modelos espaciales UMAP/KNN usan temporadas con tracking óptico Top-5 europeo (hasta 2022/23 en jugadores fuera de Europa).",
+                        f"Optical profile analyzed in KNN map: {t_row['season_label']} ({t_row['team_name']} · {format_league_label(t_row['league_code'], lang)}). Spatial UMAP/KNN models use Top-5 European optical tracking seasons (through 2022/23 for stars now outside Europe).",
+                        lang,
+                    ),
+                    tone="accent",
+                    theme=theme,
+                )
+
     dist = np.sqrt(
         (df_cl["umap_x"].to_numpy() - float(t_row["umap_x"])) ** 2
         + (df_cl["umap_y"].to_numpy() - float(t_row["umap_y"])) ** 2
@@ -2392,6 +2445,13 @@ def render_view_youth_development(
             tx("57 Clubes + 5 Ligas Formadoras", "57 Clubs + 5 Youth Leagues", lang),
         ],
         theme=theme,
+    )
+    st.caption(
+        tx(
+            "🔗 **Relación V8 ↔ V12:** Esta vista (**V8**) estudia **cohortes históricas de 10 años** (curvas de edad y clubes formadores); la vista **V12 (Radar Sub-23)** aplica ese aprendizaje al **scouting activo de promesas Sub-23 actuales (<= 23.0 años)**.",
+            "🔗 **V8 ↔ V12 Link:** This view (**V8**) studies **10-year historical cohorts** (aging curves & academy lift); **V12 (U-23 Radar)** applies those learnings to **live active U-23 scouting (<= 23.0 yrs today)**.",
+            lang,
+        )
     )
 
     # Young players selector with Lamine Yamal default!

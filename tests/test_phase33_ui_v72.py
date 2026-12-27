@@ -59,7 +59,7 @@ def _assert_clean_render(at: AppTest) -> None:
 
 
 def test_v72_ui_theme_micro_patterns_flat_html_and_palette_purity(monkeypatch) -> None:
-    assert ASSET_CACHE_VERSION in {"v7.2.0", "v7.4.0", "v7.4.1", "v7.5.0"}
+    assert ASSET_CACHE_VERSION in {"v7.2.0", "v7.4.0", "v7.4.1", "v7.5.0", "v7.5.1"}
 
     for theme in (DARK_THEME, LIGHT_THEME):
         css = build_blueprint_css(theme)
@@ -205,7 +205,7 @@ def test_v72_clean_subprocess_boot_no_pythonpath() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.2.0', 'v7.4.0', 'v7.4.1', 'v7.5.0'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.2.0', 'v7.4.0', 'v7.4.1', 'v7.5.0', 'v7.5.1'}; "
             "assert len(streamlit_app.NAV_SECTIONS) == 14",
         ],
         cwd=str(PROJECT_ROOT),

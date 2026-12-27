@@ -175,7 +175,7 @@ def test_v741_structural_39_leagues_standings_lazy_and_budgets() -> None:
     assert all(1 <= v <= 20 for v in pos_e0.values())
 
     # Version sync & budgets
-    assert streamlit_app_mod.ASSET_CACHE_VERSION in {"v7.4.1", "v7.5.0"}
+    assert streamlit_app_mod.ASSET_CACHE_VERSION in {"v7.4.1", "v7.5.0", "v7.5.1"}
     for mod in (ui_theme_mod, v4_mod, v5_mod, v6_mod):
         assert mod.MODULE_VERSION == streamlit_app_mod.ASSET_CACHE_VERSION
     eager_mb = sum((PROCESSED_DIR / fn).stat().st_size for fn in streamlit_app_mod.EAGER_FILES_V7 if (PROCESSED_DIR / fn).exists()) / (1024 * 1024)
@@ -234,7 +234,7 @@ def test_v741_exact_ast_parity_and_clean_subprocess() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.4.1', 'v7.5.0'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.4.1', 'v7.5.0', 'v7.5.1'}; "
             "assert len(streamlit_app.NAV_SECTIONS) == 14",
         ],
         cwd=str(PROJECT_ROOT),
@@ -279,7 +279,7 @@ def test_v741_fix1_v10_ver_duelo_click_and_views_4_modes() -> None:
                     # Select Liga 1 Perú in V3 39-League Explorer and verify contextual Factor Altitud renders cleanly
                     lg_sb = [s for s in at.selectbox if s.key == "v3_hist_league_sel"]
                     assert len(lg_sb) == 1, "Missing 39-league selector in V3!"
-                    per_opt = next((o for o in lg_sb[0].options if "[PER]" in o), None)
+                    per_opt = next((o for o in lg_sb[0].options if "[PER]" in o or "(PER)" in o), None)
                     assert per_opt is not None, "PER missing from V3 39-league selector!"
                     lg_sb[0].set_value(per_opt).run()
                     _assert_clean_render(at)

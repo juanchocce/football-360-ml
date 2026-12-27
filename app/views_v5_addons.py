@@ -34,7 +34,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.5.0"
+MODULE_VERSION = "v7.5.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -46,6 +46,7 @@ try:
         _safe_float,
         _safe_int,
         apply_stadium_plotly_layout,
+        format_league_label,
         render_callout_box,
         render_centered_table,
         render_chart_guide,
@@ -65,6 +66,7 @@ except ImportError:
         _safe_float,
         _safe_int,
         apply_stadium_plotly_layout,
+        format_league_label,
         render_callout_box,
         render_centered_table,
         render_chart_guide,
@@ -734,13 +736,20 @@ def render_player_universal_2002_2026_block(
     # Full 2002–2026 Universal Season Table
     u_show = u1.sort_values("season_start_year", ascending=False).copy()
     tier_col = "performance_band_v7" if "performance_band_v7" in u_show.columns else "global_tier"
+    role_col_disp = "season_tactical_role" if "season_tactical_role" in u_show.columns else "tactical_role"
+    role_vals_disp = [
+        tx("No registrado por temporada", "Not recorded by season", lang)
+        if str(v) == "No registrado por temporada"
+        else str(v)
+        for v in u_show[role_col_disp]
+    ]
     tbl_u = pd.DataFrame(
         {
             tx("Temporada", "Season", lang): u_show["season_label"].astype(str),
             tx("Edad", "Age", lang): u_show["age_at_season_peak"],
             tx("Club", "Club", lang): u_show["club"].astype(str),
-            tx("Liga", "League", lang): u_show["league_code"].astype(str),
-            tx("Rol", "Role", lang): u_show["tactical_role"].astype(str),
+            tx("Liga", "League", lang): [format_league_label(c, lang) for c in u_show["league_code"]],
+            tx("Rol por Temp.", "Season Role", lang): role_vals_disp,
             "Min": [_safe_int(v, 0) for v in u_show["minutes"]],
             "G/npG/A": [f"{_safe_int(g, 0)}/{_safe_int(n, 0)}/{_safe_int(a, 0)}" for g, n, a in zip(u_show["goals"], u_show["np_goals"], u_show["assists"])],
             tx("Nivel Pos.", "Pos. Tier", lang): u_show[tier_col].astype(str) if tier_col in u_show.columns else "—",

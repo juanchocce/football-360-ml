@@ -148,7 +148,7 @@ def test_v7_outlier_volume_filter_excludes_low_minute_bursts() -> None:
 
 def test_v7_ast_triple_parity_legends_storage_and_git_hygiene() -> None:
     """Verify ASSET_CACHE_VERSION='v7.0.1', 14 views, 100% AST parity (incl. theme=None), collapsible guides, <50MB max file & zero OS paths."""
-    assert ASSET_CACHE_VERSION in {"v7.0.1", "v7.2.0", "v7.4.0", "v7.4.1", "v7.5.0"}
+    assert ASSET_CACHE_VERSION in {"v7.0.1", "v7.2.0", "v7.4.0", "v7.4.1", "v7.5.0", "v7.5.1"}
     assert len(NAV_SECTIONS) == 14
 
     es = load_i18n_catalog("es")
@@ -247,7 +247,7 @@ def test_v7_clean_subprocess_boot_no_pythonpath() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.0.1', 'v7.2.0', 'v7.4.0', 'v7.4.1', 'v7.5.0'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v7.0.1', 'v7.2.0', 'v7.4.0', 'v7.4.1', 'v7.5.0', 'v7.5.1'}; "
             "assert len(streamlit_app.NAV_SECTIONS) == 14",
         ],
         cwd=str(PROJECT_ROOT),

@@ -24,7 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import poisson
 
-MODULE_VERSION = "v7.5.0"
+MODULE_VERSION = "v7.5.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -37,6 +37,8 @@ try:
         _safe_float,
         _safe_int,
         apply_stadium_plotly_layout,
+        format_league_label,
+        format_peru_datetime,
         render_callout_box,
         render_centered_table,
         render_certainty_meter,
@@ -64,6 +66,8 @@ except ImportError:
         _safe_float,
         _safe_int,
         apply_stadium_plotly_layout,
+        format_league_label,
+        format_peru_datetime,
         render_callout_box,
         render_centered_table,
         render_certainty_meter,
@@ -367,31 +371,42 @@ def render_view_tactical_clash_v7(
         st.info(tr("ui.no_records", lang))
         return
 
+    _club_disp_map = {
+        "Man City": "Manchester City",
+        "Man United": "Manchester United",
+        "Ath Madrid": "Atlético Madrid",
+        "Ath Bilbao": "Athletic Club",
+        "Ein Frankfurt": "Eintracht Frankfurt",
+        "Nott'm Forest": "Nottingham Forest",
+    }
     v_clubs = (
         vuln_df.groupby(["team_id", "team_name", "league_code"], as_index=False)["n_matches"]
         .sum()
         .sort_values("n_matches", ascending=False)
     )
-    v_clubs["lbl"] = v_clubs["team_name"].astype(str) + " (" + v_clubs["league_code"].astype(str) + ")"
+    v_clubs["team_disp"] = v_clubs["team_name"].astype(str).replace(_club_disp_map)
+    v_clubs["lbl"] = [
+        f"{t} ({format_league_label(c, lang)})"
+        for t, c in zip(v_clubs["team_disp"].astype(str), v_clubs["league_code"].astype(str))
+    ]
     club_opts = v_clubs["lbl"].tolist()
     lbl_to_tid = v_clubs.set_index("lbl")["team_id"].to_dict()
 
     if "v7_club_vuln_sel" not in st.session_state or st.session_state["v7_club_vuln_sel"] not in club_opts:
         st.session_state["v7_club_vuln_sel"] = _find_opt(club_opts, "Real Madrid", 0)
 
+    def _set_v7_club(target_lbl: str) -> None:
+        st.session_state["v7_club_vuln_sel"] = target_lbl
+
     b1, b2, b3, b4 = st.columns(4)
     with b1:
-        if st.button("🇪🇸 Real Madrid", key="btn_vuln_rm", width="stretch"):
-            st.session_state["v7_club_vuln_sel"] = _find_opt(club_opts, "Real Madrid", 0)
+        st.button("🇪🇸 Real Madrid", key="btn_vuln_rm", width="stretch", on_click=_set_v7_club, args=(_find_opt(club_opts, "Real Madrid", 0),))
     with b2:
-        if st.button("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Liverpool", key="btn_vuln_liv", width="stretch"):
-            st.session_state["v7_club_vuln_sel"] = _find_opt(club_opts, "Liverpool", 0)
+        st.button("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Liverpool", key="btn_vuln_liv", width="stretch", on_click=_set_v7_club, args=(_find_opt(club_opts, "Liverpool", 0),))
     with b3:
-        if st.button("🇪🇸 Barcelona", key="btn_vuln_bar", width="stretch"):
-            st.session_state["v7_club_vuln_sel"] = _find_opt(club_opts, "Barcelona", 0)
+        st.button("🇪🇸 Barcelona", key="btn_vuln_bar", width="stretch", on_click=_set_v7_club, args=(_find_opt(club_opts, "Barcelona", 0),))
     with b4:
-        if st.button("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Manchester City", key="btn_vuln_mci", width="stretch"):
-            st.session_state["v7_club_vuln_sel"] = _find_opt(club_opts, "Manchester City", 0)
+        st.button("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Manchester City", key="btn_vuln_mci", width="stretch", on_click=_set_v7_club, args=(_find_opt(club_opts, "Manchester City", 0),))
 
     sel_club_lbl = st.selectbox(
         _tx("Elegir Club a Auditar", "Select Club to Audit", lang),
@@ -400,28 +415,29 @@ def render_view_tactical_clash_v7(
     )
     sel_tid = lbl_to_tid[sel_club_lbl]
     csub = vuln_df[vuln_df["team_id"] == sel_tid].sort_values("ppg", ascending=False).copy()
-    c_name = str(csub["team_name"].iloc[0])
+    c_name = _club_disp_map.get(str(csub["team_name"].iloc[0]), str(csub["team_name"].iloc[0]))
     c_style = _display_style(str(csub["club_current_style"].iloc[0]), lang)
+    c_lg_disp = format_league_label(str(csub["league_code"].iloc[0]), lang)
 
     best_row = csub.iloc[0]
     worst_row = csub.iloc[-1]
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
-        render_kpi_card(_tx("Estilo Propio Reciente", "Current Club Style", lang), c_style, str(csub["league_code"].iloc[0]), "primary", theme=theme)
+        render_kpi_card(_tx("Estilo Propio del Club", "Club's Own Style", lang), c_style, c_lg_disp, "primary", theme=theme)
     with k2:
         render_kpi_card(
-            _tx("Mejor Emparejamiento", "Best Style Matchup", lang),
+            _tx("Estilo Rival que Más Domina", "Rival Style Most Dominated", lang),
             _display_style(str(best_row["opponent_style"]), lang),
-            f"{float(best_row['ppg']):.2f} PPG · {float(best_row['win_rate'])*100:.1f}% Vic.",
+            f"{_tx('Contra rivales así', 'Vs. this rival style', lang)}: {float(best_row['ppg']):.2f} PPG · {float(best_row['win_rate'])*100:.1f}% Vic.",
             "home",
             theme=theme,
         )
     with k3:
         render_kpi_card(
-            _tx("Estilo que Más le Cuesta", "Toughest Style Matchup", lang),
+            _tx("Estilo Rival que Más le Cuesta", "Toughest Rival Style", lang),
             _display_style(str(worst_row["opponent_style"]), lang),
-            f"{float(worst_row['ppg']):.2f} PPG · {float(worst_row['loss_rate'])*100:.1f}% Der.",
+            f"{_tx('Contra rivales así', 'Vs. this rival style', lang)}: {float(worst_row['ppg']):.2f} PPG · {float(worst_row['loss_rate'])*100:.1f}% Der.",
             "danger",
             theme=theme,
         )
@@ -486,8 +502,8 @@ def render_view_tactical_clash_v7(
             lang,
         ),
         key_finding=_tx(
-            f"{c_name} logra su mejor rendimiento frente a {_display_style(str(best_row['opponent_style']), lang)} ({float(best_row['ppg']):.2f} PPG, ventaja Elo {float(best_row['elo_adjusted_edge'])*100:+.1f} pp) y sufre más ante {_display_style(str(worst_row['opponent_style']), lang)} ({float(worst_row['ppg']):.2f} PPG).",
-            f"{c_name} performs strongest vs. {_display_style(str(best_row['opponent_style']), lang)} ({float(best_row['ppg']):.2f} PPG, Elo edge {float(best_row['elo_adjusted_edge'])*100:+.1f} pp) and struggles most vs. {_display_style(str(worst_row['opponent_style']), lang)} ({float(worst_row['ppg']):.2f} PPG).",
+            f"{c_name} ({c_style}) logra su mejor rendimiento frente a rivales de {_display_style(str(best_row['opponent_style']), lang)} ({float(best_row['ppg']):.2f} PPG, ventaja Elo {float(best_row['elo_adjusted_edge']):+.1f} pp) y sufre más ante {_display_style(str(worst_row['opponent_style']), lang)} ({float(worst_row['ppg']):.2f} PPG).",
+            f"{c_name} ({c_style}) performs strongest vs. {_display_style(str(best_row['opponent_style']), lang)} rivals ({float(best_row['ppg']):.2f} PPG, Elo edge {float(best_row['elo_adjusted_edge']):+.1f} pp) and struggles most vs. {_display_style(str(worst_row['opponent_style']), lang)} ({float(worst_row['ppg']):.2f} PPG).",
             lang,
         ),
         theme=theme,
@@ -503,7 +519,7 @@ def render_view_tactical_clash_v7(
             _tx("% Derrota", "Loss %", lang): csub["loss_rate"] * 100.0,
             "PPG": csub["ppg"],
             _tx("Dif. xG", "xG Diff", lang): csub["avg_xg_diff"],
-            _tx("Ventaja vs. Elo (%)", "Elo Edge (%)", lang): csub["elo_adjusted_edge"] * 100.0,
+            _tx("Ventaja vs. Elo (pp)", "Elo Edge (pp)", lang): csub["elo_adjusted_edge"],
             _tx("Veredicto", "Verdict", lang): csub["verdict_label"].astype(str),
         }
     )
@@ -601,7 +617,7 @@ def _compute_league_standings(
     hist_df: pd.DataFrame,
     league_code: str,
     lang: str = "es",
-    cache_version: str = "v7.4.1",
+    cache_version: str = "v7.5.1",
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """Resolve clean league standings strictly by canonical team_id (never exceeding 24 clubs per division)."""
     if str(league_code).upper() in {"UCL", "UEL", "UECL"}:
@@ -763,7 +779,7 @@ def render_view_upcoming_and_sim_v7(
     theme: dict[str, str],
     lang: str = "es",
     preds_hist: pd.DataFrame | None = None,
-    cache_version: str = "v7.4.1",
+    cache_version: str = "v7.5.1",
 ) -> None:
     """Render View 10: Adaptive Master-Detail 4-Pillar Schedule + Unified Free Match Simulator."""
     preds_raw = v6_tables.get("upcoming_preds", pd.DataFrame())
@@ -805,7 +821,12 @@ def render_view_upcoming_and_sim_v7(
         # Compact Top Control Bar
         cb1, cb2, cb3, cb4 = st.columns([1.4, 1.3, 1.1, 1.1])
         with cb1:
-            sel_league = st.selectbox(tr("live.league_filter_lbl", lang), league_opts, key="v6_league_filter")
+            sel_league = st.selectbox(
+                tr("live.league_filter_lbl", lang),
+                league_opts,
+                format_func=lambda c: format_league_label(c, lang) if c in avail_leagues else str(c),
+                key="v6_league_filter",
+            )
         with cb2:
             team_query = st.text_input(
                 _tx("Buscar equipo", "Search club", lang),
@@ -865,7 +886,7 @@ def render_view_upcoming_and_sim_v7(
             st.info(tr("live.no_fixtures_league", lang))
         else:
             match_labels = [
-                f"{r['match_date']} · [{r['league_code']}] {r['home_team_name']} vs. {r['away_team_name']}"
+                f"{r['match_date']} · {format_league_label(r['league_code'], lang)} · {r['home_team_name']} vs. {r['away_team_name']}"
                 for r in filtered.to_dict(orient="records")
             ]
             if st.session_state.get("v6_match_rank_sel") not in match_labels:
@@ -890,17 +911,18 @@ def render_view_upcoming_and_sim_v7(
                     today_str = str(filtered["match_date"].min())
                     for (m_date, lg_code), grp in filtered.groupby(["match_date", "league_code"], sort=True):
                         day_tag = _tx("Hoy", "Today", lang) if str(m_date) == today_str else str(m_date)
-                        lg_name = str(grp["league_name"].iloc[0]) if "league_name" in grp.columns else str(lg_code)
+                        lg_disp_hdr = format_league_label(lg_code, lang)
                         render_html(
                             f"""
                             <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:{theme['primary']};padding:0.28rem 0.2rem 0.18rem 0.2rem;border-bottom:1px solid {theme['border']};margin-top:0.25rem;">
-                            {html.escape(day_tag)} · {html.escape(lg_name)} ({html.escape(str(lg_code))})
+                            {html.escape(day_tag)} · {html.escape(lg_disp_hdr)}
                             </div>
                             """
                         )
                         for r_idx, row in grp.iterrows():
                             lbl_i = match_labels[int(r_idx)]
                             is_active = int(r_idx) == sel_idx
+                            pet_hhmm = format_peru_datetime(row.get("kickoff_utc") or row.get("match_date"), lang=lang, include_date=False)
                             p1_v, px_v, p2_v = _safe_float(row["prob_1"]), _safe_float(row["prob_x"]), _safe_float(row["prob_2"])
                             if sel_quick_mkt == "1X2":
                                 chips = [("1", p1_v), ("X", px_v), ("2", p2_v)]
@@ -923,6 +945,7 @@ def render_view_upcoming_and_sim_v7(
                                 <div style="font-size:0.79rem;line-height:1.3;color:{theme['text_primary']};font-weight:{'800' if is_active else '600'};">
                                 <div>{html.escape(str(row['home_team_name']))}</div>
                                 <div>{html.escape(str(row['away_team_name']))}</div>
+                                <div style="font-size:0.68rem;color:{theme['text_secondary']};font-weight:500;">{html.escape(pet_hhmm)}</div>
                                 </div>
                                 <div style="display:flex;gap:0.22rem;flex-shrink:0;">{chip_html}</div>
                                 </div>
@@ -990,7 +1013,8 @@ def render_view_upcoming_and_sim_v7(
                 st_a_disp = html.escape(_display_style(str(sel_row["style_away"]), lang))
                 h_name_esc = html.escape(str(sel_row["home_team_name"]))
                 a_name_esc = html.escape(str(sel_row["away_team_name"]))
-                kickoff_str = str(sel_row.get("kickoff_utc") or sel_row.get("match_date") or "")[:16].replace("T", " ")
+                kickoff_str = format_peru_datetime(sel_row.get("kickoff_utc") or sel_row.get("match_date"), lang=lang, include_date=True)
+                sel_lg_full = format_league_label(sel_row.get("league_code"), lang)
                 lineup_str = _format_lineup_badge(sel_row.get("home_lineup_status"), lang)
                 origin_badge = render_price_origin_badge("market_real" if has_mkt_odds else "model_fair", lang=lang, theme=theme, return_html=True)
                 cert_badge = render_certainty_meter(ent_norm, lang=lang, theme=theme, return_html=True)
@@ -1043,7 +1067,7 @@ def render_view_upcoming_and_sim_v7(
                     f"""
                     <div class="bp-pick-card" style="padding:1rem 1.15rem;">
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.65rem;">
-                    <span style="font-size:0.75rem;font-weight:800;color:{theme['accent']};text-transform:uppercase;">{html.escape(str(sel_row['league_name']))} · {html.escape(kickoff_str)} UTC</span>
+                    <span style="font-size:0.75rem;font-weight:800;color:{theme['accent']};text-transform:uppercase;">{html.escape(sel_lg_full)} · {html.escape(kickoff_str)}</span>
                     <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
                     <span class="bp-badge">{html.escape(lineup_str)}</span>
                     {origin_badge}
@@ -1408,7 +1432,7 @@ def render_view_upcoming_and_sim_v7(
                             f'{ht_badge}'
                             f'</span>'
                             f'<span style="flex:1;text-align:left;font-weight:600;color:{theme["text_primary"]};padding-left:0.5rem;">{html.escape(str(hr["away_team_name"]))}</span>'
-                            f'<span style="color:{theme["text_secondary"]};font-size:0.75rem;">{html.escape(str(hr["league_code"]))}</span>'
+                            f'<span style="color:{theme["text_secondary"]};font-size:0.75rem;">{html.escape(format_league_label(hr["league_code"], lang))}</span>'
                             f'</div>'
                         )
                     render_html(f'<div style="background:{theme["bg_card"]};border:1px solid {theme["border"]};border-radius:10px;margin-bottom:0.75rem;">' + "".join(h2h_chunks) + "</div>")
@@ -1430,6 +1454,20 @@ def render_view_upcoming_and_sim_v7(
 
             # --- PILLAR 4: PRESCRIPCIÓN ---
             with t_pres:
+                render_callout_box(
+                    _tx("Guía rápida de perfiles de riesgo (cómo elegir)", "Quick Guide to Risk Profiles (How to Choose)", lang),
+                    _tx(
+                        "• Conservador: selecciona menos partidos, exige una ventaja mínima alta (>= 7 pp frente al mercado) y reduce el tamaño de apuesta (Kelly 0.15x, tope 1.5% por duelo / 8% por jornada). "
+                        "• Equilibrado (Recomendado): estándar institucional del sistema; exige ventaja entre 5 y 30 pp con Kelly 0.25x (tope 2% por partido). "
+                        "• Value / Edge: optimiza toda la cartera de la jornada de forma simultánea (SLSQP) respetando un tope global de 12% del capital por jornada.",
+                        "• Conservative: fewer picks, requires a steeper >= 7 pp edge vs market with smaller sizing (0.15x Kelly, 1.5% match / 8% slate cap). "
+                        "• Balanced (Recommended): institutional default requiring 5–30 pp edge with 0.25x Kelly (2% single-match cap). "
+                        "• Value / Edge: jointly optimizes the full slate via SLSQP under a strict 12% total slate bankroll cap.",
+                        lang,
+                    ),
+                    tone="model",
+                    theme=theme,
+                )
                 prof_opts = [
                     _tx("Equilibrado (Kelly 0.25x · Edge 5–30%)", "Balanced (0.25x Kelly · Edge 5–30%)", lang),
                     _tx("Conservador (Kelly 0.15x · Edge 7–30%)", "Conservative (0.15x Kelly · Edge 7–30%)", lang),
@@ -1539,7 +1577,7 @@ def render_view_upcoming_and_sim_v7(
                     )[:3]
                     ptbl = pd.DataFrame(
                         {
-                            _tx("Liga", "League", lang): [p_i["league"] for p_i in top_picks],
+                            _tx("Liga", "League", lang): [format_league_label(p_i["league"], lang) for p_i in top_picks],
                             _tx("Partido", "Fixture", lang): [p_i["fixture"] for p_i in top_picks],
                             _tx("Selección", "Pick", lang): [p_i["side"] for p_i in top_picks],
                             _tx("Prob. (%)", "Prob. (%)", lang): [p_i["p_model"] * 100.0 for p_i in top_picks],
@@ -1574,30 +1612,62 @@ def render_view_upcoming_and_sim_v7(
                 lang,
             )
 
+        def _fmt_sim_club(raw_lbl: str) -> str:
+            if raw_lbl.endswith(")") and "(" in raw_lbl:
+                nm_part, code_part = raw_lbl.rsplit("(", 1)
+                return f"{nm_part.strip()} ({format_league_label(code_part[:-1], lang)})"
+            return raw_lbl
+
+        def _set_sim_pair(h_target: str, a_target: str, note: str) -> None:
+            st.session_state["sel_home_club"] = h_target
+            st.session_state["sel_away_club"] = a_target
+            st.session_state["sim_scenario_note"] = note
+
         b1, b2, b3 = st.columns(3)
         with b1:
-            if st.button("🟢 Real Madrid vs. Barcelona", key="btn_scen_1", width="stretch"):
-                st.session_state["sel_home_club"] = _find_opt(labels_list, "Real Madrid (SP1)", 0)
-                st.session_state["sel_away_club"] = _find_opt(labels_list, "Barcelona (SP1)", 1)
-                st.session_state["sim_scenario_note"] = _tx("Escenario Base: duelo de élite equilibrado con ligera ventaja local.", "Base Scenario: balanced elite clash with slight home edge.", lang)
+            st.button(
+                "🟢 Real Madrid vs. Barcelona",
+                key="btn_scen_1",
+                width="stretch",
+                on_click=_set_sim_pair,
+                args=(
+                    _find_opt(labels_list, "Real Madrid (SP1)", 0),
+                    _find_opt(labels_list, "Barcelona (SP1)", 1),
+                    _tx("Escenario Base: duelo de élite equilibrado con ligera ventaja local.", "Base Scenario: balanced elite clash with slight home edge.", lang),
+                ),
+            )
         with b2:
-            if st.button("🟡 Arsenal vs. Liverpool", key="btn_scen_2", width="stretch"):
-                st.session_state["sel_home_club"] = _find_opt(labels_list, "Arsenal (E0)", 0)
-                st.session_state["sel_away_club"] = _find_opt(labels_list, "Liverpool (E0)", 1)
-                st.session_state["sim_scenario_note"] = _tx("Zona Gris: dos contendientes de Premier separados por margen mínimo.", "Close Call: two Premier League contenders separated by minimal margin.", lang)
+            st.button(
+                "🟡 Arsenal vs. Liverpool",
+                key="btn_scen_2",
+                width="stretch",
+                on_click=_set_sim_pair,
+                args=(
+                    _find_opt(labels_list, "Arsenal (E0)", 0),
+                    _find_opt(labels_list, "Liverpool (E0)", 1),
+                    _tx("Zona Gris: dos contendientes de Premier separados por margen mínimo.", "Close Call: two Premier League contenders separated by minimal margin.", lang),
+                ),
+            )
         with b3:
-            if st.button("🔴 Bayern Munich vs. Augsburg", key="btn_scen_3", width="stretch"):
-                st.session_state["sel_home_club"] = _find_opt(labels_list, "Bayern Munich (D1)", 0)
-                st.session_state["sel_away_club"] = _find_opt(labels_list, "Augsburg (D1)", 1)
-                st.session_state["sim_scenario_note"] = _tx("Sorpresa Real 24/01/2026: Bayern tenía 93.1% de probabilidad pero perdió 1–2.", "Real Upset 2026-01-24: Bayern held 93.1% win odds yet lost 1–2.", lang)
+            st.button(
+                "🔴 Bayern Munich vs. Augsburg",
+                key="btn_scen_3",
+                width="stretch",
+                on_click=_set_sim_pair,
+                args=(
+                    _find_opt(labels_list, "Bayern Munich (D1)", 0),
+                    _find_opt(labels_list, "Augsburg (D1)", 1),
+                    _tx("Sorpresa Real 24/01/2026: Bayern tenía 93.1% de probabilidad pero perdió 1–2.", "Real Upset 2026-01-24: Bayern held 93.1% win odds yet lost 1–2.", lang),
+                ),
+            )
 
         render_callout_box(_tx("Escenario Activo", "Active Scenario", lang), st.session_state["sim_scenario_note"], tone="model", theme=theme)
 
         s1, s2, s3 = st.columns([1.2, 1.2, 1.0])
         with s1:
-            home_lbl = st.selectbox(_tx("Club Local (A → Z)", "Home Club (A → Z)", lang), labels_list, key="sel_home_club")
+            home_lbl = st.selectbox(_tx("Club Local (A → Z)", "Home Club (A → Z)", lang), labels_list, format_func=_fmt_sim_club, key="sel_home_club")
         with s2:
-            away_lbl = st.selectbox(_tx("Club Visitante (A → Z)", "Away Club (A → Z)", lang), labels_list, key="sel_away_club")
+            away_lbl = st.selectbox(_tx("Club Visitante (A → Z)", "Away Club (A → Z)", lang), labels_list, format_func=_fmt_sim_club, key="sel_away_club")
         with s3:
             neutral_mode = st.checkbox(tr("v74.v10_neutral_chk", lang), value=False, key="v10_sim_neutral_chk")
             home_adv = st.slider(
@@ -1875,30 +1945,121 @@ def render_view_upcoming_and_sim_v7(
 
 
 # =============================================================================
-# VIEW 11 — Tracker de Estrellas 2026/27
+# VIEW 11 — Tracker de Estrellas 2026/27 (Doble Ventana Justa: Europea vs Calendario)
 # =============================================================================
+def _load_calendar_year_stars(year_int: int) -> pd.DataFrame:
+    """Lazy-load historical calendar/season top-30 stars from universal Parquet for years <= 2025."""
+    from pathlib import Path
+
+    pu_path = Path(__file__).resolve().parents[1] / "data" / "processed" / "player_seasons_universal_360.parquet"
+    if not pu_path.exists():
+        return pd.DataFrame()
+    pu = pd.read_parquet(
+        pu_path,
+        columns=[
+            "player_id", "player", "club", "league_code", "season_start_year", "season_label",
+            "age_at_season_peak", "matches_played", "minutes", "goals", "assists", "npg_90", "xg",
+        ],
+    )
+    target_ssn = year_int - 1
+    sub = pu[pu["season_start_year"] == target_ssn].copy()
+    if sub.empty:
+        return pd.DataFrame()
+    sub["goal_contributions"] = sub["goals"].fillna(0) + sub["assists"].fillna(0)
+    sub = sub[sub["minutes"].fillna(0) >= 600].sort_values(["goal_contributions", "goals"], ascending=[False, False]).drop_duplicates("player_id")
+    feat_names = {"Cristiano Ronaldo", "Lionel Messi", "Kylian Mbappé", "Erling Haaland", "Lamine Yamal"}
+    feat_rows = sub[sub["player"].astype(str).isin(feat_names)]
+    top_rows = pd.concat([feat_rows, sub[~sub["player"].astype(str).isin(feat_names)].head(25)], ignore_index=True).drop_duplicates("player_id").head(30)
+    top_rows["player_name"] = top_rows["player"].astype(str)
+    top_rows["is_featured_star"] = top_rows["player_name"].isin(feat_names)
+    top_rows["age_as_of_2026_12_26"] = top_rows["age_at_season_peak"]
+    top_rows["goals_90"] = np.where(top_rows["minutes"] > 0, top_rows["goals"] * 90.0 / top_rows["minutes"], 0.0)
+    top_rows["assists_90"] = np.where(top_rows["minutes"] > 0, top_rows["assists"] * 90.0 / top_rows["minutes"], 0.0)
+    top_rows["projected_goals_season"] = top_rows["goals"].astype(float)
+    top_rows["window_label"] = f"Temp. {target_ssn}/{year_int} (cierre {year_int})"
+    return top_rows
+
+
 def render_view_stars_tracker_v7(
     v6_tables: dict[str, pd.DataFrame],
     theme: dict[str, str],
     lang: str = "es",
 ) -> None:
-    """Render dedicated View 11: 2026/27 Active Stars Productivity Tracker."""
-    stars_df = v6_tables.get("stars_2627", pd.DataFrame()).copy()
+    """Render dedicated View 11: Active Stars Productivity Tracker with fair multi-calendar windows."""
+    stars_raw = v6_tables.get("stars_2627", pd.DataFrame()).copy()
 
     render_hero_banner(
         title=tr("v11.hero_title", lang),
         subtitle=tr("v11.hero_sub", lang),
         badges=[
-            _tx(f"{len(stars_df)} Estrellas Activas 26/27", f"{len(stars_df)} Active 26/27 Stars", lang),
+            _tx(f"{len(stars_raw)} Estrellas Activas 26/27", f"{len(stars_raw)} Active 26/27 Stars", lang),
             "CR7 · Messi · Mbappé · Haaland · Lamine Yamal",
-            _tx("Proyección de Cierre de Temporada", "Full-Season Pace Projection", lang),
+            _tx("Ventana Justa: Europea (Ago→Dic) vs Año Calendario", "Fair Window: European (Aug→Dec) vs Calendar Year", lang),
         ],
         theme=theme,
     )
 
-    if stars_df.empty:
+    if stars_raw.empty:
         st.info(tr("ui.no_records", lang))
         return
+
+    win_eu_lbl = _tx("Temporada Europea (Ago → May · desde 2026-08-01)", "European Season (Aug → May · since 2026-08-01)", lang)
+    win_cal_lbl = _tx("Año Calendario (Ene → Dic)", "Calendar Year (Jan → Dec)", lang)
+    wc1, wc2 = st.columns([1.6, 0.9])
+    with wc1:
+        sel_win = st.radio(
+            _tx("Ventana Comparativa (Equidad MLS / Arabia vs. Europa)", "Comparative Window (MLS / KSA vs. Europe Fairness)", lang),
+            [win_eu_lbl, win_cal_lbl],
+            horizontal=True,
+            key="v11_window_mode",
+        )
+    with wc2:
+        cal_year = st.selectbox(
+            _tx("Año Calendario", "Calendar Year", lang),
+            [2026, 2025, 2024, 2023, 2022, 2021, 2020],
+            index=0,
+            disabled=(sel_win == win_eu_lbl),
+            key="v11_cal_year_sel",
+        )
+
+    if sel_win == win_eu_lbl:
+        stars_df = stars_raw.copy()
+        if "window_label" not in stars_df.columns:
+            stars_df["window_label"] = "2026-08-01 → 2026-12-27"
+        active_window_desc = _tx(
+            "Todos los jugadores (incluidos MLS y Arabia Saudita) cuentan exclusivamente partidos de liga jugados desde 2026-08-01 hasta 2026-12-27 (exactamente los mismos meses).",
+            "Every player (including MLS and Saudi Pro League) counts strictly domestic league matches played from 2026-08-01 to 2026-12-27 (identical months).",
+            lang,
+        )
+    elif cal_year == 2026 and "cal2026_matches" in stars_raw.columns:
+        stars_df = stars_raw.copy()
+        stars_df["matches_played"] = stars_df["cal2026_matches"].astype(int)
+        stars_df["minutes"] = stars_df["cal2026_minutes"].astype(int)
+        stars_df["goals"] = stars_df["cal2026_goals"].astype(int)
+        stars_df["assists"] = stars_df["cal2026_assists"].astype(int)
+        stars_df["goal_contributions"] = stars_df["goals"] + stars_df["assists"]
+        stars_df["goals_90"] = np.where(stars_df["minutes"] > 0, stars_df["goals"] * 90.0 / stars_df["minutes"], 0.0)
+        stars_df["assists_90"] = np.where(stars_df["minutes"] > 0, stars_df["assists"] * 90.0 / stars_df["minutes"], 0.0)
+        stars_df["xg"] = stars_df["cal2026_xg"]
+        stars_df["projected_goals_season"] = stars_df["goals"].astype(float)
+        stars_df["window_label"] = stars_df.get("cal2026_window_label", "2026-01-01 → 2026-12-27")
+        active_window_desc = _tx(
+            "Año Calendario 2026 completo (2026-01-01 → 2026-12-27): suma la segunda mitad 2025/26 y la primera mitad 2026/27 en Europa junto a la temporada 2026 de MLS.",
+            "Full Calendar Year 2026 (2026-01-01 → 2026-12-27): aggregates 2nd half 2025/26 + 1st half 2026/27 in Europe alongside the 2026 MLS season.",
+            lang,
+        )
+    else:
+        stars_df = _load_calendar_year_stars(int(cal_year))
+        if stars_df.empty:
+            st.info(tr("ui.no_records", lang))
+            return
+        active_window_desc = _tx(
+            f"Referencia histórica {cal_year} (Lakehouse Universal: temporada {cal_year - 1}/{cal_year}, Top-30 productivos + referentes activos).",
+            f"Historical {cal_year} reference (Universal Lakehouse: {cal_year - 1}/{cal_year} season, Top-30 productive + active icons).",
+            lang,
+        )
+
+    st.caption(f"🗓️ {active_window_desc}")
 
     feat_all = stars_df[stars_df["is_featured_star"]]
     leader_all = stars_df.sort_values("goal_contributions", ascending=False).iloc[0]
@@ -1911,20 +2072,29 @@ def render_view_stars_tracker_v7(
         avg_npg = float(feat_all["npg_90"].dropna().mean()) if not feat_all.empty else 0.0
         render_kpi_card(_tx("Media npG/90 (5 Iconos)", "Avg npG/90 (5 Icons)", lang), f"{avg_npg:.2f}", _tx("Goles sin penalti / 90m", "Non-penalty goals / 90m", lang), "home", theme=theme)
     with k3:
-        render_kpi_card(_tx("Líder G+A Actual", "Current G+A Leader", lang), str(leader_all["player_name"]), f"{int(leader_all['goals'])}G + {int(leader_all['assists'])}A ({leader_all['club']})", "model", theme=theme)
+        render_kpi_card(_tx("Líder G+A Ventana", "Window G+A Leader", lang), str(leader_all["player_name"]), f"{int(leader_all['goals'])}G + {int(leader_all['assists'])}A ({leader_all['club']})", "model", theme=theme)
     with k4:
-        render_kpi_card(_tx("Mayor Proyección Goles", "Top Goal Projection", lang), f"{float(proj_leader['projected_goals_season']):.1f}", f"{proj_leader['player_name']} ({proj_leader['league_code']})", "away", theme=theme)
+        proj_lbl_k = _tx("Mayor Proyección Goles", "Top Goal Projection", lang) if sel_win == win_eu_lbl else _tx("Máximo Goleador Ventana", "Top Window Scorer", lang)
+        render_kpi_card(proj_lbl_k, f"{float(proj_leader['projected_goals_season']):.1f}", f"{proj_leader['player_name']} ({format_league_label(proj_leader['league_code'], lang)})", "away", theme=theme)
 
-    lgs = [_tx("Todas las Ligas", "All Leagues", lang)] + sorted(stars_df["league_code"].dropna().astype(str).unique().tolist())
-    sel_lg = st.selectbox(_tx("Filtrar por Competición", "Filter by Competition", lang), lgs, key="v7_stars_league_sel")
-    sub = stars_df if sel_lg == lgs[0] else stars_df[stars_df["league_code"] == sel_lg].copy()
+    raw_lgs = sorted(stars_df["league_code"].dropna().astype(str).unique().tolist())
+    all_lg_lbl = _tx("Todas las Ligas", "All Leagues", lang)
+    lgs = [all_lg_lbl] + raw_lgs
+    sel_lg = st.selectbox(
+        _tx("Filtrar por Competición", "Filter by Competition", lang),
+        lgs,
+        format_func=lambda c: format_league_label(c, lang) if c in raw_lgs else str(c),
+        key="v7_stars_league_sel",
+    )
+    sub = stars_df if sel_lg == all_lg_lbl else stars_df[stars_df["league_code"] == sel_lg].copy()
 
-    # Table with mandatory legend and zero float32 precision noise
+    # Table with explicit date window, human league names, and mandatory legend
     stbl = pd.DataFrame(
         {
             _tx("Jugador", "Player", lang): sub["player_name"].astype(str),
             "Club": sub["club"].astype(str),
-            _tx("Liga", "League", lang): sub["league_code"].astype(str),
+            _tx("Liga", "League", lang): [format_league_label(c, lang) for c in sub["league_code"]],
+            _tx("Ventana Contada", "Counted Window", lang): sub["window_label"].astype(str),
             _tx("Edad", "Age", lang): sub["age_as_of_2026_12_26"],
             _tx("PJ", "MP", lang): sub["matches_played"].astype(int),
             _tx("Goles", "Goals", lang): sub["goals"].astype(int),
@@ -1943,10 +2113,11 @@ def render_view_stars_tracker_v7(
     )
     render_table_legend(
         [
-            (_tx("PJ", "MP", lang), _tx("Partidos oficiales jugados en la temporada 2026/27.", "Official matches played in the 2026/27 season.", lang)),
+            (_tx("Ventana Contada", "Counted Window", lang), _tx("Rango exacto de fechas de partidos domésticos contabilizados (garantiza igualdad de meses entre MLS, Arabia y Europa).", "Exact date window of domestic league matches counted (ensures equal months across MLS, Saudi, and Europe).", lang)),
+            (_tx("PJ", "MP", lang), _tx("Partidos domésticos oficiales jugados en la ventana elegida (Europa 26/27 máx. 18 PJ al 27/12/2026).", "Official domestic matches in selected window (EU 26/27 max 18 MP as of 2026-12-27).", lang)),
             ("npG/90", _tx("Goles sin penalti anotados cada 90 minutos.", "Non-penalty goals scored per 90 minutes.", lang)),
             ("xG", _tx("Goles esperados acumulados según calidad de tiros.", "Cumulative expected goals from shot quality.", lang)),
-            (_tx("Proy. Goles", "Proj. Goals", lang), _tx("Proyección de goles totales al cierre de la campaña manteniendo el ritmo actual.", "Projected end-of-season goal tally at current pace.", lang)),
+            (_tx("Proy. Goles", "Proj. Goals", lang), _tx("Proyección de goles al cierre de la campaña (o total observado en ventanas cerradas).", "Projected end-of-season goals (or observed total on closed windows).", lang)),
         ],
         theme=theme,
         lang=lang,

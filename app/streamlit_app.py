@@ -31,7 +31,7 @@ import streamlit as st
 from scipy.stats import norm
 
 PROJECT_ROOT = ROOT_DIR
-ASSET_CACHE_VERSION = "v7.5.0"
+ASSET_CACHE_VERSION = "v7.5.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -44,6 +44,7 @@ try:
         _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
+        format_league_label,
         get_theme,
         inject_blueprint_css,
         render_callout_box,
@@ -69,6 +70,7 @@ except ImportError:
         _safe_int,
         add_top5_outlier_labels,
         apply_stadium_plotly_layout,
+        format_league_label,
         get_theme,
         inject_blueprint_css,
         render_callout_box,
@@ -576,10 +578,24 @@ def render_view_transfer_fit_v7(
     with tab_lg:
         mat = _augment_league_fit_with_cr7(analytics["league_fit_matrix"].copy(), analytics)
         mat["player_disp"] = mat["player"].replace(DISPLAY_NAME_MAP)
+        # Map current club/league for stars now outside Top-5 EU (e.g. CR7 Al-Nassr, Messi Inter Miami)
+        _stars_live_p = PROJECT_ROOT / "data" / "processed" / "live_stars_tracker_2627.parquet"
+        _live_club_map: dict[str, tuple[str, str]] = {}
+        if _stars_live_p.exists():
+            _ls_df = pd.read_parquet(_stars_live_p, columns=["player_name", "club", "league_code"])
+            _live_club_map = {
+                str(r.player_name).strip().lower(): (str(r.club), str(r.league_code))
+                for r in _ls_df.itertuples(index=False)
+            }
         players_uniq = (
             mat.sort_values("weighted_score", ascending=False)
             .drop_duplicates("player_id")
-            .assign(lbl=lambda d: d["player_disp"] + " (" + d["current_team_name"] + " · " + d["origin_league"] + ")")
+            .assign(
+                lbl=lambda d: [
+                    f"{p} ({_live_club_map.get(str(p).strip().lower(), (t, lg))[0]} · {format_league_label(_live_club_map.get(str(p).strip().lower(), (t, lg))[1], lang)})"
+                    for p, t, lg in zip(d["player_disp"], d["current_team_name"], d["origin_league"])
+                ]
+            )
         )
         p_opts = players_uniq["lbl"].tolist()
         lbl_to_pid = players_uniq.set_index("lbl")["player_id"].to_dict()
@@ -587,23 +603,39 @@ def render_view_transfer_fit_v7(
         if "fit_player_sel" not in st.session_state or st.session_state["fit_player_sel"] not in p_opts:
             st.session_state["fit_player_sel"] = _find_opt(p_opts, "Cristiano Ronaldo", 0)
 
+        def _set_fit_player(target_lbl: str) -> None:
+            st.session_state["fit_player_sel"] = target_lbl
+
         b1, b2, b3, b4 = st.columns(4)
         with b1:
-            if st.button("🇵🇹 Cristiano Ronaldo", key="btn_fit_cr7", width="stretch"):
-                st.session_state["fit_player_sel"] = _find_opt(p_opts, "Cristiano Ronaldo", 0)
+            st.button("🇵🇹 Cristiano Ronaldo", key="btn_fit_cr7", width="stretch", on_click=_set_fit_player, args=(_find_opt(p_opts, "Cristiano Ronaldo", 0),))
         with b2:
-            if st.button("🇪🇸 Pedri (Barcelona)", key="btn_fit_1", width="stretch"):
-                st.session_state["fit_player_sel"] = _find_opt(p_opts, "Pedri", 0)
+            st.button("🇪🇸 Pedri (Barcelona)", key="btn_fit_1", width="stretch", on_click=_set_fit_player, args=(_find_opt(p_opts, "Pedri", 0),))
         with b3:
-            if st.button("🇳🇴 Erling Haaland", key="btn_fit_2", width="stretch"):
-                st.session_state["fit_player_sel"] = _find_opt(p_opts, "Erling Haaland", 1)
+            st.button("🇳🇴 Erling Haaland", key="btn_fit_2", width="stretch", on_click=_set_fit_player, args=(_find_opt(p_opts, "Erling Haaland", 1),))
         with b4:
-            if st.button("🌟 Lamine Yamal", key="btn_fit_3", width="stretch"):
-                st.session_state["fit_player_sel"] = _find_opt(p_opts, "Lamine Yamal", 2)
+            st.button("🌟 Lamine Yamal", key="btn_fit_3", width="stretch", on_click=_set_fit_player, args=(_find_opt(p_opts, "Lamine Yamal", 2),))
 
         sel_lbl = st.selectbox(tx("Seleccionar Futbolista (Encaje por Liga)", "Select Footballer (League Fit)", lang), p_opts, key="fit_player_sel")
         pid = lbl_to_pid[sel_lbl]
         p_mat = mat[mat["player_id"] == pid].sort_values("league_fit_score", ascending=False).copy()
+        _sel_p_nm = str(p_mat["player_disp"].iloc[0])
+        _live_hit_v9 = _live_club_map.get(_sel_p_nm.strip().lower())
+        if _live_hit_v9 and _live_hit_v9[1] not in {"E0", "SP1", "D1", "I1", "F1"}:
+            render_callout_box(
+                tx(
+                    f"Club Actual 2026/27: {_live_hit_v9[0]} ({format_league_label(_live_hit_v9[1], lang)}) · Óptico Top-5 hasta 2022/23",
+                    f"Current 2026/27 Club: {_live_hit_v9[0]} ({format_league_label(_live_hit_v9[1], lang)}) · Top-5 Optical through 2022/23",
+                    lang,
+                ),
+                tx(
+                    f"El modelo de encaje utiliza el último perfil óptico Top-5 europeo disponible de {_sel_p_nm} ({p_mat['current_team_name'].iloc[0]}), manteniendo actualizado su club actual ({_live_hit_v9[0]}).",
+                    f"The fit engine uses {_sel_p_nm}'s latest available Top-5 European optical profile ({p_mat['current_team_name'].iloc[0]}), while displaying their current 2026/27 club ({_live_hit_v9[0]}).",
+                    lang,
+                ),
+                tone="accent",
+                theme=theme,
+            )
 
         best_r = p_mat.iloc[0]
         render_chart_header(
@@ -617,7 +649,7 @@ def render_view_transfer_fit_v7(
             data=[
                 go.Bar(
                     x=p_mat["league_fit_score"],
-                    y=p_mat["target_league_name"] + " (" + p_mat["target_league"] + ")",
+                    y=[format_league_label(c, lang) for c in p_mat["target_league"]],
                     orientation="h",
                     marker={"color": [risk_colors.get(str(r), theme["primary"]) for r in p_mat["adaptation_risk_label"]]},
                     text=[f"{v:.1f}" for v in p_mat["league_fit_score"]],
@@ -641,8 +673,7 @@ def render_view_transfer_fit_v7(
 
         tbl_f = pd.DataFrame(
             {
-                tx("Liga Destino", "Target League", lang): p_mat["target_league_name"].astype(str),
-                tx("Código", "Code", lang): p_mat["target_league"].astype(str),
+                tx("Liga Destino", "Target League", lang): [format_league_label(c, lang) for c in p_mat["target_league"]],
                 tx("Encaje (0–100)", "Fit Score", lang): p_mat["league_fit_score"],
                 tx("Similitud (%)", "Similarity (%)", lang): p_mat["tactical_similarity"],
                 tx("Brecha Nivel", "Level Gap", lang): p_mat["opta_gap"],
@@ -714,7 +745,7 @@ def render_view_transfer_fit_v7(
                 data=[
                     go.Bar(
                         x=top12_cf["club_fit_score"],
-                        y=top12_cf["team_name"].astype(str) + " (" + top12_cf["league_code"].astype(str) + ")",
+                        y=[f"{tn} ({format_league_label(lg, lang)})" for tn, lg in zip(top12_cf["team_name"], top12_cf["league_code"])],
                         orientation="h",
                         marker={"color": [risk_colors.get(str(r), theme["primary"]) for r in top12_cf["adaptation_risk_label"]]},
                         text=[f"{v:.1f}" for v in top12_cf["club_fit_score"]],
@@ -739,7 +770,7 @@ def render_view_transfer_fit_v7(
             cf_tbl = pd.DataFrame(
                 {
                     "Club": top12_cf["team_name"].astype(str),
-                    tx("Liga", "League", lang): top12_cf["league_code"].astype(str),
+                    tx("Liga", "League", lang): [format_league_label(c, lang) for c in top12_cf["league_code"]],
                     tx("Estilo Actual", "Current Style", lang): top12_cf["club_current_style"].astype(str),
                     tx("Estructura Plantel", "Squad Structure", lang): top12_cf["club_dependency_label"].astype(str),
                     "Elo": top12_cf["club_elo"],
@@ -768,7 +799,13 @@ def render_view_transfer_fit_v7(
 
         r1, r2 = st.columns([1.4, 1.0])
         with r1:
-            sel_lgs = st.multiselect(tx("Ligas a Comparar (Perfil Táctico)", "Leagues to Compare (Tactical DNA)", lang), lg_opts, default=default_lgs, key="dna_leagues_ms")
+            sel_lgs = st.multiselect(
+                tx("Ligas a Comparar (Perfil Táctico)", "Leagues to Compare (Tactical DNA)", lang),
+                lg_opts,
+                default=default_lgs,
+                format_func=lambda c: format_league_label(c, lang),
+                key="dna_leagues_ms",
+            )
         with r2:
             tr_filter = st.selectbox(tx("Filtro de Fichajes", "Transfer Filter", lang), ["Todos los Fichajes", "Solo Cambio de Liga", "Misma Liga"], key="tr_filter_sel")
         if not sel_lgs:
@@ -790,7 +827,7 @@ def render_view_transfer_fit_v7(
                 if row.empty:
                     continue
                 vals = [float(row.iloc[0][c]) for c in axes_cols]
-                fig_dna.add_trace(go.Scatterpolar(r=vals + [vals[0]], theta=axes_lbls + [axes_lbls[0]], name=f"{lcode} ({row.iloc[0]['league_name']})", line={"color": ARCHETYPE_PALETTE[idx_l % len(ARCHETYPE_PALETTE)], "width": 2.4}))
+                fig_dna.add_trace(go.Scatterpolar(r=vals + [vals[0]], theta=axes_lbls + [axes_lbls[0]], name=format_league_label(lcode, lang), line={"color": ARCHETYPE_PALETTE[idx_l % len(ARCHETYPE_PALETTE)], "width": 2.4}))
             apply_stadium_plotly_layout(fig_dna, theme, height=400)
             st.plotly_chart(fig_dna, width="stretch", theme=None, config=PLOTLY_CONFIG)
             render_chart_guide(
@@ -850,16 +887,27 @@ def render_view_sub23_radar(
 ) -> None:
     u23 = analytics["sub23_prospects"].copy()
     u23["player_disp"] = u23["player"].astype(str).replace(DISPLAY_NAME_MAP)
-    live = u23[u23["split_role"] == "live_2024_2025"].copy()
+    if "is_active_u23_now" in u23.columns:
+        live = u23[u23["is_active_u23_now"].fillna(False).astype(bool)].copy()
+    else:
+        live = u23[u23["split_role"] == "live_2024_2025"].copy()
+        if "age_as_of_2026_12_27" in live.columns:
+            live = live[live["age_as_of_2026_12_27"] <= 23.0].copy()
+        live = live.sort_values(["season_start_year", "crack_potential_score"], ascending=[False, False]).drop_duplicates("player_id", keep="first")
+
+    club_col_u23 = "latest_club" if "latest_club" in live.columns else "team_name"
+    age_col_u23 = "age_as_of_2026_12_27" if "age_as_of_2026_12_27" in live.columns else "age_in_season"
+    live["club_disp"] = live[club_col_u23].astype(str)
+    live["age_disp"] = pd.to_numeric(live[age_col_u23], errors="coerce").fillna(live["age_in_season"])
     live["lbl"] = (
         live["player_disp"].astype(str)
         + " ("
         + live["primary_position"].astype(str)
         + " · "
-        + live["team_name"].astype(str)
+        + live["club_disp"].astype(str)
         + " · "
-        + live["season_label"].astype(str)
-        + ")"
+        + live["age_disp"].round(1).astype(str)
+        + (" yrs)" if lang == "en" else " años)")
     )
     live_sorted = live.sort_values("crack_potential_score", ascending=False).reset_index(drop=True)
     live_opts = live_sorted["lbl"].tolist()
@@ -868,11 +916,18 @@ def render_view_sub23_radar(
         title=tr("v12.hero_title", lang),
         subtitle=tr("v12.hero_sub", lang),
         badges=[
-            tx("Balanceado en FW · MF · DF · GK", "Balanced across FW · MF · DF · GK", lang),
+            tx(f"{len(live_sorted)} Promesas Activas <= 23.0 años (27/12/2026)", f"{len(live_sorted)} Active U-23 Prospects <= 23.0 yrs (2026-12-27)", lang),
             tx("Proyección a 3 años (P10 / P50 / P90)", "3-Year Projection (P10 / P50 / P90)", lang),
             tx("Factores Clave SHAP", "SHAP Key Drivers", lang),
         ],
         theme=theme,
+    )
+    st.caption(
+        tx(
+            "🔗 **Relación V8 ↔ V12:** **V8** estudia cohortes históricas de 10 años (curvas de edad y clubes formadores) y **V12** aplica ese aprendizaje al **scouting activo Sub-23 actual** (filtrado estrictamente a jugadores <= 23.0 años al 27/12/2026, excluyendo nacidos antes de dic-2003).",
+            "🔗 **V8 ↔ V12 Link:** **V8** studies 10-year historical cohorts (aging curves & academy lift), while **V12** applies those learnings to **live active U-23 scouting** (strictly filtered to <= 23.0 yrs as of 2026-12-27).",
+            lang,
+        )
     )
 
     if "u23_player_sel" not in st.session_state or st.session_state["u23_player_sel"] not in live_opts:
@@ -880,20 +935,20 @@ def render_view_sub23_radar(
     if "u23_pos_sel" not in st.session_state:
         st.session_state["u23_pos_sel"] = "Todas"
 
+    def _set_u23_player(target_lbl: str) -> None:
+        st.session_state["u23_player_sel"] = target_lbl
+
     b1, b2, b3 = st.columns(3)
     with b1:
-        if st.button("🌟 Lamine Yamal (Barcelona)", key="btn_u23_1", width="stretch"):
-            st.session_state["u23_player_sel"] = _find_opt(live_opts, "Lamine Yamal", 0)
+        st.button("🌟 Lamine Yamal (19.5 · Barcelona)", key="btn_u23_1", width="stretch", on_click=_set_u23_player, args=(_find_opt(live_opts, "Lamine Yamal", 0),))
     with b2:
-        if st.button("⚡ Florian Wirtz (Leverkusen)", key="btn_u23_2", width="stretch"):
-            st.session_state["u23_player_sel"] = _find_opt(live_opts, "Florian Wirtz", 1)
+        st.button("⚡ Désiré Doué (21.6 · PSG)", key="btn_u23_2", width="stretch", on_click=_set_u23_player, args=(_find_opt(live_opts, "Désiré Doué", 1),))
     with b3:
-        if st.button("🎯 Cole Palmer (Chelsea)", key="btn_u23_3", width="stretch"):
-            st.session_state["u23_player_sel"] = _find_opt(live_opts, "Cole Palmer", 2)
+        st.button("🎯 Arda Güler (21.8 · Real Madrid)", key="btn_u23_3", width="stretch", on_click=_set_u23_player, args=(_find_opt(live_opts, "Arda Güler", 2),))
 
     f1, f2 = st.columns([1.4, 1.0])
     with f1:
-        sel_p = st.selectbox(tx("Promesa Sub-23 (Cohorte 2024/25–2025/26)", "U-23 Prospect (2024/25–2025/26 Cohort)", lang), live_opts, key="u23_player_sel")
+        sel_p = st.selectbox(tx("Promesa Sub-23 Activa (<= 23.0 años hoy)", "Active U-23 Prospect (<= 23.0 yrs today)", lang), live_opts, key="u23_player_sel")
     with f2:
         pos_f = st.selectbox(tx("Filtrar por Posición", "Filter by Position", lang), ["Todas", "FW", "MF", "DF", "GK"], key="u23_pos_sel")
 
@@ -906,7 +961,7 @@ def render_view_sub23_radar(
     with k3:
         render_kpi_card(tx("Pico Proyectado (3 años)", "Projected 3-Yr Peak", lang), f"{float(prow['projected_peak_zscore']):+.2f}", f"Z actual: {float(prow['opta_adjusted_zscore']):+.2f}", "model", theme=theme)
     with k4:
-        render_kpi_card(tx("Edad / Club", "Age / Club", lang), f"{int(prow['age_in_season'])} {tx('años', 'yrs', lang)}", f"{prow['team_name']} ({prow['primary_position']})", "away", theme=theme)
+        render_kpi_card(tx("Edad Actual / Club", "Current Age / Club", lang), f"{float(prow['age_disp']):.1f} {tx('años', 'yrs', lang)}", f"{prow['club_disp']} ({prow['primary_position']})", "away", theme=theme)
 
     render_callout_box(tx("Factores Principales del Pronóstico (SHAP)", "Top Forecast Drivers (SHAP)", lang), str(prow["top3_shap_drivers"]), tone="primary", theme=theme)
 
@@ -997,9 +1052,10 @@ def render_view_sub23_radar(
         df_show = pd.DataFrame(
             {
                 tx("Jugador", "Player", lang): top15["player_disp"].astype(str),
-                tx("Edad", "Age", lang): top15["age_in_season"].astype(int),
+                tx("Edad Hoy", "Age Now", lang): top15["age_disp"],
                 "Pos": top15["primary_position"].astype(str),
-                "Club": top15["team_name"].astype(str),
+                "Club": top15["club_disp"].astype(str),
+                tx("Liga", "League", lang): [format_league_label(c, lang) for c in top15["league_code"]],
                 tx("Potencial", "Potential", lang): top15["crack_potential_score"],
                 tx("Prob. Élite (%)", "Elite Prob. (%)", lang): top15["elite_breakout_prob"] * 100.0,
             }
@@ -1027,7 +1083,7 @@ def render_view_monte_carlo(
     theme: dict[str, str],
     cyclical_audit: dict[str, Any] | None = None,
     lang: str = "es",
-    cache_version: str = "v7.5.0",
+    cache_version: str = "v7.5.1",
 ) -> None:
     mc_hist = serving["mc"].copy()
     mc_live = load_mc_live_2627_lazy(cache_version)
@@ -1062,6 +1118,7 @@ def render_view_monte_carlo(
             tx("Liga Europea Activa 2026/27", "Active 2026/27 European League", lang),
             lgs_live,
             index=lgs_live.index("E0") if "E0" in lgs_live else 0,
+            format_func=lambda c: format_league_label(c, lang),
             key="mc_live_league_sel",
         )
         sub_raw = mc_live[mc_live["league_code"].astype(str) == lg_sel].sort_values("proj_pts_mean", ascending=False).reset_index(drop=True)
@@ -1102,16 +1159,23 @@ def render_view_monte_carlo(
         f1, f2 = st.columns(2)
         lgs = sorted(mc_hist["league_code"].unique().tolist())
         with f1:
-            lg_sel = st.selectbox(tx("Liga Simulada", "Simulated League", lang), lgs, index=lgs.index("E0") if "E0" in lgs else 0, key="mc_league_sel")
+            lg_sel = st.selectbox(
+                tx("Liga Simulada", "Simulated League", lang),
+                lgs,
+                index=lgs.index("E0") if "E0" in lgs else 0,
+                format_func=lambda c: format_league_label(c, lang),
+                key="mc_league_sel",
+            )
         ssns = sorted(mc_hist[mc_hist["league_code"] == lg_sel]["season_start_year"].unique().astype(int).tolist(), reverse=True)
         with f2:
             ssn_sel = st.selectbox(tx("Temporada", "Season", lang), ssns, key="mc_ssn_sel")
         ssn_tag = f"{ssn_sel}/{ssn_sel + 1}"
         sub = mc_hist[(mc_hist["league_code"] == lg_sel) & (mc_hist["season_start_year"] == ssn_sel)].sort_values("pts_mean", ascending=False).reset_index(drop=True)
 
+    lg_sel_disp = format_league_label(lg_sel, lang)
     # Chart 1: Simulated Points Curves (100% Full Width)
     render_chart_header(
-        conclusion_title=tx(f"Curvas de puntos simulados (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_tag}", f"Simulated points curves (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_tag}", lang),
+        conclusion_title=tx(f"Curvas de puntos simulados (10k) — {lg_sel_disp} {ssn_tag}", f"Simulated points curves (10k) — {lg_sel_disp} {ssn_tag}", lang),
         subtitle=tx(
             "Cada montaña muestra la incertidumbre real del tramo restante (P10–P90) hasta mayo 2027." if is_live_mc else "Cada montaña muestra el rango probable de puntos (P10–P90); el diamante dorado marca los puntos reales.",
             "Each curve shows genuine remaining-season uncertainty (P10–P90) through May 2027." if is_live_mc else "Each curve shows the likely points range (P10–P90); the gold diamond marks actual points.",
@@ -1150,7 +1214,7 @@ def render_view_monte_carlo(
 
     # Chart 2: Probabilities of Title / Top-4 / Relegation
     render_chart_header(
-        conclusion_title=tx(f"Probabilidades de Título, Top-4 y Descenso — {lg_sel} {ssn_tag}", f"Title, Top-4 & Relegation Odds — {lg_sel} {ssn_tag}", lang),
+        conclusion_title=tx(f"Probabilidades de Título, Top-4 y Descenso — {lg_sel_disp} {ssn_tag}", f"Title, Top-4 & Relegation Odds — {lg_sel_disp} {ssn_tag}", lang),
         subtitle=tx("Resumen completo de objetivos deportivos para cada club de la liga.", "Complete summary of sporting targets for every club.", lang),
         kicker=tx("PROBABILIDADES DE TABLA", "TABLE PROBABILITIES"),
         theme=theme,
@@ -1211,11 +1275,18 @@ def render_view_monte_carlo(
     # Chart 3 (Absorbed from ex-V8): Historical League Point Thresholds (1993–2026)
     st.markdown("---")
     th_lgs = sorted(lt["league_code"].unique().tolist())
-    th_sel = st.selectbox(tx("Liga para Metas Históricas de Puntos (1993–2026)", "League for Historical Point Targets (1993–2026)", lang), th_lgs, index=th_lgs.index(lg_sel) if lg_sel in th_lgs else 0, key="th_league_sel")
+    th_sel = st.selectbox(
+        tx("Liga para Metas Históricas de Puntos (1993–2026)", "League for Historical Point Targets (1993–2026)", lang),
+        th_lgs,
+        index=th_lgs.index(lg_sel) if lg_sel in th_lgs else 0,
+        format_func=lambda c: format_league_label(c, lang),
+        key="th_league_sel",
+    )
+    th_sel_disp = format_league_label(th_sel, lang)
     th_sub = lt[lt["league_code"] == th_sel].sort_values("season_start_year")
 
     render_chart_header(
-        conclusion_title=tx(f"Puntos históricos necesarios para Campeón, Top-4 y Permanencia en {th_sel}", f"Historical points needed for Title, Top-4 & Survival in {th_sel}", lang),
+        conclusion_title=tx(f"Puntos históricos necesarios para Campeón, Top-4 y Permanencia en {th_sel_disp}", f"Historical points needed for Title, Top-4 & Survival in {th_sel_disp}", lang),
         subtitle=tx(f"Serie histórica completa {th_sub['season_label'].iloc[0] if len(th_sub) else ''}–{th_sub['season_label'].iloc[-1] if len(th_sub) else ''}.", f"Complete history {th_sub['season_label'].iloc[0] if len(th_sub) else ''}–{th_sub['season_label'].iloc[-1] if len(th_sub) else ''}.", lang),
         kicker=tx("METAS HISTÓRICAS DE PUNTOS", "HISTORICAL POINT TARGETS"),
         theme=theme,
@@ -1239,6 +1310,13 @@ def render_view_monte_carlo(
     if cyclical_audit:
         st.markdown("---")
         st.markdown(f"### 📈 {tr('v74.v13_oot_header', lang)}")
+        st.caption(
+            tx(
+                "💡 En lenguaje simple: comprueba si nuestro modelo anticipa mejor las subidas y caídas de un club que una tendencia en línea recta.",
+                "💡 In plain language: tests whether our model anticipates club upswings and declines better than a straight-line trend.",
+                lang,
+            )
+        )
         render_cyclical_corroboration_block("clubs", cyclical_audit, theme, lang=lang)
 
 
@@ -1283,7 +1361,13 @@ def render_view_technical_audit_v7(
     # --- TAB 1: ML MODELS & SHAP ---
     with tab_ml:
         lgs = ["Todas (38 Ligas)"] + sorted(preds["league_code"].dropna().unique().tolist())
-        lg_sel = st.selectbox(tx("Filtrar Evaluación por Liga", "Filter Evaluation by League", lang), lgs, key="exp_league_sel")
+        lg_sel = st.selectbox(
+            tx("Filtrar Evaluación por Liga", "Filter Evaluation by League", lang),
+            lgs,
+            format_func=lambda c: format_league_label(c, lang) if c != "Todas (38 Ligas)" else tx("Todas las Ligas (38)", "All Leagues (38)", lang),
+            key="exp_league_sel",
+        )
+        lg_sel_v14_disp = tx("Todas las Ligas (38)", "All Leagues (38)", lang) if lg_sel == "Todas (38 Ligas)" else format_league_label(lg_sel, lang)
         sub = preds if lg_sel == "Todas (38 Ligas)" else preds[preds["league_code"] == lg_sel]
 
         y_idx = sub["ftr"].map({"H": 0, "D": 1, "A": 2}).to_numpy()
@@ -1308,7 +1392,7 @@ def render_view_technical_audit_v7(
         c_ll, c_sh = st.columns(2)
         with c_ll:
             render_chart_header(
-                conclusion_title=tx(f"Precisión probabilística (Log-Loss) en {lg_sel} — menor es mejor", f"Probabilistic accuracy (Log-Loss) in {lg_sel} — lower is better", lang),
+                conclusion_title=tx(f"Precisión probabilística (Log-Loss) en {lg_sel_v14_disp} — menor es mejor", f"Probabilistic accuracy (Log-Loss) in {lg_sel_v14_disp} — lower is better", lang),
                 subtitle=tx("Comparación fuera de muestra (2024–2026) frente al cierre eficiente del mercado.", "Out-of-sample comparison (2024–2026) vs. efficient closing odds.", lang),
                 kicker=tx("PRECISIÓN DE MODELOS (LOG-LOSS)", "MODEL ACCURACY (LOG-LOSS)"),
                 theme=theme,
@@ -1416,6 +1500,23 @@ def render_view_technical_audit_v7(
 
     # --- TAB 2: MARKET AGREEMENT, KELLY & UPSETS ---
     with tab_mkt:
+        render_callout_box(
+            tx("🏆 Recomendación Práctica del Sistema (Resumen Ejecutivo)", "🏆 Practical System Recommendation (Executive Summary)", lang),
+            tx(
+                "Para comparar tus probabilidades contra cuotas de casas de apuestas usa **Devig Power** (corrige el sesgo en favoritos y underdogs, recortando el error de calibración ECE en -53.6% frente al devig simple). Para gestionar capital usa **Kelly Fraccional 0.25x (tope 2% por partido) + Value Sanity Gates + Tope 12% por jornada**, NUNCA Full Kelly (1.0x).",
+                "When comparing probabilities against bookmaker odds use **Power Devig** (fixes favourite-longshot bias, cutting ECE by -53.6% vs multiplicative devig). For bankroll sizing use **0.25x Fractional Kelly (2% match cap) + Value Sanity Gates + 12% Slate Cap**, NEVER Full Kelly (1.0x).",
+                lang,
+            ),
+            tone="primary",
+            theme=theme,
+        )
+        st.caption(
+            tx(
+                "💡 Lectura simple: **Bland-Altman** revisa si el modelo se desvía del mercado · **Kelly** mide cuánto apostar sin arruinarse · **RPS / MAPD** miden qué tan cerca están las probabilidades del resultado real y del mercado.",
+                "💡 Plain-language readout: **Bland-Altman** checks model-vs-market drift · **Kelly** controls stake size against ruin · **RPS / MAPD** measure accuracy and divergence vs market.",
+                lang,
+            )
+        )
         col_ba, col_k = st.columns(2)
         with col_ba:
             render_chart_header(
@@ -1480,7 +1581,7 @@ def render_view_technical_audit_v7(
             utbl = pd.DataFrame(
                 {
                     tx("Fecha", "Date", lang): upsets["match_date"].astype(str).str[:10],
-                    tx("Liga", "League", lang): upsets["league_code"].astype(str),
+                    tx("Liga", "League", lang): [format_league_label(c, lang) for c in upsets["league_code"]],
                     tx("Partido", "Match", lang): upsets["home_team_name"].astype(str) + " vs. " + upsets["away_team_name"].astype(str),
                     tx("Marcador", "Score", lang): upsets["home_goals"].astype(int).astype(str) + "–" + upsets["away_goals"].astype(int).astype(str),
                     tx("Prob. Favorito (%)", "Favorite Prob. (%)", lang): upsets["fav_prob"] * 100.0,

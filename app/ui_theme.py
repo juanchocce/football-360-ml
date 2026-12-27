@@ -22,7 +22,157 @@ import streamlit as st
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _I18N_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
-MODULE_VERSION = "v7.5.0"
+MODULE_VERSION = "v7.5.1"
+
+# Global human-readable league dictionary covering 100% of all 44+ Lakehouse & live leagues
+LEAGUE_LABELS_ES: dict[str, str] = {
+    "E0": "Premier League (ING)",
+    "E1": "Championship (ING)",
+    "E2": "League One (ING)",
+    "E3": "League Two (ING)",
+    "EC": "National League (ING)",
+    "SP1": "LaLiga (ESP)",
+    "SP2": "LaLiga Hypermotion (ESP)",
+    "D1": "Bundesliga (ALE)",
+    "D2": "2. Bundesliga (ALE)",
+    "I1": "Serie A (ITA)",
+    "I2": "Serie B (ITA)",
+    "F1": "Ligue 1 (FRA)",
+    "F2": "Ligue 2 (FRA)",
+    "N1": "Eredivisie (NED)",
+    "P1": "Primeira Liga (POR)",
+    "B1": "Jupiler Pro League (BEL)",
+    "T1": "Süper Lig (TUR)",
+    "G1": "Super League (GRE)",
+    "SC0": "Premiership (ESC)",
+    "SC1": "Championship (ESC)",
+    "SC2": "League One (ESC)",
+    "SC3": "League Two (ESC)",
+    "AUT": "Bundesliga (AUT)",
+    "SWZ": "Super League (SUI)",
+    "DNK": "Superliga (DIN)",
+    "NOR": "Eliteserien (NOR)",
+    "SWE": "Allsvenskan (SUE)",
+    "FIN": "Veikkausliiga (FIN)",
+    "IRL": "Premier Division (IRL)",
+    "POL": "Ekstraklasa (POL)",
+    "ROU": "SuperLiga (RUM)",
+    "RUS": "Premier League (RUS)",
+    "UKR": "Premier League (UCR)",
+    "KSA": "Saudi Pro League (KSA)",
+    "SAU": "Saudi Pro League (KSA)",
+    "PER": "Liga 1 (PER)",
+    "ARG": "Liga Profesional (ARG)",
+    "BRA": "Brasileirão Serie A (BRA)",
+    "USA": "MLS (USA)",
+    "MEX": "Liga MX (MEX)",
+    "JPN": "J1 League (JAP)",
+    "CHN": "Super League (CHN)",
+    "COL": "Liga BetPlay (COL)",
+    "CHI": "Primera División (CHI)",
+    "ECU": "LigaPro (ECU)",
+    "URU": "Primera División (URU)",
+    "UCL": "UEFA Champions League",
+    "UEL": "UEFA Europa League",
+    "UECL": "UEFA Conference League",
+    "UEFA": "Competiciones UEFA",
+    "WC": "Copa del Mundo FIFA",
+    "EURO": "Eurocopa UEFA",
+    "COPA": "Copa América CONMEBOL",
+}
+
+LEAGUE_LABELS_EN: dict[str, str] = {
+    "E0": "Premier League (ENG)",
+    "E1": "Championship (ENG)",
+    "E2": "League One (ENG)",
+    "E3": "League Two (ENG)",
+    "EC": "National League (ENG)",
+    "SP1": "LaLiga (ESP)",
+    "SP2": "Segunda División (ESP)",
+    "D1": "Bundesliga (GER)",
+    "D2": "2. Bundesliga (GER)",
+    "I1": "Serie A (ITA)",
+    "I2": "Serie B (ITA)",
+    "F1": "Ligue 1 (FRA)",
+    "F2": "Ligue 2 (FRA)",
+    "N1": "Eredivisie (NED)",
+    "P1": "Primeira Liga (POR)",
+    "B1": "Jupiler Pro League (BEL)",
+    "T1": "Süper Lig (TUR)",
+    "G1": "Super League (GRE)",
+    "SC0": "Premiership (SCO)",
+    "SC1": "Championship (SCO)",
+    "SC2": "League One (SCO)",
+    "SC3": "League Two (SCO)",
+    "AUT": "Bundesliga (AUT)",
+    "SWZ": "Super League (SUI)",
+    "DNK": "Superliga (DEN)",
+    "NOR": "Eliteserien (NOR)",
+    "SWE": "Allsvenskan (SWE)",
+    "FIN": "Veikkausliiga (FIN)",
+    "IRL": "Premier Division (IRL)",
+    "POL": "Ekstraklasa (POL)",
+    "ROU": "SuperLiga (ROU)",
+    "RUS": "Premier League (RUS)",
+    "UKR": "Premier League (UKR)",
+    "KSA": "Saudi Pro League (KSA)",
+    "SAU": "Saudi Pro League (KSA)",
+    "PER": "Liga 1 (PER)",
+    "ARG": "Liga Profesional (ARG)",
+    "BRA": "Brasileirão Serie A (BRA)",
+    "USA": "MLS (USA)",
+    "MEX": "Liga MX (MEX)",
+    "JPN": "J1 League (JPN)",
+    "CHN": "Super League (CHN)",
+    "COL": "Liga BetPlay (COL)",
+    "CHI": "Primera División (CHI)",
+    "ECU": "LigaPro (ECU)",
+    "URU": "Primera División (URU)",
+    "UCL": "UEFA Champions League",
+    "UEL": "UEFA Europa League",
+    "UECL": "UEFA Conference League",
+    "UEFA": "UEFA Competitions",
+    "WC": "FIFA World Cup",
+    "EURO": "UEFA Euro",
+    "COPA": "CONMEBOL Copa América",
+}
+
+
+def format_league_label(code: Any, lang: str = "es") -> str:
+    """Translate any raw Lakehouse/API league code (E0, SP1, KSA, PER...) to a clear human label."""
+    if code is None or (isinstance(code, float) and np.isnan(code)):
+        return "—"
+    raw = str(code).strip()
+    if not raw or raw in {"—", "-", "nan", "None"}:
+        return "—"
+    is_en = str(lang).lower().startswith("en")
+    if raw.lower() in {"todas", "all", "todas las ligas", "all leagues"}:
+        return "All Leagues" if is_en else "Todas las Ligas"
+    if raw.upper() in {"TOP-5 EU", "TOP 5 EU", "TOP5"}:
+        return "Top-5 European Leagues" if is_en else "Top-5 Ligas Europeas"
+    table = LEAGUE_LABELS_EN if is_en else LEAGUE_LABELS_ES
+    up = raw.upper()
+    if up in table:
+        return table[up]
+    return raw
+
+
+def format_peru_datetime(val: Any, lang: str = "es", include_date: bool = True) -> str:
+    """Convert any UTC/ISO kickoff timestamp to Peru local time (PET · UTC-5)."""
+    if val is None:
+        return "—"
+    try:
+        ts = pd.to_datetime(val, utc=True, errors="coerce")
+        if pd.isna(ts):
+            return str(val)[:16]
+        pet = ts - pd.Timedelta(hours=5)
+        is_en = str(lang).lower().startswith("en")
+        tz_lbl = "PET (UTC-5)" if is_en else "Hora Perú (UTC-5)"
+        if include_date:
+            return f"{pet.strftime('%Y-%m-%d %H:%M')} {tz_lbl}"
+        return f"{pet.strftime('%H:%M')} PET"
+    except Exception:
+        return str(val)[:16]
 
 
 def safe_float(val: Any, default: float = 0.0) -> float:
