@@ -723,6 +723,93 @@ def run_upcoming_predictions(
     return out_df
 
 
+def compute_v71_quant_enrichment(
+    df: pd.DataFrame,
+    *,
+    devig_method: str = "shin",
+    cfg: Any | None = None,
+) -> pd.DataFrame:
+    """Non-invasive v7.1.0 quantitative enrichment for ledger or live predictions.
+
+    Computes backward-compatible analytics columns without mutating existing
+    Parquet schemas:
+      - `rps`: Ranked Probability Score (NaN for unsettled rows without `actual_ftr`/`ftr`)
+      - `match_entropy_norm`: Normalized Shannon entropy in [0, 1] for `[prob_1, prob_x, prob_2]`
+      - `devig_method`: Effective devigging method applied to consensus odds (`shin` / fallback / `none`)
+      - `sanity_gate_status`: `ELIGIBLE`, explicit gate rejection reason, or `NO_ODDS`
+    """
+    from src.models.devig import devig_compare
+    from src.models.prob_metrics import match_entropy_normalized, ranked_probability_score_per_match
+    from src.models.risk_staking import ValueSanityConfig, apply_value_sanity_gates
+
+    out = df.copy()
+    if out.empty:
+        out["rps"] = pd.Series(dtype="float64")
+        out["match_entropy_norm"] = pd.Series(dtype="float64")
+        out["devig_method"] = pd.Series(dtype="string")
+        out["sanity_gate_status"] = pd.Series(dtype="string")
+        return out
+
+    sanity_cfg = cfg if isinstance(cfg, ValueSanityConfig) else ValueSanityConfig()
+    n = len(out)
+
+    p1 = pd.to_numeric(out["prob_1"], errors="coerce").to_numpy(dtype=np.float64) if "prob_1" in out.columns else np.full(n, np.nan)
+    px = pd.to_numeric(out["prob_x"], errors="coerce").to_numpy(dtype=np.float64) if "prob_x" in out.columns else np.full(n, np.nan)
+    p2 = pd.to_numeric(out["prob_2"], errors="coerce").to_numpy(dtype=np.float64) if "prob_2" in out.columns else np.full(n, np.nan)
+    probs_1x2 = np.column_stack([p1, px, p2])
+
+    # 1) Normalized 1X2 match entropy
+    entropies = np.array([match_entropy_normalized(row) for row in probs_1x2], dtype=np.float64)
+
+    # 2) RPS for settled rows (safe NaN when outcome column absent or unsettled)
+    rps_vals = np.full(n, np.nan, dtype=np.float64)
+    outcome_col = "actual_ftr" if "actual_ftr" in out.columns else ("ftr" if "ftr" in out.columns else None)
+    if outcome_col is not None:
+        outcomes_raw = out[outcome_col].astype("string").str.strip().str.upper()
+        valid_out = outcomes_raw.isin(["H", "D", "A", "1", "X", "2"]).to_numpy()
+        if np.any(valid_out):
+            rps_vals[valid_out] = ranked_probability_score_per_match(
+                probs_1x2[valid_out],
+                outcomes_raw.to_numpy()[valid_out],
+                order=("H", "D", "A"),
+            )
+
+    # 3) Non-linear devigging + Value Sanity Gate status on consensus 1X2 odds
+    has_odds = all(c in out.columns for c in ("odds_consensus_H", "odds_consensus_D", "odds_consensus_A"))
+    devig_used = ["none"] * n
+    gate_status = ["NO_ODDS"] * n
+
+    if has_odds:
+        oh = pd.to_numeric(out["odds_consensus_H"], errors="coerce").to_numpy(dtype=np.float64)
+        od = pd.to_numeric(out["odds_consensus_D"], errors="coerce").to_numpy(dtype=np.float64)
+        oa = pd.to_numeric(out["odds_consensus_A"], errors="coerce").to_numpy(dtype=np.float64)
+        for i in range(n):
+            if not (np.isfinite(oh[i]) and np.isfinite(od[i]) and np.isfinite(oa[i]) and oh[i] > 1.0 and od[i] > 1.0 and oa[i] > 1.0):
+                continue
+            dv = devig_compare([oh[i], od[i], oa[i]], method=devig_method)
+            devig_used[i] = str(dv["method_used"])
+            mkt_p = dv["probs"]
+            if not np.all(np.isfinite(probs_1x2[i])) or not np.all(np.isfinite(mkt_p)):
+                gate_status[i] = "INVALID_INPUT"
+                continue
+            edges = probs_1x2[i] - mkt_p
+            best_k = int(np.argmax(edges))
+            odds_vec = (oh[i], od[i], oa[i])
+            g = apply_value_sanity_gates(
+                float(probs_1x2[i, best_k]),
+                float(odds_vec[best_k]),
+                float(mkt_p[best_k]),
+                sanity_cfg,
+            )
+            gate_status[i] = "ELIGIBLE" if g["eligible"] else str(g["rejection_reason"])
+
+    out["rps"] = rps_vals
+    out["match_entropy_norm"] = entropies
+    out["devig_method"] = pd.Series(devig_used, index=out.index, dtype="string")
+    out["sanity_gate_status"] = pd.Series(gate_status, index=out.index, dtype="string")
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Predict and rank 6 markets for upcoming fixtures.")
     parser.add_argument(

@@ -11,6 +11,8 @@ base_informativa/
 data/raw/
 data/interim/
 API/
+PROYECTOS EXTERNOS/
+documentacion/
 
 # Secrets & environment
 .env
