@@ -95,7 +95,7 @@ def test_v4_dual_theme_3d_surface_polar_and_ternary_enforcement() -> None:
 
 
 def test_v4_cache_version_ast_parity_hygiene_and_runtime_budget() -> None:
-    assert ASSET_CACHE_VERSION in {"v4.0.0", "v5.0.0", "v6.0.0", "v7.0.1", "v7.2.0", "v7.4.0", "v7.4.1"}
+    assert ASSET_CACHE_VERSION in {"v4.0.0", "v5.0.0", "v6.0.0", "v7.0.1", "v7.2.0", "v7.4.0", "v7.4.1", "v7.5.0"}
     assert len(NAV_SECTIONS) >= 14
 
     total_plotly = 0
@@ -170,7 +170,7 @@ def test_streamlit_cloud_clean_subprocess_import() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v4.0.0', 'v5.0.0', 'v6.0.0', 'v7.0.1', 'v7.2.0', 'v7.4.0', 'v7.4.1'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v4.0.0', 'v5.0.0', 'v6.0.0', 'v7.0.1', 'v7.2.0', 'v7.4.0', 'v7.4.1', 'v7.5.0'}; "
             "assert len(streamlit_app.NAV_SECTIONS) >= 14",
         ],
         cwd=str(PROJECT_ROOT),

@@ -26,7 +26,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.4.1"
+MODULE_VERSION = "v7.5.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -77,11 +77,14 @@ try:
     if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from app.views_v5_addons import (
+        load_disciplinary_balance_lazy,
         load_league_standings_history_lazy,
         load_penalties_pressure_lazy,
         load_peru_liga1_lazy,
+        load_positional_archetypes_lazy,
         load_regime_churn_lazy,
         load_role_drift_player_lazy,
+        load_universal_player_slice,
         match_club_regime_churn,
         match_player_penalties_row,
         render_goat_universal_tiers_block,
@@ -94,11 +97,14 @@ except ImportError:
     if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from views_v5_addons import (
+        load_disciplinary_balance_lazy,
         load_league_standings_history_lazy,
         load_penalties_pressure_lazy,
         load_peru_liga1_lazy,
+        load_positional_archetypes_lazy,
         load_regime_churn_lazy,
         load_role_drift_player_lazy,
+        load_universal_player_slice,
         match_club_regime_churn,
         match_player_penalties_row,
         render_goat_universal_tiers_block,
@@ -427,7 +433,7 @@ def _classify_goat_comp_category(comp_name: Any) -> str:
 def render_view_player_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.4.1",
+    cache_version: str = "v7.5.0",
     lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
@@ -890,7 +896,7 @@ def render_view_player_360(
 def render_view_club_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.4.1",
+    cache_version: str = "v7.5.0",
     lang: str = "es",
 ) -> None:
     cs = analytics["club_seasons"].copy()
@@ -907,16 +913,17 @@ def render_view_club_360(
         subtitle=tr("v3.hero_sub", lang),
         badges=[
             tx("1,323 Clubes · 39 Ligas Históricas", "1,323 Clubs · 39 Historical Leagues", lang),
-            tx("Ventanas 5 / 10 / 15 años / Histórico", "5 / 10 / 15-Year / All-Time Windows", lang),
-            tx("Dependencia de Estrella (Gini) + XI Churn", "Star Dependency (Gini) + XI Churn", lang),
+            tx("Cuota Top-1 G+A (Gini) + XI Churn", "Top-1 G+A Share (Gini) + XI Churn", lang),
+            tx("Balance Disciplinario Ajustado (Z)", "Dominance-Adjusted Disciplinary Z", lang),
         ],
         theme=theme,
     )
 
-    tab_club_360, tab_leagues_39 = st.tabs(
+    tab_club_360, tab_leagues_39, tab_disc = st.tabs(
         [
             tr("v74.v3_tab_club", lang),
             tr("v74.v3_tab_leagues39", lang),
+            tr("v74.v3_tab_disc", lang),
         ]
     )
 
@@ -1037,11 +1044,11 @@ def render_view_club_360(
             ),
         )
 
-        # Chart 2: Star Dependency vs. Collective Team (100% Full Width — fixed 0–100% scale, no double *100!)
+        # Chart 2: Star Dependency vs. Collective Team (100% Full Width — explicit Cuota Top-1 G+A %)
         render_chart_header(
-            conclusion_title=tx(f"Dependencia de Estrella vs. Juego Colectivo en {ca_c['team_name']} ({win_sel})", f"Star Dependency vs. Collective Team Play — {ca_c['team_name']} ({win_sel})", lang),
-            subtitle=tx("Barras = % real de Goles+Asistencias concentrados por el líder del plantel (Top-1) · Línea = Índice Gini de desigualdad ofensiva.", "Bars = actual % of squad G+A produced by the #1 player · Line = Offensive Gini concentration index.", lang),
-            kicker=tx("DEPENDENCIA DE ESTRELLA VS. EQUIPO COLECTIVO", "STAR DEPENDENCY VS. COLLECTIVE TEAM"),
+            conclusion_title=tx(f"Cuota Top-1 G+A (%) vs. Juego Colectivo en {ca_c['team_name']} ({win_sel})", f"Top-1 G+A Share (%) vs. Collective Team Play — {ca_c['team_name']} ({win_sel})", lang),
+            subtitle=tx("Barras = Cuota Top-1 G+A (%) real (Goles + Asistencias del líder sobre el plantel; distinta de solo goles) · Línea = Índice Gini.", "Bars = actual Top-1 G+A Share (%) (leader Goals + Assists share of squad; distinct from goals-only) · Line = Gini index.", lang),
+            kicker=tx("CUOTA TOP-1 G+A (%) VS. EQUIPO COLECTIVO", "TOP-1 G+A SHARE (%) VS. COLLECTIVE TEAM"),
             theme=theme,
         )
         fig_dep = go.Figure()
@@ -1058,7 +1065,7 @@ def render_view_club_360(
                     textposition="outside",
                     cliponaxis=False,
                     customdata=np.stack([dep_win["top1_player"].astype(str), dep_win["dependency_label"].astype(str), gini_pct_s.round(1)], axis=-1),
-                    hovertemplate="<b>%{x}</b> · %{customdata[0]}<br>Cuota Top-1: %{y:.1f}% · Gini: %{customdata[2]}%<br>%{customdata[1]}<extra></extra>",
+                    hovertemplate="<b>%{x}</b> · %{customdata[0]}<br>Cuota Top-1 G+A: %{y:.1f}% · Gini: %{customdata[2]}%<br>%{customdata[1]}<extra></extra>",
                 )
             )
             fig_dep.add_trace(
@@ -1084,7 +1091,7 @@ def render_view_club_360(
             dep_find = tx("Este club no cuenta con desglose completo de plantilla en el bloque 2012–2026.", "Full squad breakdown not available for this club in 2012–2026.", lang)
             y_dep_hi = 100.0
         fig_dep.update_xaxes(title_text=tx("Temporada", "Season", lang))
-        fig_dep.update_yaxes(title_text="% (0–100)", range=[0, y_dep_hi])
+        fig_dep.update_yaxes(title_text=tx("Cuota Top-1 G+A (%) y Gini (%)", "Top-1 G+A Share (%) & Gini (%)", lang), range=[0, y_dep_hi])
         apply_stadium_plotly_layout(fig_dep, theme, height=400)
         st.plotly_chart(fig_dep, width="stretch", theme=None, config=PLOTLY_CONFIG)
         render_chart_guide(
@@ -1429,6 +1436,192 @@ def render_view_club_360(
                         lang=lang,
                     )
 
+    # -------------------------------------------------------------------------
+    # TAB 3 (V3): Forensic Disciplinary & Referee Balance (Strictly Lazy & Objective)
+    # -------------------------------------------------------------------------
+    with tab_disc:
+        disc_df, ref_meta = load_disciplinary_balance_lazy(cache_version)
+        if disc_df.empty:
+            st.info(tx("Tabla disciplinaria no disponible localmente.", "Disciplinary balance dataset unavailable locally.", lang))
+        else:
+            render_callout_box(
+                tx("Nota Metodológica de Objetividad Estadística", "Statistical Objectivity & Scope Note", lang),
+                tx(
+                    "Un diferencial positivo de tarjetas o penales NO prueba intención ni favoritismo arbitral; mide anomalías estadísticas (Z-Score) tras descontar el dominio ofensivo en cancha (diferencial de tiros, tiros al arco y fuerza Elo) con la misma vara para todos los clubes. Penales a favor/en contra disponibles exclusivamente en Top-5 EU 2014–2025 (NaN fuera de cobertura). Selecciones nacionales (Mundial/Copa América/Euro): AUSENTE en fuentes locales actuales.",
+                    "A positive card or penalty differential does NOT prove referee bias or intent; it measures standardized statistical anomalies (Z-Score) after controlling for on-pitch dominance (shot diff, SOT diff, and Elo) with an identical yardstick for every club. Penalties for/against available strictly in Top-5 EU 2014–2025 (NaN elsewhere). National-team tournaments (World Cup/Copa América/Euro): ABSENT in local datasets.",
+                    lang,
+                ),
+                tone="model",
+                theme=theme,
+            )
+
+            d_lgs = sorted(disc_df["league_code"].astype(str).unique().tolist())
+            dc1, dc2 = st.columns([1.1, 1.1])
+            with dc1:
+                d_lg = st.selectbox(
+                    tx("Liga Europea (22 Divisiones con Tarjetas)", "European League (22 Divisions w/ Cards)", lang),
+                    d_lgs,
+                    index=d_lgs.index("E0") if "E0" in d_lgs else 0,
+                    key="v3_disc_lg_sel",
+                )
+            d_sub_lg = disc_df[disc_df["league_code"].astype(str) == d_lg].copy()
+            d_ssns = [tx("Todas las Temporadas (Acumulado)", "All Seasons (Aggregate)", lang)] + sorted(d_sub_lg["season_label"].astype(str).unique().tolist(), reverse=True)
+            with dc2:
+                d_ssn = st.selectbox(tx("Temporada", "Season", lang), d_ssns, index=1 if len(d_ssns) > 1 else 0, key="v3_disc_ssn_sel")
+
+            if d_ssn == d_ssns[0]:
+                d_view = (
+                    d_sub_lg.groupby(["team_id", "team_name"], as_index=False)
+                    .agg(
+                        matches=("matches", "sum"),
+                        shot_diff_p90=("shot_diff_p90", "mean"),
+                        yellow_own_p90=("yellow_own_p90", "mean"),
+                        yellow_opp_p90=("yellow_opp_p90", "mean"),
+                        yellow_diff_p90=("yellow_diff_p90", "mean"),
+                        yellow_diff_resid_z=("yellow_diff_resid_z", "mean"),
+                        red_diff=("red_diff", "sum"),
+                        pen_for=("pen_for", "sum"),
+                        pen_against=("pen_against", "sum"),
+                        pen_diff=("pen_diff", "sum"),
+                        pen_diff_resid_z=("pen_diff_resid_z", "mean"),
+                        n_pen_ssns=("pen_diff", lambda s: int(s.notna().sum())),
+                    )
+                )
+                d_view.loc[d_view["n_pen_ssns"] == 0, ["pen_for", "pen_against", "pen_diff", "pen_diff_resid_z"]] = np.nan
+                d_view["season_label"] = tx("Acumulado", "All-Time", lang)
+                d_view = d_view[d_view["matches"] >= 30].copy()
+            else:
+                d_view = d_sub_lg[d_sub_lg["season_label"].astype(str) == d_ssn].copy()
+
+            d_view["abs_z"] = d_view["yellow_diff_resid_z"].abs()
+            d_view = d_view.sort_values("abs_z", ascending=False).reset_index(drop=True)
+
+            render_chart_header(
+                conclusion_title=tx(
+                    f"Dominio en Cancha vs. Balance de Amarillas (Rival − Propio) — {d_lg} ({d_ssn})",
+                    f"On-Pitch Dominance vs. Yellow-Card Balance (Opp − Own) — {d_lg} ({d_ssn})",
+                    lang,
+                ),
+                subtitle=tx(
+                    "Los equipos dominantes suelen recibir más faltas y provocar más amarillas rivales; el color destaca outliers |Z| >= 2.0 tras descontar el dominio.",
+                    "Dominant clubs naturally draw more opponent cards; color highlights |Z| >= 2.0 outliers after discounting attacking dominance.",
+                    lang,
+                ),
+                kicker=tx("BALANCE DISCIPLINARIO AJUSTADO POR DOMINIO", "DOMINANCE-ADJUSTED DISCIPLINARY BALANCE"),
+                theme=theme,
+            )
+            fig_disc = go.Figure()
+            if not d_view.empty:
+                x_col_d = "shot_diff_p90" if d_view["shot_diff_p90"].notna().any() else "elo_diff_avg"
+                x_lbl_d = tx("Diferencial de Tiros / Partido (Dominio)", "Shot Differential / Match (Dominance)", lang) if x_col_d == "shot_diff_p90" else "Elo Diff"
+                is_out_z = d_view["abs_z"].fillna(0.0) >= 2.0
+                norm_d = d_view[~is_out_z]
+                out_d = d_view[is_out_z]
+                if not norm_d.empty:
+                    fig_disc.add_trace(
+                        go.Scatter(
+                            x=norm_d[x_col_d],
+                            y=norm_d["yellow_diff_p90"],
+                            mode="markers",
+                            name=tx("Rango Esperado (|Z| < 2.0)", "Expected Band (|Z| < 2.0)", lang),
+                            marker={"size": 9, "color": theme["away"], "opacity": 0.72},
+                            text=norm_d["team_name"].astype(str),
+                            customdata=norm_d["yellow_diff_resid_z"].fillna(0.0),
+                            hovertemplate="<b>%{text}</b><br>Dominio: %{x:+.2f}<br>Dif. Amarillas/90: %{y:+.2f}<br>Residual Z: %{customdata:+.2f}<extra></extra>",
+                        )
+                    )
+                if not out_d.empty:
+                    fig_disc.add_trace(
+                        go.Scatter(
+                            x=out_d[x_col_d],
+                            y=out_d["yellow_diff_p90"],
+                            mode="markers+text",
+                            name=tx("Outlier Estadístico (|Z| >= 2.0)", "Statistical Outlier (|Z| >= 2.0)", lang),
+                            text=out_d["team_name"].astype(str),
+                            textposition="top center",
+                            marker={"size": 12, "color": theme["danger"], "symbol": "diamond"},
+                            customdata=out_d["yellow_diff_resid_z"].fillna(0.0),
+                            hovertemplate="<b>%{text}</b><br>Dominio: %{x:+.2f}<br>Dif. Amarillas/90: %{y:+.2f}<br>Residual Z: %{customdata:+.2f}<extra></extra>",
+                        )
+                    )
+                fig_disc.add_hline(y=0.0, line_dash="dot", line_color=theme["border"])
+                fig_disc.add_vline(x=0.0, line_dash="dot", line_color=theme["border"])
+                fig_disc.update_xaxes(title_text=x_lbl_d)
+                fig_disc.update_yaxes(title_text=tx("Dif. Amarillas / Partido (Rival − Propio)", "Yellow Card Diff / Match (Opp − Own)", lang))
+            apply_stadium_plotly_layout(fig_disc, theme, height=390)
+            st.plotly_chart(fig_disc, width="stretch", theme=None, config=PLOTLY_CONFIG)
+            top_d = d_view.iloc[0] if not d_view.empty else None
+            disc_find = (
+                tx(
+                    f"Mayor desviación ajustada en {d_lg} ({d_ssn}): {top_d['team_name']} (Dif. amarillas {float(top_d['yellow_diff_p90']):+.2f}/90, Residual Z = {float(top_d['yellow_diff_resid_z']):+.2f}).",
+                    f"Largest dominance-adjusted deviation in {d_lg} ({d_ssn}): {top_d['team_name']} (Yellow diff {float(top_d['yellow_diff_p90']):+.2f}/90, Residual Z = {float(top_d['yellow_diff_resid_z']):+.2f}).",
+                    lang,
+                )
+                if top_d is not None and pd.notna(top_d["yellow_diff_resid_z"])
+                else tx("Sin desviaciones significativas en esta selección.", "No significant deviations in this slice.", lang)
+            )
+            render_chart_guide(
+                why_chart=tx("Cruzar tarjetas contra dominio ofensivo separa equipos que provocan tarjetas por atacar más de verdaderas anomalías estadísticas.", "Crossing card balance against attacking dominance separates natural attacking pressure from genuine statistical anomalies.", lang),
+                what_it_does=tx("Eje X = diferencial de tiros; eje Y = amarillas rivales menos propias por partido; diamantes rojos = clubes con |Z| >= 2.0 tras ajuste Ridge.", "X = shot diff; Y = opponent minus own yellows per match; red diamonds = clubs with |Z| >= 2.0 after Ridge adjustment.", lang),
+                key_finding=disc_find,
+                theme=theme,
+                lang=lang,
+            )
+
+            pen_str = [
+                f"{int(pf)}–{int(pa)} ({int(pd_v):+d})" if (pd.notna(pf) and pd.notna(pa) and pd.notna(pd_v)) else "—"
+                for pf, pa, pd_v in zip(d_view["pen_for"], d_view["pen_against"], d_view["pen_diff"])
+            ]
+            tbl_disc = pd.DataFrame(
+                {
+                    "Club": d_view["team_name"].astype(str),
+                    tx("PJ", "MP", lang): d_view["matches"].astype(int),
+                    tx("Dif. Tiros", "Shot Diff", lang): d_view["shot_diff_p90"],
+                    tx("Am. Prop/90", "Own Y/90", lang): d_view["yellow_own_p90"],
+                    tx("Am. Riv/90", "Opp Y/90", lang): d_view["yellow_opp_p90"],
+                    tx("Dif. Am./90", "Y Diff/90", lang): d_view["yellow_diff_p90"],
+                    "Residual Z": d_view["yellow_diff_resid_z"],
+                    tx("Dif. Rojas", "Red Diff", lang): d_view["red_diff"].astype(int),
+                    tx("Pen. F–C (Top-5)", "Pen F–A (Top-5)", lang): pen_str,
+                    "Pen. Z": d_view["pen_diff_resid_z"],
+                }
+            )
+            render_centered_table(tbl_disc, max_chars=34, download_filename=f"disciplinary_{d_lg}_{d_ssn}.csv", download_key="dl_v3_disc_v75", theme=theme, lang=lang)
+            render_table_legend(
+                [
+                    ("Residual Z", tx("Desviación estándar tras descontar dominio (tiros, tiros al arco y Elo) vía Ridge por liga-temporada. Media = 0.0 por construcción.", "Standardized residual after controlling for dominance (shots, SOT, Elo) via per-league-season Ridge. Mean = 0.0 by construction.", lang)),
+                    (tx("Pen. F–C (Top-5)", "Pen F–A (Top-5)", lang), tx("Penales a favor vs. en contra deduplicados (Understat + xgtables Top-5 EU 2014–2025; '—' fuera de cobertura).", "Deduplicated penalties for vs against (Understat + xgtables Top-5 EU 2014–2025; '—' outside tracking scope).", lang)),
+                ],
+                theme=theme,
+                lang=lang,
+            )
+
+            top_refs = (ref_meta or {}).get("top_pairs") or []
+            if top_refs:
+                with st.expander(tx("🧑‍⚖️ Cruces Árbitro × Club con muestra >= 10 partidos (Football-Data)", "🧑‍⚖️ Referee × Club Crossings with >= 10 matches (Football-Data)", lang), expanded=False):
+                    rdf = pd.DataFrame(top_refs)
+                    r_sub = rdf[rdf["league"] == d_lg] if (d_lg in set(rdf["league"])) else rdf.head(15)
+                    rtbl = pd.DataFrame(
+                        {
+                            tx("Liga", "League", lang): r_sub["league"].astype(str),
+                            tx("Árbitro", "Referee", lang): r_sub["referee"].astype(str),
+                            "Club": r_sub["club"].astype(str),
+                            tx("PJ", "MP", lang): r_sub["matches"].astype(int),
+                            tx("Am. Prop/90", "Own Y/90", lang): r_sub["yellow_own_p90"],
+                            tx("Am. Riv/90", "Opp Y/90", lang): r_sub["yellow_opp_p90"],
+                            tx("Dif. Am./90", "Y Diff/90", lang): r_sub["yellow_diff_p90"],
+                            "Z": r_sub["z_score"],
+                        }
+                    )
+                    render_centered_table(rtbl, max_chars=34, download_filename="referee_club_ge10.csv", download_key="dl_v3_ref_v75", theme=theme, lang=lang)
+                    render_table_legend(
+                        [
+                            ("PJ >= 10", tx("Solo pares árbitro-club con al menos 10 partidos oficiales en Football-Data (cobertura principal: E0, E1, SC0, I1).", "Strictly referee-club pairs with >= 10 official matches in Football-Data (primary coverage: E0, E1, SC0, I1).", lang)),
+                        ],
+                        theme=theme,
+                        lang=lang,
+                    )
+
 
 # ---------------------------------------------------------------------------
 # View 4: Rankings por Posición y Niveles (Top 10 / 25 / 50 / 100)
@@ -1438,18 +1631,34 @@ def render_view_rankings_tiers(
     cohort_curves: dict[str, Any],
     theme: dict[str, str],
     lang: str = "es",
+    cache_version: str = "v7.5.0",
 ) -> None:
     ps = analytics["player_seasons"].copy()
     ps["player_disp"] = ps["player"].replace(DISPLAY_NAME_MAP)
     qual = ps[ps["is_zscore_qualified"]].copy()
     band_col = "performance_band_v7" if "performance_band_v7" in qual.columns else "performance_band_v4"
 
+    # Lazy join complete GK/DF/MF/FW positional sub-archetypes & real versatility flag
+    arch_df = load_positional_archetypes_lazy(cache_version)
+    if not arch_df.empty:
+        qual = qual.merge(
+            arch_df[["player_id", "season_start_year", "sub_archetype", "tracking_tier", "is_versatile"]],
+            on=["player_id", "season_start_year"],
+            how="left",
+        )
+    else:
+        qual["sub_archetype"] = "—"
+        qual["tracking_tier"] = "optical_2014_2025"
+        qual["is_versatile"] = False
+    qual["sub_archetype"] = qual["sub_archetype"].astype(object).fillna("—").astype(str)
+    qual["is_versatile"] = qual["is_versatile"].fillna(False).astype(bool)
+
     render_hero_banner(
         title=tr("v4.hero_title", lang),
         subtitle=tr("v4.hero_sub", lang),
         badges=[
             tx("19,244 Temporadas Calificadas", "19,244 Qualified Seasons", lang),
-            tx("Niveles Justos por Posición (GK/DF/MF/FW)", "Position-Fair Tiers (GK/DF/MF/FW)", lang),
+            tx("Sub-Arquetipos GK/DF/MF/FW + Polivalencia", "GK/DF/MF/FW Sub-Archetypes + Versatility", lang),
             tx("Control de Minutos en Extremos (>=1,800m)", "Volume Control on Outliers (>=1,800m)", lang),
         ],
         theme=theme,
@@ -1474,6 +1683,28 @@ def render_view_rankings_tiers(
         sub = sub[sub["league_code"] == lg_sel]
     if pos_sel != "Todas":
         sub = sub[sub["primary_position"] == pos_sel]
+
+    # Secondary filter row: Positional Sub-Archetype + Versatility flag
+    avail_subarchs = [tx("Todos los Sub-Arquetipos", "All Sub-Archetypes", lang)] + sorted(
+        [a for a in sub["sub_archetype"].dropna().unique().tolist() if a not in ("—", "Muestra Insuficiente")]
+    )
+    af1, af2 = st.columns([1.6, 1.0])
+    with af1:
+        sel_subarch = st.selectbox(tx("Sub-Arquetipo Posicional (Opcional)", "Positional Sub-Archetype (Optional)", lang), avail_subarchs, key="v4_subarch_sel")
+    with af2:
+        only_vers = st.checkbox(tx("Solo polivalentes (>=2 roles reales)", "Versatile only (>=2 real roles)", lang), value=False, key="v4_versatile_chk")
+    st.caption(
+        tx(
+            "ℹ️ Cobertura arquetipos: tracking FBRef completo GK/DF (PSxG, entradas, intercepciones, pases progresivos) en 2023/24 · Óptico 2014–2025 (sin imputación retroactiva de PSxG).",
+            "ℹ️ Archetype coverage: full FBRef GK/DF tracking (PSxG, tackles, interceptions, progressive passes) in 2023/24 · Optical 2014–2025 (zero retroactive PSxG imputation).",
+            lang,
+        )
+    )
+
+    if sel_subarch != avail_subarchs[0]:
+        sub = sub[sub["sub_archetype"] == sel_subarch]
+    if only_vers:
+        sub = sub[sub["is_versatile"]]
 
     sub_ranked = sub.sort_values("opta_adjusted_zscore", ascending=False).head(top_n).reset_index(drop=True)
     sub_ranked["rank_n"] = np.arange(1, len(sub_ranked) + 1)
@@ -1576,27 +1807,32 @@ def render_view_rankings_tiers(
             lang=lang,
         )
 
-    tbl_rk = pd.DataFrame(
-        {
-            "#": sub_ranked["rank_n"].astype(int),
-            tx("Jugador", "Player", lang): sub_ranked["player_disp"].astype(str),
-            tx("Temporada", "Season", lang): sub_ranked["season_label"].astype(str),
-            tx("Edad", "Age", lang): sub_ranked["age_at_season_peak"],
-            "Pos": sub_ranked["primary_position"].astype(str),
-            "Club": sub_ranked["team_name"].astype(str),
-            tx("Liga", "League", lang): sub_ranked["league_code"].astype(str),
-            "Min": sub_ranked["minutes"].astype(int),
-            "npG+A": (sub_ranked["np_goals"] + sub_ranked["assists"]).astype(int),
-            "npxG+xA/90": sub_ranked["npxg_xa_90"],
-            "Z-Score": sub_ranked["opta_adjusted_zscore"],
-            tx("Nivel Posicional", "Positional Tier", lang): sub_ranked[band_col].astype(str),
-        }
-    )
+    tbl_rk_dict: dict[str, Any] = {
+        "#": sub_ranked["rank_n"].astype(int),
+        tx("Jugador", "Player", lang): sub_ranked["player_disp"].astype(str),
+        tx("Temporada", "Season", lang): sub_ranked["season_label"].astype(str),
+        tx("Edad", "Age", lang): sub_ranked["age_at_season_peak"],
+        "Pos": sub_ranked["primary_position"].astype(str),
+        tx("Sub-Arquetipo", "Sub-Archetype", lang): sub_ranked["sub_archetype"].astype(str),
+        tx("Poliv.", "Vers.", lang): np.where(sub_ranked["is_versatile"], "Sí" if lang != "en" else "Yes", "—"),
+        "Club": sub_ranked["team_name"].astype(str),
+        tx("Liga", "League", lang): sub_ranked["league_code"].astype(str),
+        "Min": sub_ranked["minutes"].astype(int),
+    }
+    if pos_sel in ("GK", "DF") and "team_ga_90" in sub_ranked.columns:
+        tbl_rk_dict[tx("GA Equipo/90", "Team GA/90", lang)] = sub_ranked["team_ga_90"]
+        tbl_rk_dict[tx("Valla Inv. (%)", "Clean Sh. (%)", lang)] = sub_ranked["clean_sheet_rate"] * 100.0
+    else:
+        tbl_rk_dict["npG+A"] = (sub_ranked["np_goals"] + sub_ranked["assists"]).astype(int)
+        tbl_rk_dict["npxG+xA/90"] = sub_ranked["npxg_xa_90"]
+    tbl_rk_dict["Z-Score"] = sub_ranked["opta_adjusted_zscore"]
+    tbl_rk_dict[tx("Nivel Posicional", "Positional Tier", lang)] = sub_ranked[band_col].astype(str)
+    tbl_rk = pd.DataFrame(tbl_rk_dict)
     render_centered_table(tbl_rk, download_filename=f"ranking_{top_n}.csv", download_key="dl_ranking_v4", theme=theme, lang=lang)
     render_table_legend(
         [
-            ("npG+A", tx("Goles sin penaltis más asistencias reales.", "Non-penalty goals plus assists.", lang)),
-            ("npxG+xA/90", tx("Producción ofensiva esperada sin penaltis cada 90 minutos.", "Expected non-penalty attacking output per 90 minutes.", lang)),
+            (tx("Sub-Arquetipo / Poliv.", "Sub-Archetype / Vers.", lang), tx("Rol posicional (GK/DF/MF/FW) con FBRef completo en 2023/24 y óptico en 2014–2025; Poliv. = jugó >=2 demarcaciones reales esa temporada.", "Positional role (GK/DF/MF/FW) with full FBRef in 2023/24 and optical in 2014–2025; Vers. = played >=2 real roles that season.", lang)),
+            (tx("Métrica por Rol", "Role-Fair Metric", lang), tx("Para GK/DF se muestran GA Equipo/90 y Valla Invicta (%) en vez de exigir G+A ofensivo crudo.", "GK/DF rankings surface Team GA/90 and Clean Sheet (%) instead of forcing raw offensive G+A.", lang)),
             (tx("Nivel Posicional", "Positional Tier", lang), tx("Calculado estrictamente dentro de (temporada, posición): Top 1% Galáctico, Top 5% Estrella, Top 20% Titular Top.", "Computed strictly within (season, position): Top 1% Galáctico, Top 5% Estrella, Top 20% Titular Top.", lang)),
         ],
         theme=theme,
@@ -1610,7 +1846,7 @@ def render_view_rankings_tiers(
 def render_view_goat_longevity(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.4.1",
+    cache_version: str = "v7.5.0",
     lang: str = "es",
 ) -> None:
     gb = analytics["goat_bench"].copy()
@@ -1879,6 +2115,68 @@ def render_view_goat_longevity(
                 theme=theme,
                 lang=lang,
             )
+
+    # Collapsed Lazy Block (V5): Tactical Comparison (Role Drift, Pitch Thirds & Top Teammate Synergy)
+    goat_uid_map = {
+        "Cristiano Ronaldo": 2371,
+        "Lionel Messi": 2097,
+        "Robert Lewandowski": 227,
+        "Neymar": 2099,
+    }
+    dz_all = analytics.get("duel_zones", pd.DataFrame())
+    sel_uids = tuple(goat_uid_map[g] for g in sel_goats if g in goat_uid_map)
+    if sel_uids:
+        with st.expander(tr("v74.v5_tactical_expander", lang), expanded=False):
+            _, _, _, syn_all = load_universal_player_slice(sel_uids, cache_version)
+            tac_rows = []
+            for gname in sel_goats:
+                uid = goat_uid_map.get(gname)
+                if uid is None:
+                    continue
+                rd_g = load_role_drift_player_lazy(uid, cache_version)
+                rd_g = rd_g[rd_g["minutes"] >= 450] if not rd_g.empty else rd_g
+                fin_span = (
+                    f"{float(rd_g['finish_share'].iloc[0])*100:.0f}% → {float(rd_g['finish_share'].iloc[-1])*100:.0f}%"
+                    if len(rd_g) >= 2
+                    else "—"
+                )
+                dist_span = (
+                    f"{float(rd_g['avg_shot_dist_m'].iloc[0]):.1f}m → {float(rd_g['avg_shot_dist_m'].iloc[-1]):.1f}m"
+                    if (len(rd_g) >= 2 and rd_g["avg_shot_dist_m"].notna().all())
+                    else "—"
+                )
+                dz_g = dz_all[dz_all["understat_player_id"] == uid] if not dz_all.empty else pd.DataFrame()
+                att_3 = f"{float(dz_g['att_third_share'].iloc[0])*100:.1f}%" if not dz_g.empty else "—"
+                box_sh = f"{float(dz_g['box_touch_share'].iloc[0])*100:.1f}%" if not dz_g.empty else "—"
+                syn_g = syn_all[syn_all["player_id"] == f"US_{uid}"] if not syn_all.empty else pd.DataFrame()
+                top_soc = str(syn_g["top5_partners"].iloc[0])[:38] if (not syn_g.empty and "top5_partners" in syn_g.columns) else "—"
+                tac_rows.append(
+                    {
+                        tx("Leyenda", "Legend", lang): gname,
+                        tx("Cuota Remate (Inicio→Fin)", "Finish Share (Start→End)", lang): fin_span,
+                        tx("Dist. Tiro (Inicio→Fin)", "Shot Dist (Start→End)", lang): dist_span,
+                        tx("Último Tercio (%)", "Attacking 3rd (%)", lang): att_3,
+                        tx("Toques Área (%)", "Box Touches (%)", lang): box_sh,
+                        tx("Ecosistema Socios (Reciente)", "Top Partners (Recent)", lang): top_soc,
+                    }
+                )
+            if tac_rows:
+                render_centered_table(
+                    pd.DataFrame(tac_rows),
+                    max_chars=40,
+                    download_filename="goat_tactical_comparison_v75.csv",
+                    download_key="dl_goat_tac_v75",
+                    theme=theme,
+                    lang=lang,
+                )
+                render_table_legend(
+                    [
+                        (tx("Cuota Remate", "Finish Share", lang), tx("npxG / (npxG + xA) en ligas Top-5 ópticas (2014–2025; sin imputar pre-2014 ni ligas fuera de Top-5).", "npxG / (npxG + xA) across Top-5 optical seasons (2014–2025; no pre-2014 or non-Top-5 extrapolation).", lang)),
+                        (tx("Último Tercio / Socios", "Attacking 3rd / Partners", lang), tx("Reutilizado bajo demanda desde player_duel_zones_360 y player_teammate_synergy_360.", "Loaded on-demand from player_duel_zones_360 and player_teammate_synergy_360.", lang)),
+                    ],
+                    theme=theme,
+                    lang=lang,
+                )
 
 
 # ---------------------------------------------------------------------------

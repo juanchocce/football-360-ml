@@ -24,7 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import poisson
 
-MODULE_VERSION = "v7.4.1"
+MODULE_VERSION = "v7.5.0"
 
 try:
     import app.ui_theme as _ui_theme_mod

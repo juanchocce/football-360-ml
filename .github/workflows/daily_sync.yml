@@ -54,6 +54,7 @@ jobs:
           python -m src.ingestion.sync_daily_live --days-ahead "$DAYS_AHEAD" --force
           python -m src.models.predict_upcoming_ranked
           python -m src.analytics.build_active_stars_tracker
+          python -m src.simulation.build_live_season_mc_2627 || echo "::warning::Live 26/27 MC skipped (clean runner without matches_canonical)."
 
       - name: Sync Liga 1 Peru 2026 (only when Bzzoiro token is configured)
         env:
@@ -81,6 +82,7 @@ jobs:
                   data/processed/team_elo_current.parquet \
                   data/processed/peru_liga1_matches.parquet \
                   data/processed/peru_liga1_standings.parquet \
+                  data/processed/mc_live_2627_simulations.parquet \
                   app/assets/live_sync_status.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No live delta changes to commit."

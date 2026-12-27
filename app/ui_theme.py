@@ -22,7 +22,7 @@ import streamlit as st
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _I18N_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
-MODULE_VERSION = "v7.4.1"
+MODULE_VERSION = "v7.5.0"
 
 
 def safe_float(val: Any, default: float = 0.0) -> float:

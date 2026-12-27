@@ -34,7 +34,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.4.1"
+MODULE_VERSION = "v7.5.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -245,6 +245,37 @@ def load_league_standings_history_lazy(cache_version: str) -> pd.DataFrame:
     """Strictly lazy load of 39-league historical standings (~199 KB, Cloud-portable without matches_canonical)."""
     _ = cache_version
     fpath = PROCESSED_DIR / "league_standings_history_360.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    return pd.read_parquet(fpath)
+
+
+@st.cache_data(show_spinner=False)
+def load_mc_live_2627_lazy(cache_version: str) -> pd.DataFrame:
+    """Strictly lazy load of live 2026/27 Monte Carlo projections to May 2027 (~17 KB)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "mc_live_2627_simulations.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    return pd.read_parquet(fpath)
+
+
+@st.cache_data(show_spinner=False)
+def load_disciplinary_balance_lazy(cache_version: str) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Strictly lazy load of dominance-adjusted disciplinary balance (~213 KB) & referee >=10m JSON (~7 KB)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "club_disciplinary_balance_360.parquet"
+    jpath = _ROOT_DIR / "app" / "assets" / "v75_disciplinary_referee_summary.json"
+    df = pd.read_parquet(fpath) if fpath.exists() else pd.DataFrame()
+    ref_d = json.loads(jpath.read_text(encoding="utf-8")) if jpath.exists() else {}
+    return df, ref_d
+
+
+@st.cache_data(show_spinner=False)
+def load_positional_archetypes_lazy(cache_version: str) -> pd.DataFrame:
+    """Strictly lazy load of GK/DF/MF/FW positional sub-archetypes & versatility (~580 KB)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "player_positional_archetypes_360.parquet"
     if not fpath.exists():
         return pd.DataFrame()
     return pd.read_parquet(fpath)

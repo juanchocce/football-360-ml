@@ -31,7 +31,7 @@ import streamlit as st
 from scipy.stats import norm
 
 PROJECT_ROOT = ROOT_DIR
-ASSET_CACHE_VERSION = "v7.4.1"
+ASSET_CACHE_VERSION = "v7.5.0"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -92,6 +92,7 @@ try:
     from app.views_v5_addons import (
         load_club_fit_player_catalog,
         load_club_fit_slice,
+        load_mc_live_2627_lazy,
         render_cyclical_corroboration_block,
         tx,
     )
@@ -103,6 +104,7 @@ except ImportError:
     from views_v5_addons import (
         load_club_fit_player_catalog,
         load_club_fit_slice,
+        load_mc_live_2627_lazy,
         render_cyclical_corroboration_block,
         tx,
     )
@@ -1025,8 +1027,10 @@ def render_view_monte_carlo(
     theme: dict[str, str],
     cyclical_audit: dict[str, Any] | None = None,
     lang: str = "es",
+    cache_version: str = "v7.5.0",
 ) -> None:
-    mc = serving["mc"].copy()
+    mc_hist = serving["mc"].copy()
+    mc_live = load_mc_live_2627_lazy(cache_version)
     lt = analytics["league_thresholds"].copy()
 
     render_hero_banner(
@@ -1034,26 +1038,85 @@ def render_view_monte_carlo(
         subtitle=tr("v13.hero_sub", lang),
         badges=[
             tx("10,000 Temporadas por Liga", "10,000 Seasons per League", lang),
-            tx("Error Medio Real = 5.35 pts", "Real Mean Error = 5.35 pts", lang),
-            tx("Metas Históricas 1993–2026", "Historical Cutoffs 1993–2026", lang),
+            tx("Proyección Viva 2026/27 → Mayo 2027", "Live 2026/27 Projection → May 2027", lang),
+            tx("Auditoría Histórica (MAE 5.35 pts)", "Historical Audit (MAE 5.35 pts)", lang),
         ],
         theme=theme,
     )
 
-    f1, f2 = st.columns(2)
-    lgs = sorted(mc["league_code"].unique().tolist())
-    with f1:
-        lg_sel = st.selectbox(tx("Liga Simulada", "Simulated League", lang), lgs, index=lgs.index("E0") if "E0" in lgs else 0, key="mc_league_sel")
-    ssns = sorted(mc[mc["league_code"] == lg_sel]["season_start_year"].unique().astype(int).tolist(), reverse=True)
-    with f2:
-        ssn_sel = st.selectbox(tx("Temporada", "Season", lang), ssns, key="mc_ssn_sel")
+    mode_live_lbl = tr("v74.v13_mode_live", lang)
+    mode_hist_lbl = tr("v74.v13_mode_hist", lang)
+    if st.session_state.get("v13_mc_mode_radio") not in (mode_live_lbl, mode_hist_lbl):
+        st.session_state["v13_mc_mode_radio"] = mode_live_lbl if not mc_live.empty else mode_hist_lbl
+    mc_mode = st.radio(
+        tx("Modo de Simulación Monte Carlo (10,000 iteraciones)", "Monte Carlo Simulation Mode (10,000 runs)", lang),
+        [mode_live_lbl, mode_hist_lbl],
+        horizontal=True,
+        key="v13_mc_mode_radio",
+    )
+    is_live_mc = (mc_mode == mode_live_lbl) and (not mc_live.empty)
 
-    sub = mc[(mc["league_code"] == lg_sel) & (mc["season_start_year"] == ssn_sel)].sort_values("pts_mean", ascending=False).reset_index(drop=True)
+    if is_live_mc:
+        lgs_live = sorted(mc_live["league_code"].astype(str).unique().tolist())
+        lg_sel = st.selectbox(
+            tx("Liga Europea Activa 2026/27", "Active 2026/27 European League", lang),
+            lgs_live,
+            index=lgs_live.index("E0") if "E0" in lgs_live else 0,
+            key="mc_live_league_sel",
+        )
+        sub_raw = mc_live[mc_live["league_code"].astype(str) == lg_sel].sort_values("proj_pts_mean", ascending=False).reset_index(drop=True)
+        cutoff_str = str(sub_raw["cutoff_date"].iloc[0]) if not sub_raw.empty else "2026-12-22"
+        ssn_tag = "2026/2027"
+        st.caption(
+            tx(
+                f"📅 Fecha de corte real: {cutoff_str} · Parte de puntos y partidos reales acumulados y simula 10,000 veces la doble vuelta restante hasta mayo 2027. Ligas año calendario ya terminadas (ej. PER 2026, BRA, USA) quedan excluidas explícitamente.",
+                f"📅 Real cutoff date: {cutoff_str} · Starts from exact accumulated points and simulates remaining double round-robin 10,000× to May 2027. Finished 2026 calendar leagues (e.g., PER 2026, BRA, USA) are explicitly excluded.",
+                lang,
+            )
+        )
+        # Normalize columns into shared schema for Ridgeline & Bar charts
+        sub = sub_raw.rename(
+            columns={
+                "proj_pts_mean": "pts_mean",
+                "proj_pts_p10": "pts_p10",
+                "proj_pts_p90": "pts_p90",
+                "p_title": "prob_title",
+                "p_top4": "prob_top4",
+                "p_relegation": "prob_relegation",
+            }
+        ).copy()
+        sub["actual_pts"] = np.nan
+
+        top4_cut = float(sub["pts_mean"].iloc[min(3, len(sub) - 1)]) if len(sub) >= 4 else 0.0
+        rel_cut = float(sub["pts_mean"].iloc[max(len(sub) - 3, 0)]) if len(sub) >= 4 else 0.0
+        mk1, mk2, mk3, mk4 = st.columns(4)
+        with mk1:
+            render_kpi_card(tx("Líder Proyectado", "Projected Champion", lang), str(sub.iloc[0]["team_name"]), f"{float(sub.iloc[0]['pts_mean']):.1f} pts ({int(sub.iloc[0]['current_pts'])} act.)", "model", theme=theme)
+        with mk2:
+            render_kpi_card(tx("Prob. de Título", "Title Probability", lang), f"{float(sub.iloc[0]['prob_title'])*100:.1f}%", f"P10–P90: {float(sub.iloc[0]['pts_p10']):.0f}–{float(sub.iloc[0]['pts_p90']):.0f}", "primary", theme=theme)
+        with mk3:
+            render_kpi_card(tx("Corte Top-4 Est.", "Est. Top-4 Cutoff", lang), f"{top4_cut:.1f} pts", f"{int(sub.iloc[0]['remaining_games'])} {tx('partidos rest.', 'games left', lang)}", "home", theme=theme)
+        with mk4:
+            render_kpi_card(tx("Corte Descenso Est.", "Est. Relegation Cutoff", lang), f"{rel_cut:.1f} pts", f"{tx('Corte', 'Cutoff', lang)}: {cutoff_str}", "danger", theme=theme)
+    else:
+        f1, f2 = st.columns(2)
+        lgs = sorted(mc_hist["league_code"].unique().tolist())
+        with f1:
+            lg_sel = st.selectbox(tx("Liga Simulada", "Simulated League", lang), lgs, index=lgs.index("E0") if "E0" in lgs else 0, key="mc_league_sel")
+        ssns = sorted(mc_hist[mc_hist["league_code"] == lg_sel]["season_start_year"].unique().astype(int).tolist(), reverse=True)
+        with f2:
+            ssn_sel = st.selectbox(tx("Temporada", "Season", lang), ssns, key="mc_ssn_sel")
+        ssn_tag = f"{ssn_sel}/{ssn_sel + 1}"
+        sub = mc_hist[(mc_hist["league_code"] == lg_sel) & (mc_hist["season_start_year"] == ssn_sel)].sort_values("pts_mean", ascending=False).reset_index(drop=True)
 
     # Chart 1: Simulated Points Curves (100% Full Width)
     render_chart_header(
-        conclusion_title=tx(f"Curvas de puntos simulados (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_sel}/{ssn_sel+1}", f"Simulated points curves (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_sel}/{ssn_sel+1}", lang),
-        subtitle=tx("Cada montaña muestra el rango probable de puntos (P10–P90); el diamante dorado marca los puntos reales.", "Each curve shows the likely points range (P10–P90); the gold diamond marks actual points.", lang),
+        conclusion_title=tx(f"Curvas de puntos simulados (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_tag}", f"Simulated points curves (10k) — {LEAGUE_LABELS.get(lg_sel, lg_sel)} {ssn_tag}", lang),
+        subtitle=tx(
+            "Cada montaña muestra la incertidumbre real del tramo restante (P10–P90) hasta mayo 2027." if is_live_mc else "Cada montaña muestra el rango probable de puntos (P10–P90); el diamante dorado marca los puntos reales.",
+            "Each curve shows genuine remaining-season uncertainty (P10–P90) through May 2027." if is_live_mc else "Each curve shows the likely points range (P10–P90); the gold diamond marks actual points.",
+            lang,
+        ),
         kicker=tx("CURVAS DE PUNTOS SIMULADOS (10,000)", "SIMULATED POINTS CURVES (10,000)"),
         theme=theme,
     )
@@ -1087,7 +1150,7 @@ def render_view_monte_carlo(
 
     # Chart 2: Probabilities of Title / Top-4 / Relegation
     render_chart_header(
-        conclusion_title=tx(f"Probabilidades de Título, Top-4 y Descenso — {lg_sel} {ssn_sel}/{ssn_sel+1}", f"Title, Top-4 & Relegation Odds — {lg_sel} {ssn_sel}/{ssn_sel+1}", lang),
+        conclusion_title=tx(f"Probabilidades de Título, Top-4 y Descenso — {lg_sel} {ssn_tag}", f"Title, Top-4 & Relegation Odds — {lg_sel} {ssn_tag}", lang),
         subtitle=tx("Resumen completo de objetivos deportivos para cada club de la liga.", "Complete summary of sporting targets for every club.", lang),
         kicker=tx("PROBABILIDADES DE TABLA", "TABLE PROBABILITIES"),
         theme=theme,
@@ -1108,19 +1171,42 @@ def render_view_monte_carlo(
         lang=lang,
     )
 
-    tbl_mc = pd.DataFrame(
-        {
-            "Club": sub["team_name"].astype(str),
-            tx("Pts Esperados", "Exp. Pts", lang): sub["pts_mean"],
-            tx("Rango P10–P90", "P10–P90 Range", lang): sub["pts_p10"].round(0).astype(int).astype(str) + "–" + sub["pts_p90"].round(0).astype(int).astype(str),
-            tx("Pts Reales", "Actual Pts", lang): sub["actual_pts"].astype(int),
-            tx("Título (%)", "Title (%)", lang): sub["prob_title"] * 100.0,
-            "Top-4 (%)": sub["prob_top4"] * 100.0,
-            tx("Descenso (%)", "Relegation (%)", lang): sub["prob_relegation"] * 100.0,
-        }
+    if is_live_mc:
+        tbl_mc = pd.DataFrame(
+            {
+                "Club": sub["team_name"].astype(str),
+                tx("PJ", "MP", lang): sub["played"].astype(int),
+                tx("Rest.", "Left", lang): sub["remaining_games"].astype(int),
+                tx("Pts Actuales", "Current Pts", lang): sub["current_pts"].astype(int),
+                tx("Pts Proy. (Media)", "Proj. Pts (Mean)", lang): sub["pts_mean"],
+                "P10–P50–P90": sub["pts_p10"].round(0).astype(int).astype(str) + " / " + sub["proj_pts_p50"].round(0).astype(int).astype(str) + " / " + sub["pts_p90"].round(0).astype(int).astype(str),
+                tx("Título (%)", "Title (%)", lang): sub["prob_title"] * 100.0,
+                "Top-4 (%)": sub["prob_top4"] * 100.0,
+                tx("Descenso (%)", "Relegation (%)", lang): sub["prob_relegation"] * 100.0,
+            }
+        )
+        mc_dl_name = f"mc_live_2627_{lg_sel}.csv"
+    else:
+        tbl_mc = pd.DataFrame(
+            {
+                "Club": sub["team_name"].astype(str),
+                tx("Pts Esperados", "Exp. Pts", lang): sub["pts_mean"],
+                tx("Rango P10–P90", "P10–P90 Range", lang): sub["pts_p10"].round(0).astype(int).astype(str) + "–" + sub["pts_p90"].round(0).astype(int).astype(str),
+                tx("Pts Reales", "Actual Pts", lang): sub["actual_pts"].astype(int),
+                tx("Título (%)", "Title (%)", lang): sub["prob_title"] * 100.0,
+                "Top-4 (%)": sub["prob_top4"] * 100.0,
+                tx("Descenso (%)", "Relegation (%)", lang): sub["prob_relegation"] * 100.0,
+            }
+        )
+        mc_dl_name = f"mc_{lg_sel}_{ssn_tag.replace('/', '_')}.csv"
+    render_centered_table(tbl_mc, download_filename=mc_dl_name, download_key="dl_mc_v7", theme=theme, lang=lang)
+    render_table_legend(
+        [
+            ("P10–P50–P90", tx("Intervalo de incertidumbre real (80% de las 10,000 simulaciones caen entre P10 y P90; P50 = mediana).", "Genuine uncertainty band (80% of 10,000 simulated finishes fall between P10 and P90; P50 = median).", lang)),
+        ],
+        theme=theme,
+        lang=lang,
     )
-    render_centered_table(tbl_mc, download_filename=f"mc_{lg_sel}_{ssn_sel}.csv", download_key="dl_mc_v7", theme=theme, lang=lang)
-    render_table_legend([(tx("Rango P10–P90", "P10–P90 Range", lang), tx("Intervalo donde termina el equipo en el 80% de las 10,000 simulaciones.", "Interval covering 80% of the 10,000 simulated finishes.", lang))], theme=theme, lang=lang)
 
     # Chart 3 (Absorbed from ex-V8): Historical League Point Thresholds (1993–2026)
     st.markdown("---")
@@ -1151,6 +1237,8 @@ def render_view_monte_carlo(
     )
 
     if cyclical_audit:
+        st.markdown("---")
+        st.markdown(f"### 📈 {tr('v74.v13_oot_header', lang)}")
         render_cyclical_corroboration_block("clubs", cyclical_audit, theme, lang=lang)
 
 
@@ -1781,7 +1869,7 @@ def main() -> None:
     elif idx == 2:
         render_view_club_360(analytics, theme, cache_version=ASSET_CACHE_VERSION, lang=lang)
     elif idx == 3:
-        render_view_rankings_tiers(analytics, summaries.get("curves", {}), theme, lang=lang)
+        render_view_rankings_tiers(analytics, summaries.get("curves", {}), theme, lang=lang, cache_version=ASSET_CACHE_VERSION)
     elif idx == 4:
         render_view_goat_longevity(analytics, theme, cache_version=ASSET_CACHE_VERSION, lang=lang)
     elif idx == 5:
@@ -1799,7 +1887,7 @@ def main() -> None:
     elif idx == 11:
         render_view_sub23_radar(analytics, summaries.get("curves", {}), theme, cyclical_audit=cyclical_audit, lang=lang)
     elif idx == 12:
-        render_view_monte_carlo(serving, analytics, theme, cyclical_audit=cyclical_audit, lang=lang)
+        render_view_monte_carlo(serving, analytics, theme, cyclical_audit=cyclical_audit, lang=lang, cache_version=ASSET_CACHE_VERSION)
     elif idx == 13:
         render_view_technical_audit_v7(serving, v6_live, summaries, theme, lang=lang)
 

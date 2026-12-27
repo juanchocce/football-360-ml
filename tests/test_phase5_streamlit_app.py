@@ -137,8 +137,12 @@ def test_one_click_scenarios_and_league_selectors() -> None:
     at.selectbox(key="exp_league_sel").set_value("SP1").run()
     _assert_no_escaped_html_blocks(at)
 
-    # Section 4: test Monte Carlo league & season selectors
+    # Section 4: test Monte Carlo league & season selectors (v7.5.0 defaults to Live 26/27 -> switch to Historical for BRA)
     at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[3]).run()
+    mc_mode_radios = [r for r in at.radio if r.key == "v13_mc_mode_radio"]
+    if mc_mode_radios:
+        hist_opt = mc_mode_radios[0].options[1]
+        mc_mode_radios[0].set_value(hist_opt).run()
     at.selectbox(key="mc_league_sel").set_value("BRA").run()
     at.selectbox(key="mc_ssn_sel").set_value(2025).run()
     _assert_no_escaped_html_blocks(at)
