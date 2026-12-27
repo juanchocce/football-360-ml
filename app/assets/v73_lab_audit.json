@@ -1,0 +1,437 @@
+{
+  "version": "v7.3.0",
+  "generated_at_utc": "2026-12-27T05:23:44Z",
+  "promotion_rule": "PROMOVER iff LL < baseline_LL AND RPS < baseline_RPS AND ECE <= baseline_ECE + 0.0002; models/lgbm_global_hybrid.joblib NOT overwritten.",
+  "val_calibration_window": {
+    "year": 2023,
+    "n_matches": 12742
+  },
+  "test_window": {
+    "pinnacle_cutoff": "2025-07-23",
+    "n_clean": 26360,
+    "n_top5": 3214
+  },
+  "walkforward_gate": {
+    "ablation_table": [
+      {
+        "candidate": "Baseline: lgbm_global_hybrid (v7.0.1)",
+        "subset": "Global Clean (n=26,360) + Top-5 (n=3,214)",
+        "n_eval": 26360,
+        "global": {
+          "log_loss": 1.01406,
+          "rps": 0.20788,
+          "brier": 0.60671,
+          "ece": 0.0084
+        },
+        "top5": {
+          "log_loss": 0.97355,
+          "rps": 0.19716,
+          "brier": 0.57745,
+          "ece": 0.01155
+        },
+        "delta_ll_global": 0.0,
+        "delta_rps_global": 0.0,
+        "verdict": "BASELINE"
+      },
+      {
+        "candidate": "+ Pi-Ratings (Home/Away sequential)",
+        "subset": "Global Clean (n=26,360)",
+        "n_eval": 26360,
+        "global": {
+          "log_loss": 1.01421,
+          "rps": 0.20789,
+          "brier": 0.60675,
+          "ece": 0.00888
+        },
+        "top5": {
+          "log_loss": 0.97381,
+          "rps": 0.19725,
+          "brier": 0.57764,
+          "ece": 0.01406
+        },
+        "delta_ll_global": 0.00015,
+        "delta_rps_global": 1e-05,
+        "verdict": "ARCHIVAR"
+      },
+      {
+        "candidate": "+ Cold-Start Sigmoid Blend (<10 games)",
+        "subset": "Global Clean (cold-start n=544)",
+        "n_eval": 26360,
+        "global": {
+          "log_loss": 1.01423,
+          "rps": 0.20796,
+          "brier": 0.60685,
+          "ece": 0.00823
+        },
+        "top5": {
+          "log_loss": 0.97373,
+          "rps": 0.19723,
+          "brier": 0.57757,
+          "ece": 0.01107
+        },
+        "cold_start_slice_delta_ll": 0.00814,
+        "delta_ll_global": 0.00017,
+        "delta_rps_global": 8e-05,
+        "verdict": "ARCHIVAR"
+      },
+      {
+        "candidate": "+ post_fifa_break (>=12d rest Sep/Oct/Nov/Mar)",
+        "subset": "Global Clean (post-FIFA n=1785)",
+        "n_eval": 26360,
+        "global": {
+          "log_loss": 1.01408,
+          "rps": 0.20789,
+          "brier": 0.60672,
+          "ece": 0.00855
+        },
+        "top5": {
+          "log_loss": 0.97344,
+          "rps": 0.19713,
+          "brier": 0.57736,
+          "ece": 0.01127
+        },
+        "delta_ll_global": 2e-05,
+        "delta_rps_global": 1e-05,
+        "verdict": "ARCHIVAR"
+      },
+      {
+        "candidate": "+ Combined (Pi + Cold-Start + Post-FIFA)",
+        "subset": "Global Clean (n=26,360)",
+        "n_eval": 26360,
+        "global": {
+          "log_loss": 1.01439,
+          "rps": 0.20797,
+          "brier": 0.6069,
+          "ece": 0.00887
+        },
+        "top5": {
+          "log_loss": 0.97385,
+          "rps": 0.19728,
+          "brier": 0.57767,
+          "ece": 0.01324
+        },
+        "delta_ll_global": 0.00033,
+        "delta_rps_global": 9e-05,
+        "verdict": "ARCHIVAR"
+      },
+      {
+        "candidate": "+ xi_churn / coach_change (Top-5 TM matched)",
+        "subset": "Top-5 2024-2025 TM-matched (n=1673, Val23 n=1206)",
+        "n_eval": 1673,
+        "baseline_on_subset": {
+          "log_loss": 0.98502,
+          "rps": 0.19964,
+          "brier": 0.58422,
+          "ece": 0.01285
+        },
+        "global": {
+          "log_loss": 0.98515,
+          "rps": 0.19983,
+          "brier": 0.58424,
+          "ece": 0.0191
+        },
+        "top5": {
+          "log_loss": 0.98515,
+          "rps": 0.19983,
+          "brier": 0.58424,
+          "ece": 0.0191
+        },
+        "delta_ll_global": 0.00013,
+        "delta_rps_global": 0.00019,
+        "verdict": "ARCHIVAR"
+      }
+    ]
+  },
+  "peru_liga1": {
+    "matches_count": 310,
+    "unique_clubs": 18,
+    "date_min": "2026-01-30",
+    "date_max": "2026-12-13",
+    "ht_non_null_pct": 99.68,
+    "altitude_mapped_pct": 100.0,
+    "cold_start_baseline": {
+      "n_total_matches": 310,
+      "warmup_skipped": 54,
+      "n_evaluated": 256,
+      "history_depth": "limited_1y",
+      "limitation_note": "Single season (2026, n=310): Elo & Poisson ratings start cold without multi-year prior; descriptive/prospective baseline only, NOT merged into global Top-5 model.",
+      "cold_start_elo": {
+        "log_loss": 1.01977,
+        "rps": 0.21187,
+        "brier": 0.61082
+      },
+      "cold_start_dixon_coles": {
+        "log_loss": 1.04535,
+        "rps": 0.22093,
+        "brier": 0.62942
+      },
+      "altitude_empirical_splits": {
+        "Altura vs Costa": {
+          "n": 71,
+          "home_win_pct": 53.52,
+          "draw_pct": 26.76,
+          "away_win_pct": 19.72,
+          "avg_total_goals": 2.901
+        },
+        "Costa vs Altura": {
+          "n": 71,
+          "home_win_pct": 70.42,
+          "draw_pct": 22.54,
+          "away_win_pct": 7.04,
+          "avg_total_goals": 3.0
+        },
+        "Neutral/Similar": {
+          "n": 168,
+          "home_win_pct": 42.26,
+          "draw_pct": 25.0,
+          "away_win_pct": 32.74,
+          "avg_total_goals": 2.714
+        }
+      }
+    }
+  },
+  "penalties_pressure": {
+    "deduplication": {
+      "understat_raw_penalties": 6560,
+      "xgtables_raw_penalties": 5173,
+      "duplicates_removed_by_shot_id": 4106,
+      "duplicates_removed_by_fallback": 0,
+      "deduplicated_inplay_penalties_total": 7627,
+      "seasons_span": [
+        2014,
+        2025
+      ]
+    },
+    "empirical_bayes_prior_inplay": {
+      "p0": 0.8096,
+      "M_strength": 120.0,
+      "alpha0": 97.152,
+      "beta0": 22.848
+    },
+    "empirical_bayes_prior_shootout": {
+      "p0": 0.74082,
+      "M_strength": 120.0
+    },
+    "player_counts": {
+      "total_players_table": 6459,
+      "inplay_ge_10": 203,
+      "inplay_ge_20": 66,
+      "high_pressure_ge_10": 15,
+      "shootout_ge_5": 82
+    },
+    "top5_high_pressure_ge10": [
+      {
+        "player_name": "Robert Lewandowski",
+        "hp_attempts": 15,
+        "hp_scored": 15,
+        "hp_inplay_att": 7,
+        "shootout_att": 8,
+        "hp_bayes_conv": 0.8308,
+        "inplay_att": 50,
+        "inplay_bayes_conv": 0.8244
+      },
+      {
+        "player_name": "Bruno Fernandes",
+        "hp_attempts": 17,
+        "hp_scored": 16,
+        "hp_inplay_att": 4,
+        "shootout_att": 13,
+        "hp_bayes_conv": 0.8259,
+        "inplay_att": 34,
+        "inplay_bayes_conv": 0.8062
+      },
+      {
+        "player_name": "Ivan Oblyakov",
+        "hp_attempts": 11,
+        "hp_scored": 11,
+        "hp_inplay_att": 0,
+        "shootout_att": 11,
+        "hp_bayes_conv": 0.8256,
+        "inplay_att": 0,
+        "inplay_bayes_conv": null
+      },
+      {
+        "player_name": "Cristiano Ronaldo",
+        "hp_attempts": 12,
+        "hp_scored": 11,
+        "hp_inplay_att": 6,
+        "shootout_att": 6,
+        "hp_bayes_conv": 0.8193,
+        "inplay_att": 63,
+        "inplay_bayes_conv": 0.8096
+      },
+      {
+        "player_name": "Domenico Criscito",
+        "hp_attempts": 11,
+        "hp_scored": 10,
+        "hp_inplay_att": 9,
+        "shootout_att": 2,
+        "hp_bayes_conv": 0.818,
+        "inplay_att": 25,
+        "inplay_bayes_conv": 0.8217
+      }
+    ]
+  },
+  "xi_churn": {
+    "rows_club_seasons": 16040,
+    "xi_churn_mean": 0.5244,
+    "midseason_coach_changes_club_seasons": 2530,
+    "statistical_tests": {
+      "transfer_fee_null_pct_raw": 35.12,
+      "xi_churn_vs_first10_ppg": {
+        "n_club_seasons": 3020,
+        "q25_churn": 0.1957,
+        "q75_churn": 0.4548,
+        "hi_churn_mean_first10_ppg_delta": -0.0069,
+        "lo_churn_mean_first10_ppg_delta": -0.0462,
+        "welch_p_delta": 0.1564,
+        "pearson_r_delta": 0.0465,
+        "pearson_p_delta": 0.01059,
+        "hi_churn_mean_abs_shock": 0.4608,
+        "lo_churn_mean_abs_shock": 0.3759,
+        "welch_p_abs_shock": 1.141e-06,
+        "pearson_r_abs_shock": 0.1476
+      },
+      "midseason_coach_change_10g_window": {
+        "n_changes_evaluated": 1405,
+        "mean_ppg_before_10g": 1.0112,
+        "mean_ppg_after_10g": 1.2724,
+        "mean_bounce_ppg": 0.2612,
+        "cohens_d_paired": 0.4626,
+        "paired_t_p": 3.442e-61,
+        "note": "Includes regression-to-the-mean since managers are predominantly sacked after cold streaks."
+      }
+    }
+  },
+  "role_drift": {
+    "rows": 25574,
+    "unique_players": 7158,
+    "spatial_coverage_pct": 92.03,
+    "star_role_drift": {
+      "Cristiano Ronaldo": {
+        "seasons_count": 9,
+        "year_min": 2014,
+        "year_max": 2022,
+        "debut_finish_share": 0.691,
+        "latest_finish_share": 0.874,
+        "debut_prog_share": 0.172,
+        "latest_prog_share": 0.319,
+        "debut_shot_dist_m": 18.55,
+        "latest_shot_dist_m": 18.47,
+        "debut_in_box_pct": 57.3,
+        "latest_in_box_pct": 56.0,
+        "max_role_drift_l2": 0.302
+      },
+      "Lionel Messi": {
+        "seasons_count": 9,
+        "year_min": 2014,
+        "year_max": 2022,
+        "debut_finish_share": 0.641,
+        "latest_finish_share": 0.537,
+        "debut_prog_share": 0.361,
+        "latest_prog_share": 0.407,
+        "debut_shot_dist_m": 16.12,
+        "latest_shot_dist_m": 18.32,
+        "debut_in_box_pct": 67.4,
+        "latest_in_box_pct": 53.5,
+        "max_role_drift_l2": 0.297
+      },
+      "Robert Lewandowski": {
+        "seasons_count": 12,
+        "year_min": 2014,
+        "year_max": 2025,
+        "debut_finish_share": 0.785,
+        "latest_finish_share": 0.859,
+        "debut_prog_share": 0.211,
+        "latest_prog_share": 0.315,
+        "debut_shot_dist_m": 14.54,
+        "latest_shot_dist_m": 12.11,
+        "debut_in_box_pct": 83.5,
+        "latest_in_box_pct": 91.7,
+        "max_role_drift_l2": 0.171
+      },
+      "Harry Kane": {
+        "seasons_count": 12,
+        "year_min": 2014,
+        "year_max": 2025,
+        "debut_finish_share": 0.791,
+        "latest_finish_share": 0.742,
+        "debut_prog_share": 0.337,
+        "latest_prog_share": 0.308,
+        "debut_shot_dist_m": 19.48,
+        "latest_shot_dist_m": 15.2,
+        "debut_in_box_pct": 57.3,
+        "latest_in_box_pct": 77.8,
+        "max_role_drift_l2": 0.325
+      },
+      "Kylian Mbappé": {
+        "seasons_count": 11,
+        "year_min": 2015,
+        "year_max": 2025,
+        "debut_finish_share": 0.427,
+        "latest_finish_share": 0.725,
+        "debut_prog_share": 0.324,
+        "latest_prog_share": 0.26,
+        "debut_shot_dist_m": 25.51,
+        "latest_shot_dist_m": 17.86,
+        "debut_in_box_pct": 20.0,
+        "latest_in_box_pct": 69.3,
+        "max_role_drift_l2": 0.873
+      },
+      "Erling Haaland": {
+        "seasons_count": 7,
+        "year_min": 2019,
+        "year_max": 2025,
+        "debut_finish_share": 0.853,
+        "latest_finish_share": 0.824,
+        "debut_prog_share": 0.263,
+        "latest_prog_share": 0.158,
+        "debut_shot_dist_m": 12.8,
+        "latest_shot_dist_m": 12.51,
+        "debut_in_box_pct": 97.0,
+        "latest_in_box_pct": 89.3,
+        "max_role_drift_l2": 0.181
+      },
+      "Lamine Yamal": {
+        "seasons_count": 3,
+        "year_min": 2023,
+        "year_max": 2025,
+        "debut_finish_share": 0.464,
+        "latest_finish_share": 0.482,
+        "debut_prog_share": 0.535,
+        "latest_prog_share": 0.475,
+        "debut_shot_dist_m": 18.57,
+        "latest_shot_dist_m": 19.38,
+        "debut_in_box_pct": 63.8,
+        "latest_in_box_pct": 62.8,
+        "max_role_drift_l2": 0.133
+      }
+    },
+    "empirical_liga_ucl_finals": {
+      "Cristiano Ronaldo": {
+        "total_club_goals_dataset": 824,
+        "league_goals": 600,
+        "ucl_total_goals": 156,
+        "ucl_ko_goals": 73,
+        "finals_exact_goals": 22,
+        "clutch_goals_share_pct": 50.1
+      },
+      "Lionel Messi": {
+        "total_club_goals_dataset": 800,
+        "league_goals": 565,
+        "ucl_total_goals": 129,
+        "ucl_ko_goals": 49,
+        "finals_exact_goals": 33,
+        "clutch_goals_share_pct": 45.1
+      },
+      "Robert Lewandowski": {
+        "total_club_goals_dataset": 629,
+        "league_goals": 427,
+        "ucl_total_goals": 109,
+        "ucl_ko_goals": 36,
+        "finals_exact_goals": 20,
+        "clutch_goals_share_pct": 46.4
+      }
+    }
+  }
+}

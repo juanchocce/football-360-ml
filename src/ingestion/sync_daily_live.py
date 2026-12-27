@@ -357,6 +357,65 @@ def _update_pitchapi_quota(resp: requests.Response, telemetry: dict[str, Any]) -
         telemetry["pitchapi"]["quota_reset"] = rst
 
 
+def parse_bzzoiro_rich_metadata(ev: dict[str, Any]) -> dict[str, Any]:
+    """Extract NaN-safe half-time, 2nd-half, coach, travel, derby, weather & shootout fields from a Bzzoiro v2 event."""
+    fthg = safe_float(ev.get("home_score"))
+    ftag = safe_float(ev.get("away_score"))
+    hthg = safe_float(ev.get("home_score_ht"))
+    htag = safe_float(ev.get("away_score_ht"))
+
+    if np.isfinite(fthg) and np.isfinite(hthg) and hthg >= 0.0 and (fthg - hthg) >= 0.0:
+        h2t = float(fthg - hthg)
+    else:
+        h2t = float("nan")
+    if np.isfinite(ftag) and np.isfinite(htag) and htag >= 0.0 and (ftag - htag) >= 0.0:
+        a2t = float(ftag - htag)
+    else:
+        a2t = float("nan")
+
+    def _coach_name(val: Any) -> str | None:
+        if isinstance(val, dict):
+            nm = val.get("name") or val.get("short_name")
+            return str(nm).strip() if nm else None
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        return None
+
+    weather_obj = ev.get("weather")
+    weather_code: float = float("nan")
+    if isinstance(weather_obj, dict):
+        weather_code = safe_float(weather_obj.get("code"))
+    elif weather_obj is not None:
+        weather_code = safe_float(weather_obj)
+
+    pitch_cond = safe_float(ev.get("pitch_condition"))
+    travel_km = safe_float(ev.get("travel_distance_km"))
+    derby_raw = ev.get("is_local_derby")
+    is_derby = bool(derby_raw) if isinstance(derby_raw, (bool, np.bool_)) else None
+
+    ps_raw = ev.get("penalty_shootout")
+    if isinstance(ps_raw, dict) and ps_raw:
+        pen_shootout = json.dumps(ps_raw, ensure_ascii=False, sort_keys=True)
+    elif isinstance(ps_raw, str) and ps_raw.strip():
+        pen_shootout = ps_raw.strip()
+    else:
+        pen_shootout = None
+
+    return {
+        "home_score_ht": hthg,
+        "away_score_ht": htag,
+        "home_score_2t": h2t,
+        "away_score_2t": a2t,
+        "home_coach": _coach_name(ev.get("home_coach")),
+        "away_coach": _coach_name(ev.get("away_coach")),
+        "travel_distance_km": travel_km,
+        "is_local_derby": is_derby,
+        "weather_code": weather_code,
+        "pitch_condition": pitch_cond,
+        "penalty_shootout": pen_shootout,
+    }
+
+
 def _update_bzzoiro_quota(resp: requests.Response, telemetry: dict[str, Any]) -> None:
     rl = resp.headers.get("ratelimit") or resp.headers.get("RateLimit")
     pol = resp.headers.get("ratelimit-policy") or resp.headers.get("RateLimit-Policy")
@@ -852,6 +911,7 @@ def fetch_bzzoiro_events_odds_and_standings(
             hg = safe_float(ev.get("home_score"))
             ag = safe_float(ev.get("away_score"))
             ftr = ("H" if hg > ag else ("A" if hg < ag else "D")) if (np.isfinite(hg) and np.isfinite(ag)) else None
+            rich = parse_bzzoiro_rich_metadata(ev)
             recent_rows.append({
                 "match_date": ev_date_str[:10],
                 "kickoff_utc": ev_date_str,
@@ -865,6 +925,17 @@ def fetch_bzzoiro_events_odds_and_standings(
                 "home_goals": hg,
                 "away_goals": ag,
                 "ftr": ftr,
+                "home_score_ht": rich["home_score_ht"],
+                "away_score_ht": rich["away_score_ht"],
+                "home_score_2t": rich["home_score_2t"],
+                "away_score_2t": rich["away_score_2t"],
+                "home_coach": rich["home_coach"],
+                "away_coach": rich["away_coach"],
+                "travel_distance_km": rich["travel_distance_km"],
+                "is_local_derby": rich["is_local_derby"],
+                "weather_code": rich["weather_code"],
+                "pitch_condition": rich["pitch_condition"],
+                "penalty_shootout": rich["penalty_shootout"],
                 "pitchapi_match_id": None,
                 "bzzoiro_home_team_id": h_res["bzzoiro_team_id"],
                 "bzzoiro_away_team_id": a_res["bzzoiro_team_id"],

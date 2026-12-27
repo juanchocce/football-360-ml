@@ -1,0 +1,55 @@
+{
+  "metadata": {
+    "competition": "Liga 1 Peru",
+    "season": "2026",
+    "source_precision": "city_approx_msnm",
+    "tiers_msnm": {
+      "Costa": "< 500",
+      "Media-Baja": "500 - 1499",
+      "Altura Media": "1500 - 2699",
+      "Altura Alta": ">= 2700"
+    },
+    "note": "Approximate city-level elevations in meters above sea level (m.s.n.m.) for the 18 Liga 1 2026 clubs returned by ESPN per.1 plus reference Peruvian football cities."
+  },
+  "cities": {
+    "Lima": {"altitude_m": 150, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Callao": {"altitude_m": 10, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Trujillo": {"altitude_m": 34, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Piura": {"altitude_m": 30, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Chiclayo": {"altitude_m": 29, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Chongoyape": {"altitude_m": 210, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Sullana": {"altitude_m": 60, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Tarapoto": {"altitude_m": 350, "tier": "Costa", "source_precision": "city_approx_msnm"},
+    "Moquegua": {"altitude_m": 1410, "tier": "Media-Baja", "source_precision": "city_approx_msnm"},
+    "Huanuco": {"altitude_m": 1894, "tier": "Altura Media", "source_precision": "city_approx_msnm"},
+    "Arequipa": {"altitude_m": 2335, "tier": "Altura Media", "source_precision": "city_approx_msnm"},
+    "Cutervo": {"altitude_m": 2637, "tier": "Altura Media", "source_precision": "city_approx_msnm"},
+    "Cajamarca": {"altitude_m": 2720, "tier": "Altura Alta", "source_precision": "city_approx_msnm"},
+    "Ayacucho": {"altitude_m": 2746, "tier": "Altura Alta", "source_precision": "city_approx_msnm"},
+    "Andahuaylas": {"altitude_m": 2926, "tier": "Altura Alta", "source_precision": "city_approx_msnm"},
+    "Tarma": {"altitude_m": 3053, "tier": "Altura Alta", "source_precision": "city_approx_msnm"},
+    "Huancayo": {"altitude_m": 3259, "tier": "Altura Alta", "source_precision": "city_approx_msnm"},
+    "Cusco": {"altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm"},
+    "Juliaca": {"altitude_m": 3825, "tier": "Altura Alta", "source_precision": "city_approx_msnm"}
+  },
+  "clubs": {
+    "Alianza Lima": {"espn_id": "2680", "city": "Lima", "stadium": "Estadio Alejandro Villanueva", "altitude_m": 150, "tier": "Costa", "source_precision": "city_approx_msnm", "aliases": ["alianza lima"]},
+    "Universitario": {"espn_id": "2685", "city": "Lima", "stadium": "Estadio Monumental U", "altitude_m": 150, "tier": "Costa", "source_precision": "city_approx_msnm", "aliases": ["universitario", "universitario de deportes"]},
+    "Sporting Cristal": {"espn_id": "2673", "city": "Lima", "stadium": "Estadio Alberto Gallardo", "altitude_m": 150, "tier": "Costa", "source_precision": "city_approx_msnm", "aliases": ["sporting cristal"]},
+    "Sport Boys": {"espn_id": "5570", "city": "Callao", "stadium": "Estadio Miguel Grau", "altitude_m": 10, "tier": "Costa", "source_precision": "city_approx_msnm", "aliases": ["sport boys", "sport boys association"]},
+    "Alianza Atlético": {"espn_id": "5267", "city": "Sullana", "stadium": "Estadio Campeones del 36", "altitude_m": 60, "tier": "Costa", "source_precision": "city_approx_msnm", "aliases": ["alianza atletico", "alianza atletico sullana", "alianza atl"]},
+    "Atlético Grau": {"espn_id": "20293", "city": "Piura", "stadium": "Estadio Campeones del 36 / Piura", "altitude_m": 30, "tier": "Costa", "source_precision": "city_approx_msnm", "aliases": ["atletico grau", "grau"]},
+    "Juan Pablo II": {"espn_id": "22534", "city": "Chongoyape", "stadium": "Estadio Complejo Juan Pablo II", "altitude_m": 210, "tier": "Costa", "source_precision": "city_approx_msnm", "aliases": ["juan pablo ii", "juan pablo ii college"]},
+    "Deportivo Moquegua": {"espn_id": "131654", "city": "Moquegua", "stadium": "Estadio 25 de Noviembre", "altitude_m": 1410, "tier": "Media-Baja", "source_precision": "city_approx_msnm", "aliases": ["deportivo moquegua", "moquegua", "cd moquegua"]},
+    "Melgar": {"espn_id": "7312", "city": "Arequipa", "stadium": "Estadio Monumental de la UNSA", "altitude_m": 2335, "tier": "Altura Media", "source_precision": "city_approx_msnm", "aliases": ["melgar", "fbc melgar"]},
+    "Comerciantes Unidos": {"espn_id": "18153", "city": "Cutervo", "stadium": "Estadio Juan Maldonado Gamarra", "altitude_m": 2637, "tier": "Altura Media", "source_precision": "city_approx_msnm", "aliases": ["comerciantes unidos", "comer unid"]},
+    "UTC": {"espn_id": "10122", "city": "Cajamarca", "stadium": "Estadio Germán Contreras / Cajamarca", "altitude_m": 2720, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["utc", "utc cajamarca", "universidad tecnica de cajamarca"]},
+    "FC Cajamarca": {"espn_id": "131655", "city": "Cajamarca", "stadium": "Estadio Héroes de San Ramón", "altitude_m": 2720, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["fc cajamarca", "cajamarca"]},
+    "Los Chankas": {"espn_id": "22168", "city": "Andahuaylas", "stadium": "Estadio Los Chankas", "altitude_m": 2926, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["los chankas", "los chankas cyc", "chankas"]},
+    "ADT": {"espn_id": "21314", "city": "Tarma", "stadium": "Estadio Unión Tarma", "altitude_m": 3053, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["adt", "adt tarma", "asociacion deportiva tarma"]},
+    "Sport Huancayo": {"espn_id": "10318", "city": "Huancayo", "stadium": "Estadio Huancayo", "altitude_m": 3259, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["sport huancayo", "huancayo"]},
+    "Cienciano del Cusco": {"espn_id": "3372", "city": "Cusco", "stadium": "Estadio Inca Garcilaso de la Vega", "altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["cienciano", "cienciano del cusco"]},
+    "Cusco FC": {"espn_id": "11995", "city": "Cusco", "stadium": "Estadio Inca Garcilaso de la Vega", "altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["cusco", "cusco fc"]},
+    "Deportivo Garcilaso": {"espn_id": "21819", "city": "Cusco", "stadium": "Estadio Inca Garcilaso de la Vega", "altitude_m": 3399, "tier": "Altura Alta", "source_precision": "city_approx_msnm", "aliases": ["deportivo garcilaso", "garcilaso"]}
+  }
+}
