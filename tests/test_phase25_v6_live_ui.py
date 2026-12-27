@@ -64,7 +64,7 @@ def _assert_clean_render(at: AppTest) -> None:
 
 
 def test_v6_version_nav_15_i18n_symmetry_and_ast_triple_parity() -> None:
-    assert ASSET_CACHE_VERSION in {"v6.0.0", "v7.0.1", "v7.2.0"}
+    assert ASSET_CACHE_VERSION in {"v6.0.0", "v7.0.1", "v7.2.0", "v7.4.0", "v7.4.1"}
     assert len(NAV_SECTIONS) == 14
 
     es_cat = load_i18n_catalog("es")
@@ -159,7 +159,7 @@ def test_v6_cloud_clean_subprocess_boot_no_pythonpath() -> None:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'app'); import streamlit_app; "
-            "assert streamlit_app.ASSET_CACHE_VERSION in {'v6.0.0', 'v7.0.1', 'v7.2.0'}; "
+            "assert streamlit_app.ASSET_CACHE_VERSION in {'v6.0.0', 'v7.0.1', 'v7.2.0', 'v7.4.0', 'v7.4.1'}; "
             "assert len(streamlit_app.NAV_SECTIONS) == 14",
         ],
         cwd=str(PROJECT_ROOT),

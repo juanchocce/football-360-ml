@@ -31,7 +31,7 @@ def _assert_no_escaped_html_blocks(at: AppTest) -> None:
 
 
 def test_phase12_cache_version_ast_parity_and_hygiene() -> None:
-    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0", "v5.0.0", "v6.0.0", "v7.0.1", "v7.2.0"}
+    assert ASSET_CACHE_VERSION in {"v3.0.0", "v4.0.0", "v5.0.0", "v6.0.0", "v7.0.1", "v7.2.0", "v7.4.0", "v7.4.1"}
     assert len(NAV_SECTIONS) >= 12
 
     plotly_calls = 0
@@ -128,10 +128,11 @@ def test_phase12_interactive_controls_views_6_7_10_11_12() -> None:
         _assert_no_escaped_html_blocks(at)
     assert "Lamine Yamal" in str(at.session_state["fit_player_sel"])
 
-    # View 5 (v7.0): GOAT Laboratory filters
+    # View 5 (v7.0+): GOAT Laboratory filters (grouped competition categories as of v7.4.1)
     at.sidebar.radio(key="sidebar_nav_radio").set_value(NAV_SECTIONS[4]).run()
     _assert_no_escaped_html_blocks(at)
-    at.selectbox(key="goat_comp_sel").set_value("UEFA Champions League").run()
+    ucl_opt = next(o for o in at.selectbox(key="goat_comp_sel").options if "UEFA Champions League" in o)
+    at.selectbox(key="goat_comp_sel").set_value(ucl_opt).run()
     _assert_no_escaped_html_blocks(at)
     at.multiselect(key="goat_players_ms").set_value(["Cristiano Ronaldo", "Lionel Messi"]).run()
     _assert_no_escaped_html_blocks(at)

@@ -227,5 +227,18 @@
     "lineup_predicted": "Probable",
     "lineup_unavailable": "Por confirmar",
     "no_fixtures_league": "No hay partidos programados para este filtro en los próximos 7 días."
+  },
+  "v74": {
+    "v2_tab_roledrift": "🔄 Evolución de Rol (2014–2025)",
+    "v2_tab_penalties": "🎯 Penales y Presión (Beta-Binomial)",
+    "v3_churn_kicker": "ESTABILIDAD DE PLANTILLA Y CAMBIOS DE DT (2005–2025)",
+    "v5_pen_title": "Penales de Alta Presión (In-Play vs. Tandas KO · Beta-Binomial)",
+    "v10_tab_peru": "🇵🇪 Liga 1 Perú (2026)",
+    "v10_neutral_chk": "🏟️ Sede Neutral (Simétrico A↔B)",
+    "v10_tornado_kicker": "SENSIBILIDAD WHAT-IF ±15% (TORNADO)",
+    "v14_lab_expander": "🧪 Laboratorio v7.3 — Gating Walk-Forward (5 experimentos archivados)",
+    "v3_tab_club": "🏟️ Radiografía de Club, Dinastías y XI Churn",
+    "v3_tab_leagues39": "🌍 Explorador Histórico de Ligas y Tablas (39 Ligas)",
+    "v5_club_scope_note": "Alcance: solo clubes oficiales (goles de selecciones nacionales no incluidos en esta versión)."
   }
 }

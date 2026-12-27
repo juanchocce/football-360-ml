@@ -1,0 +1,90 @@
+name: Daily Live Football Sync
+
+on:
+  schedule:
+    # 06:00 AM Lima (UTC-5) = 11:00 UTC daily
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+    inputs:
+      days_ahead:
+        description: "Upcoming fixture horizon (days)"
+        required: false
+        default: "7"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-live-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-delta-parquets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run incremental multi-API live sync (clean-runner safe)
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          BZZOIRO_API_TOKEN: ${{ secrets.BZZOIRO_API_TOKEN }}
+          DAYS_AHEAD: ${{ github.event.inputs.days_ahead || '7' }}
+        run: |
+          if [ -z "$PITCHAPI_API_KEY" ] && [ -z "$BZZOIRO_API_TOKEN" ]; then
+            echo "::warning::Both PITCHAPI_API_KEY and BZZOIRO_API_TOKEN are unset; running public-feed fallback only (Football-Data/ESPN/ClubElo)."
+          fi
+          python -m src.ingestion.sync_daily_live --days-ahead "$DAYS_AHEAD" --force
+          python -m src.models.predict_upcoming_ranked
+          python -m src.analytics.build_active_stars_tracker
+
+      - name: Sync Liga 1 Peru 2026 (only when Bzzoiro token is configured)
+        env:
+          BZZOIRO_API_TOKEN: ${{ secrets.BZZOIRO_API_TOKEN }}
+        run: |
+          if [ -n "$BZZOIRO_API_TOKEN" ]; then
+            python -m src.ingestion.build_peru_liga1 || echo "::warning::Liga 1 Peru sync skipped due to transient API error."
+          else
+            echo "::notice::BZZOIRO_API_TOKEN not set; skipping Liga 1 Peru sync."
+          fi
+
+      - name: Enforce < 50 MB per-file budget in data/processed/
+        run: |
+          python -c "import pathlib, sys; files=list(pathlib.Path('data/processed').glob('*.parquet')); bad=[(f.name, round(f.stat().st_size/1048576, 2)) for f in files if f.stat().st_size >= 50*1024*1024]; print('Checked', len(files), 'parquets; violations:', bad); sys.exit(1 if bad else 0)"
+
+      - name: Commit & push changed delta Parquets only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/processed/live_recent_results_2627.parquet \
+                  data/processed/live_upcoming_fixtures.parquet \
+                  data/processed/live_upcoming_predictions.parquet \
+                  data/processed/live_stars_tracker_2627.parquet \
+                  data/processed/predictions_ledger.parquet \
+                  data/processed/team_elo_current.parquet \
+                  data/processed/peru_liga1_matches.parquet \
+                  data/processed/peru_liga1_standings.parquet \
+                  app/assets/live_sync_status.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "No live delta changes to commit."
+          else
+            git commit -m "chore(data): daily live sync [skip ci]"
+            git push
+          fi

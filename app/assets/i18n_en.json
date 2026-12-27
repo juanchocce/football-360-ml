@@ -227,5 +227,18 @@
     "lineup_predicted": "Predicted",
     "lineup_unavailable": "Pending",
     "no_fixtures_league": "No scheduled fixtures found for this filter in the next 7 days."
+  },
+  "v74": {
+    "v2_tab_roledrift": "🔄 Annual Role Drift (2014–2025)",
+    "v2_tab_penalties": "🎯 Penalties & Pressure (Beta-Binomial)",
+    "v3_churn_kicker": "SQUAD STABILITY (XI CHURN) & COACH CHANGES (2005–2025)",
+    "v5_pen_title": "High-Pressure Penalties (In-Play vs. Shootouts · Beta-Binomial)",
+    "v10_tab_peru": "🇵🇪 Liga 1 Peru (2026)",
+    "v10_neutral_chk": "🏟️ Neutral Venue (Symmetric A↔B)",
+    "v10_tornado_kicker": "WHAT-IF SENSITIVITY ±15% (TORNADO)",
+    "v14_lab_expander": "🧪 Lab v7.3 — Walk-Forward Gating (5 archived experiments)",
+    "v3_tab_club": "🏟️ Club X-Ray, Dynasties & XI Churn",
+    "v3_tab_leagues39": "🌍 Historical League & Standings Explorer (39 Leagues)",
+    "v5_club_scope_note": "Scope: official club competitions only (national-team goals are excluded in this version)."
   }
 }

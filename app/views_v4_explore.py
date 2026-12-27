@@ -26,7 +26,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.2.0"
+MODULE_VERSION = "v7.4.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -77,6 +77,13 @@ try:
     if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from app.views_v5_addons import (
+        load_league_standings_history_lazy,
+        load_penalties_pressure_lazy,
+        load_peru_liga1_lazy,
+        load_regime_churn_lazy,
+        load_role_drift_player_lazy,
+        match_club_regime_churn,
+        match_player_penalties_row,
         render_goat_universal_tiers_block,
         render_player_universal_2002_2026_block,
         tx,
@@ -87,6 +94,13 @@ except ImportError:
     if getattr(_v5_addons_mod, "MODULE_VERSION", None) != MODULE_VERSION:
         _v5_addons_mod = importlib.reload(_v5_addons_mod)
     from views_v5_addons import (
+        load_league_standings_history_lazy,
+        load_penalties_pressure_lazy,
+        load_peru_liga1_lazy,
+        load_regime_churn_lazy,
+        load_role_drift_player_lazy,
+        match_club_regime_churn,
+        match_player_penalties_row,
         render_goat_universal_tiers_block,
         render_player_universal_2002_2026_block,
         tx,
@@ -146,12 +160,274 @@ def _build_shot_surface_grid(shot_row: pd.Series) -> tuple[np.ndarray, np.ndarra
 
 
 # ---------------------------------------------------------------------------
+# Helper: V2 Lazy Role Drift (2014–2025) & Penalties Pressure (Beta-Binomial)
+# ---------------------------------------------------------------------------
+def _render_v2_roledrift_and_penalties(
+    pid1: int,
+    p1_name: str,
+    theme: dict[str, str],
+    cache_version: str,
+    lang: str = "es",
+) -> None:
+    """Strictly lazy on-demand Role Drift (2014–2025) and Beta-Binomial Penalties section for View 2."""
+    st.markdown("---")
+    t_rd, t_pen = st.tabs([tr("v74.v2_tab_roledrift", lang), tr("v74.v2_tab_penalties", lang)])
+
+    with t_rd:
+        rd_raw = load_role_drift_player_lazy(int(pid1), cache_version)
+        if rd_raw.empty:
+            st.info(
+                tx(
+                    f"Sin serie óptica anual (2014–2025) registrada para {p1_name}.",
+                    f"No annual Top-5 optical series (2014–2025) recorded for {p1_name}.",
+                    lang,
+                )
+            )
+        else:
+            min450_on = st.checkbox(
+                tx(
+                    "Filtrar temporadas con >= 450 min (evita ruido de debuts con pocos tiros)",
+                    "Filter seasons with >= 450 min (avoids low-volume debut noise)",
+                    lang,
+                ),
+                value=True,
+                key="v2_roledrift_min450",
+            )
+            low_min_cnt = int((rd_raw["minutes"] < 450).sum())
+            rd_df = rd_raw[rd_raw["minutes"] >= 450].copy() if min450_on else rd_raw.copy()
+            if rd_df.empty:
+                rd_df = rd_raw.copy()
+            rd_df["season_lbl"] = rd_df["season_start_year"].astype(int).astype(str) + "/" + (rd_df["season_start_year"].astype(int) + 1).astype(str).str[-2:]
+            max_opt_yr = int(rd_df["season_start_year"].max())
+            min_opt_yr = int(rd_df["season_start_year"].min())
+            range_note = (
+                tx(
+                    f"Cobertura óptica Top-5: {min_opt_yr}–{max_opt_yr} (sin imputación pre-2014; salida de Top-5 europeo no se extrapola).",
+                    f"Top-5 optical span: {min_opt_yr}–{max_opt_yr} (strict NaN pre-2014; non-Top-5 seasons are not extrapolated).",
+                    lang,
+                )
+                if max_opt_yr <= 2022
+                else tx(
+                    f"Cobertura óptica Top-5: {min_opt_yr}–{max_opt_yr} (descomposición ortogonal sin mezclar G+A crudos).",
+                    f"Top-5 optical span: {min_opt_yr}–{max_opt_yr} (orthogonal decomposition without mixing raw G+A).",
+                    lang,
+                )
+            )
+            if low_min_cnt > 0 and min450_on:
+                range_note += tx(f" · {low_min_cnt} temp. < 450 min oculta(s).", f" · {low_min_cnt} season(s) < 450 min hidden.", lang)
+
+            render_chart_header(
+                conclusion_title=tx(
+                    f"Evolución posicional (Role Drift) de {p1_name}: cuota de remate vs. progresión y presencia en área",
+                    f"Annual Role Drift of {p1_name}: finishing share vs. progression share & in-box shooting",
+                    lang,
+                ),
+                subtitle=range_note,
+                kicker=tx("EVOLUCIÓN DE ROL ANUAL (2014–2025 · ÓPTICO TOP-5)", "ANNUAL ROLE DRIFT (2014–2025 · TOP-5 OPTICAL)"),
+                theme=theme,
+            )
+
+            fig_rd = go.Figure()
+            fig_rd.add_trace(
+                go.Scatter(
+                    x=rd_df["season_lbl"],
+                    y=rd_df["finish_share"] * 100.0,
+                    mode="lines+markers",
+                    name=tx("Cuota Remate (npxG / [npxG+xA]) %", "Finish Share (npxG / [npxG+xA]) %", lang),
+                    line={"color": theme["primary"], "width": 2.8},
+                    marker={"size": 8},
+                )
+            )
+            fig_rd.add_trace(
+                go.Scatter(
+                    x=rd_df["season_lbl"],
+                    y=rd_df["progression_share"] * 100.0,
+                    mode="lines+markers",
+                    name=tx("Cuota Progresión (xGBuildup / xGChain) %", "Progression Share (xGBuildup / xGChain) %", lang),
+                    line={"color": theme["away"], "width": 2.4},
+                    marker={"size": 7},
+                )
+            )
+            fig_rd.add_trace(
+                go.Scatter(
+                    x=rd_df["season_lbl"],
+                    y=rd_df["pct_shots_in_box"] * 100.0,
+                    mode="lines+markers",
+                    name=tx("% Tiros dentro del Área", "% Shots Inside Box", lang),
+                    line={"color": theme["model"], "width": 2.2, "dash": "dot"},
+                    marker={"size": 7},
+                )
+            )
+            fig_rd.add_trace(
+                go.Scatter(
+                    x=rd_df["season_lbl"],
+                    y=rd_df["avg_shot_dist_m"],
+                    mode="lines+markers",
+                    name=tx("Distancia Media Tiro (m)", "Avg Shot Distance (m)", lang),
+                    line={"color": theme["accent"], "width": 2.0, "dash": "dash"},
+                    marker={"size": 6},
+                    yaxis="y2",
+                )
+            )
+            fig_rd.update_xaxes(title_text=tx("Temporada", "Season", lang))
+            fig_rd.update_yaxes(title_text=tx("Proporción (%)", "Share (%)", lang), range=[0, 105])
+            fig_rd.update_layout(
+                yaxis2={
+                    "title": {"text": tx("Distancia Tiro (m)", "Shot Dist. (m)", lang)},
+                    "overlaying": "y",
+                    "side": "right",
+                    "showgrid": False,
+                    "range": [5, 30],
+                }
+            )
+            apply_stadium_plotly_layout(fig_rd, theme, height=370)
+            st.plotly_chart(fig_rd, width="stretch", theme=None, config=PLOTLY_CONFIG)
+
+            f_first = float(rd_df["finish_share"].iloc[0]) * 100.0
+            f_last = float(rd_df["finish_share"].iloc[-1]) * 100.0
+            d_first = float(rd_df["avg_shot_dist_m"].iloc[0]) if pd.notna(rd_df["avg_shot_dist_m"].iloc[0]) else float("nan")
+            d_last = float(rd_df["avg_shot_dist_m"].iloc[-1]) if pd.notna(rd_df["avg_shot_dist_m"].iloc[-1]) else float("nan")
+            dist_txt = f"{d_first:.1f}m → {d_last:.1f}m" if (np.isfinite(d_first) and np.isfinite(d_last)) else "—"
+            render_chart_guide(
+                why_chart=tx(
+                    "Separar la cuota de remate (npxG) de la cuota de progresión (xGBuildup) revela cambios reales de rol táctico sin mezclar G+A crudos.",
+                    "Separating finishing share (npxG) from progression share (xGBuildup) reveals genuine tactical role evolution without mixing raw G+A.",
+                    lang,
+                ),
+                what_it_does=tx(
+                    "Traza año a año el peso del remate, la construcción y el % de disparos en el área (eje izquierdo) junto a la distancia media de tiro en metros (eje derecho).",
+                    "Plots annual finishing share, buildup share, and inside-box shot % (left axis) alongside average shot distance in meters (right axis).",
+                    lang,
+                ),
+                key_finding=tx(
+                    f"De {rd_df['season_lbl'].iloc[0]} a {rd_df['season_lbl'].iloc[-1]}, {p1_name} pasó de {f_first:.1f}% a {f_last:.1f}% en cuota de remate (distancia media: {dist_txt}).",
+                    f"From {rd_df['season_lbl'].iloc[0]} to {rd_df['season_lbl'].iloc[-1]}, {p1_name} shifted from {f_first:.1f}% to {f_last:.1f}% finishing share (avg shot distance: {dist_txt}).",
+                    lang,
+                ),
+                theme=theme,
+                lang=lang,
+            )
+
+    with t_pen:
+        pen_df = load_penalties_pressure_lazy(cache_version)
+        prow = match_player_penalties_row(pen_df, int(pid1), p1_name)
+        in_att = int(prow.get("in_play_attempts") or 0) if prow else 0
+        so_att = int(prow.get("shootout_attempts") or 0) if prow else 0
+        if prow is None or (in_att + so_att) == 0:
+            st.info(
+                tx(
+                    f"Sin muestra suficiente de penales registrados (In-Play o Shootout) para {p1_name}.",
+                    f"Insufficient sample of recorded penalties (In-Play or Shootout) for {p1_name}.",
+                    lang,
+                )
+            )
+        else:
+            in_sc = int(prow.get("in_play_scored") or 0)
+            hp_att = int(prow.get("hp_inplay_attempts") or 0)
+            hp_sc = int(prow.get("hp_inplay_scored") or 0)
+            so_sc = int(prow.get("shootout_scored") or 0)
+            tot_hp_att = int(prow.get("high_pressure_total_attempts") or 0)
+            tot_hp_sc = int(prow.get("high_pressure_total_scored") or 0)
+
+            def _fmt_pct(v: Any) -> float:
+                fv = _safe_float(v, float("nan"))
+                return fv * 100.0 if np.isfinite(fv) else float("nan")
+
+            in_ci_lo = _fmt_pct(prow.get("in_play_ci90_lo"))
+            in_ci_hi = _fmt_pct(prow.get("in_play_ci90_hi"))
+            ci_str = f"[{in_ci_lo:.1f}% – {in_ci_hi:.1f}%]" if (np.isfinite(in_ci_lo) and np.isfinite(in_ci_hi) and in_att > 0) else "—"
+
+            pen_rows = [
+                {
+                    tx("Contexto (Separado de npG/npxG)", "Context (Separated from npG/npxG)", lang): tx("In-Play (Tiempo Reglamentario)", "In-Play (Regulation)", lang),
+                    tx("Anotados / Intentos", "Scored / Attempts", lang): f"{in_sc} / {in_att}",
+                    tx("Tasa Cruda (%)", "Raw Rate (%)", lang): _fmt_pct(prow.get("in_play_raw_conv")) if in_att > 0 else float("nan"),
+                    tx("Empirical-Bayes (%)", "Empirical-Bayes (%)", lang): _fmt_pct(prow.get("in_play_bayes_conv")) if in_att > 0 else float("nan"),
+                    "IC 90%": ci_str,
+                    tx("Atajados / Fallados", "Saved / Missed", lang): f"{int(prow.get('in_play_saved') or 0)} / {int(prow.get('in_play_missed') or 0) + int(prow.get('in_play_post') or 0)}",
+                },
+                {
+                    tx("Contexto (Separado de npG/npxG)", "Context (Separated from npG/npxG)", lang): tx("Alta Presión In-Play (min ≥ 75 y |dif| ≤ 1)", "High-Pressure In-Play (min ≥ 75 & |diff| ≤ 1)", lang),
+                    tx("Anotados / Intentos", "Scored / Attempts", lang): f"{hp_sc} / {hp_att}",
+                    tx("Tasa Cruda (%)", "Raw Rate (%)", lang): _fmt_pct(prow.get("hp_inplay_raw_conv")) if hp_att > 0 else float("nan"),
+                    tx("Empirical-Bayes (%)", "Empirical-Bayes (%)", lang): _fmt_pct(prow.get("hp_inplay_bayes_conv")) if hp_att > 0 else float("nan"),
+                    "IC 90%": "—",
+                    tx("Atajados / Fallados", "Saved / Missed", lang): "—",
+                },
+                {
+                    tx("Contexto (Separado de npG/npxG)", "Context (Separated from npG/npxG)", lang): tx("Shootout (Tandas KO)", "Shootout (KO Shootouts)", lang),
+                    tx("Anotados / Intentos", "Scored / Attempts", lang): f"{so_sc} / {so_att}",
+                    tx("Tasa Cruda (%)", "Raw Rate (%)", lang): _fmt_pct(prow.get("shootout_raw_conv")) if so_att > 0 else float("nan"),
+                    tx("Empirical-Bayes (%)", "Empirical-Bayes (%)", lang): _fmt_pct(prow.get("shootout_bayes_conv")) if so_att > 0 else float("nan"),
+                    "IC 90%": "—",
+                    tx("Atajados / Fallados", "Saved / Missed", lang): f"{int(prow.get('shootout_saved') or 0)} / {int(prow.get('shootout_missed') or 0)}",
+                },
+                {
+                    tx("Contexto (Separado de npG/npxG)", "Context (Separated from npG/npxG)", lang): tx("Alta Presión Combinada (In-Play AP + KO)", "Combined High-Pressure (HP In-Play + KO)", lang),
+                    tx("Anotados / Intentos", "Scored / Attempts", lang): f"{tot_hp_sc} / {tot_hp_att}",
+                    tx("Tasa Cruda (%)", "Raw Rate (%)", lang): (tot_hp_sc / tot_hp_att * 100.0) if tot_hp_att > 0 else float("nan"),
+                    tx("Empirical-Bayes (%)", "Empirical-Bayes (%)", lang): _fmt_pct(prow.get("high_pressure_total_bayes_conv")) if tot_hp_att > 0 else float("nan"),
+                    "IC 90%": "—",
+                    tx("Atajados / Fallados", "Saved / Missed", lang): "—",
+                },
+            ]
+            render_centered_table(
+                pd.DataFrame(pen_rows),
+                max_chars=44,
+                download_filename=f"penalties_pressure_{int(pid1)}.csv",
+                download_key=f"dl_v2_pen_{int(pid1)}",
+                theme=theme,
+                lang=lang,
+            )
+            render_table_legend(
+                [
+                    ("Empirical-Bayes (%)", tx("Encogimiento Beta-Binomial con prior empírico p0 = 81.0% (In-Play) y p0 = 74.1% (Shootout), tope conservador M = 120 (MoM sin tope: 440.1 / 238.9, reflejando baja varianza real entre ejecutores).", "Beta-Binomial shrinkage with empirical priors p0 = 81.0% (In-Play) and p0 = 74.1% (Shootout), conservative cap M = 120 (uncapped MoM: 440.1 / 238.9 reflecting tight true between-player variance).", lang)),
+                    (tx("Separación estricta", "Strict Separation", lang), tx("Los penales (deduplicados Understat + xgtables 2014–2025) y las tandas KO nunca se mezclan con npG ni npxG.", "Deduplicated In-Play penalties (Understat + xgtables 2014–2025) and KO shootouts are never mixed with npG or npxG.", lang)),
+                ],
+                theme=theme,
+                lang=lang,
+            )
+
+
+def _share_to_pct_scalar(val: Any) -> float:
+    """Normalize a share value stored either as [0, 1] proportion or [0, 100] percentage into [0, 100]."""
+    fv = _safe_float(val, float("nan"))
+    if not np.isfinite(fv):
+        return float("nan")
+    return fv * 100.0 if fv <= 1.0 else fv
+
+
+def _share_to_pct_series(s: pd.Series) -> pd.Series:
+    num = pd.to_numeric(s, errors="coerce")
+    valid = num.dropna()
+    if valid.empty:
+        return num
+    return num * 100.0 if float(valid.max()) <= 1.0 else num
+
+
+def _classify_goat_comp_category(comp_name: Any) -> str:
+    """Map raw club competition names into cross-era comparable categories."""
+    c = str(comp_name or "").strip().lower()
+    if "champions league" in c and "afc" not in c and "concacaf" not in c:
+        return "UEFA Champions League (Total)"
+    if any(tok in c for tok in ("europa league", "uefa cup", "uefa-cup", "conference")):
+        return "Europa / Conference League"
+    if any(tok in c for tok in ("supercup", "super cup", "supercopa", "supercoppa", "trophée", "trophee", "superpuchar", "recopa", "club world cup")):
+        return "Supercopas y Mundial de Clubes"
+    if any(tok in c for tok in ("libertadores", "sudamericana", "afc champions", "concacaf", "leagues cup")):
+        return "Otras Copas Continentales (Libertadores / AFC / CONCACAF)"
+    if any(tok in c for tok in ("copa", "cup", "pokal", "coupe", "taça", "taca")):
+        return "Copas Nacionales"
+    return "Liga Doméstica (Todas)"
+
+
+# ---------------------------------------------------------------------------
 # View 2: Perfil de Jugador y Comparador 1v1 (Default: Cristiano Ronaldo)
 # ---------------------------------------------------------------------------
 def render_view_player_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.2.0",
+    cache_version: str = "v7.4.1",
     lang: str = "es",
 ) -> None:
     ps = analytics["player_seasons"].copy()
@@ -248,6 +524,7 @@ def render_view_player_360(
             cache_version=cache_version,
             lang=lang,
         )
+        _render_v2_roledrift_and_penalties(int(pid1), p1_name, theme, cache_version, lang=lang)
         return
 
     radar_cols = ["radar_goles", "radar_asistencias", "radar_peligro_npxg", "radar_creatividad_xa", "radar_construccion", "radar_definicion"]
@@ -604,6 +881,8 @@ def render_view_player_360(
             lang=lang,
         )
 
+    _render_v2_roledrift_and_penalties(int(pid1), p1_name, theme, cache_version, lang=lang)
+
 
 # ---------------------------------------------------------------------------
 # View 3: Perfil de Club, Dinastías y Dependencia de Estrella (5/10/15/Hist)
@@ -611,6 +890,7 @@ def render_view_player_360(
 def render_view_club_360(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
+    cache_version: str = "v7.4.1",
     lang: str = "es",
 ) -> None:
     cs = analytics["club_seasons"].copy()
@@ -626,229 +906,528 @@ def render_view_club_360(
         title=tr("v3.hero_title", lang),
         subtitle=tr("v3.hero_sub", lang),
         badges=[
-            tx("1,323 Clubes · 16,984 Temporadas", "1,323 Clubs · 16,984 Seasons", lang),
+            tx("1,323 Clubes · 39 Ligas Históricas", "1,323 Clubs · 39 Historical Leagues", lang),
             tx("Ventanas 5 / 10 / 15 años / Histórico", "5 / 10 / 15-Year / All-Time Windows", lang),
-            tx("Dependencia de Estrella vs. Colectivo (Gini/HHI)", "Star Dependency vs. Collective (Gini/HHI)", lang),
+            tx("Dependencia de Estrella (Gini) + XI Churn", "Star Dependency (Gini) + XI Churn", lang),
         ],
         theme=theme,
     )
 
-    if "club_a_label" not in st.session_state:
-        st.session_state["club_a_label"] = _find_label(club_labels, "Real Madrid", 0)
-    if "club_b_label" not in st.session_state:
-        st.session_state["club_b_label"] = _find_label(club_labels, "Barcelona", 1)
-    if "club_view_mode" not in st.session_state:
-        st.session_state["club_view_mode"] = "🏟️ Radiografía de Club"
-    if "club_metric_sel" not in st.session_state:
-        st.session_state["club_metric_sel"] = "Rating Elo (Pico de Temporada)"
-
-    b1, b2, b3 = st.columns(3)
-    with b1:
-        if st.button("🇪🇸 Real Madrid vs. Barcelona", key="btn_club_1", width="stretch"):
-            st.session_state["club_view_mode"] = "⚔️ Clásico 1 vs 1"
-            st.session_state["club_a_label"] = _find_label(club_labels, "Real Madrid", 0)
-            st.session_state["club_b_label"] = _find_label(club_labels, "Barcelona", 1)
-    with b2:
-        if st.button("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Man City vs. Liverpool", key="btn_club_2", width="stretch"):
-            st.session_state["club_view_mode"] = "⚔️ Clásico 1 vs 1"
-            st.session_state["club_a_label"] = _find_label(club_labels, "Manchester City", 0)
-            st.session_state["club_b_label"] = _find_label(club_labels, "Liverpool", 1)
-    with b3:
-        if st.button("🇦🇷 Boca Juniors vs. River Plate", key="btn_club_3", width="stretch"):
-            st.session_state["club_view_mode"] = "⚔️ Clásico 1 vs 1"
-            st.session_state["club_a_label"] = _find_label(club_labels, "Boca Juniors", 0)
-            st.session_state["club_b_label"] = _find_label(club_labels, "River Plate", 1)
-
-    c1, c2, c3, c4, c5 = st.columns([1.0, 1.15, 1.15, 1.0, 0.9])
-    with c1:
-        cmode = st.radio(tx("Modo Club", "Club Mode", lang), ["🏟️ Radiografía de Club", "⚔️ Clásico 1 vs 1"], horizontal=True, key="club_view_mode")
-    with c2:
-        ca_lbl = st.selectbox(tx("Club Principal", "Primary Club", lang), club_labels, key="club_a_label")
-    with c3:
-        cb_lbl = st.selectbox(tx("Club Rival (1v1)", "Rival Club (1v1)", lang), club_labels, key="club_b_label")
-    with c4:
-        metric_sel = st.selectbox(tx("Métrica Histórica", "Historical Metric", lang), ["Rating Elo (Pico de Temporada)", "Puntos por Partido (PPG)"], key="club_metric_sel")
-    with c5:
-        win_sel = st.selectbox(tx("Ventana Temporal", "Time Window", lang), ["Histórico", "15 años", "10 años", "5 años"], key="club_window_sel")
-
-    win_cutoffs = {"5 años": 2021, "10 años": 2016, "15 años": 2011, "Histórico": 1990}
-    min_yr = win_cutoffs[win_sel]
-
-    tid_a = lbl_to_tid[ca_lbl]
-    ca_c = cc_sorted[cc_sorted["team_id"] == tid_a].iloc[0]
-    ca_s_full = cs[cs["team_id"] == tid_a].sort_values("season_start_year")
-    ca_s = ca_s_full[ca_s_full["season_start_year"] >= min_yr].copy()
-    if ca_s.empty:
-        ca_s = ca_s_full.copy()
-    ca_tac = ca_s_full[ca_s_full["cluster_id"].notna()]
-    style_a = str(ca_tac["cluster_label"].iloc[-1]) if len(ca_tac) > 0 else tx("Histórico (sin xG)", "Historical (no xG)", lang)
-
-    dep_club = dep_all[dep_all["team_id"] == tid_a].sort_values("season_start_year") if not dep_all.empty else pd.DataFrame()
-    dep_win = dep_club[dep_club["season_start_year"] >= min_yr].copy() if not dep_club.empty else pd.DataFrame()
-    if dep_win.empty and not dep_club.empty:
-        dep_win = dep_club.copy()
-    latest_dep = dep_win.iloc[-1] if not dep_win.empty else None
-
-    k1, k2, k3, k4 = st.columns(4)
-    with k1:
-        render_kpi_card(f"Elo Pico · {ca_c['team_name']}", f"{float(ca_s['elo_season_peak'].max()):.0f}", f"{win_sel} · {len(ca_s)} {tx('temp.', 'seasons', lang)}", "home", theme=theme)
-    with k2:
-        render_kpi_card(tx("Estilo Táctico Reciente", "Latest Tactical Style", lang), style_a, f"Prime: {int(ca_s['is_prime_dynasty'].sum())} {tx('campañas', 'seasons', lang)}", "primary", theme=theme)
-    with k3:
-        render_kpi_card(tx("PPG Promedio Ventana", "Window Avg PPG", lang), f"{float(ca_s['ppg'].mean()):.2f}", f"{tx('Títulos/1°', 'Titles/1st', lang)}: {int(ca_c['titles_or_first_place_count'])}", "model", theme=theme)
-    with k4:
-        dep_val = f"{float(latest_dep['top1_ga_share'])*100:.1f}%" if latest_dep is not None else "—"
-        dep_lbl = str(latest_dep["dependency_label"]) if latest_dep is not None else tx("Sin cobertura plantel", "No squad coverage", lang)
-        render_kpi_card(tx("Cuota Estrella Top-1 (G+A)", "Top-1 Star Share (G+A)", lang), dep_val, dep_lbl, "away", theme=theme)
-
-    # Chart 1: Elo / PPG Timeline with Prime Dynasty Stars (100% Full Width)
-    ycol = "elo_season_peak" if "Elo" in metric_sel else "ppg"
-    is_classic = cmode == "⚔️ Clásico 1 vs 1"
-    title_str = (
-        f"{tx('Clásico Histórico', 'Historical Classic', lang)} ({win_sel}): {ca_c['team_name']} vs. {cc_sorted[cc_sorted['team_id']==lbl_to_tid[cb_lbl]].iloc[0]['team_name']}"
-        if is_classic
-        else f"{tx('Evolución de', 'Trajectory of', lang)} {ca_c['team_name']} ({win_sel}) {tx('con temporadas Prime', 'with Prime Dynasty seasons', lang)}"
-    )
-    render_chart_header(
-        conclusion_title=title_str,
-        subtitle=tx("Las estrellas doradas destacan temporadas de dominio histórico (Prime Dynasty).", "Gold stars highlight Prime Dynasty seasons.", lang),
-        kicker=tx("DINASTÍAS DE CLUBES", "CLUB DYNASTIES"),
-        theme=theme,
-    )
-    fig_c = go.Figure()
-    fig_c.add_trace(go.Scatter(x=ca_s["season_label"], y=ca_s[ycol], mode="lines+markers", name=str(ca_c["team_name"]), line={"color": theme["home"], "width": 2.6}, marker={"size": 7}))
-    prime_a = ca_s[ca_s["is_prime_dynasty"]]
-    if len(prime_a) > 0:
-        fig_c.add_trace(go.Scatter(x=prime_a["season_label"], y=prime_a[ycol], mode="markers", name=f"Prime {ca_c['team_name']}", marker={"size": 12, "symbol": "star", "color": theme["model"]}))
-    if is_classic:
-        tid_b = lbl_to_tid[cb_lbl]
-        cb_c = cc_sorted[cc_sorted["team_id"] == tid_b].iloc[0]
-        cb_s = cs[(cs["team_id"] == tid_b) & (cs["season_start_year"] >= min_yr)].sort_values("season_start_year")
-        fig_c.add_trace(go.Scatter(x=cb_s["season_label"], y=cb_s[ycol], mode="lines+markers", name=str(cb_c["team_name"]), line={"color": theme["away"], "width": 2.6}, marker={"size": 7}))
-    fig_c.update_xaxes(title_text=tx("Temporada", "Season", lang))
-    fig_c.update_yaxes(title_text=metric_sel)
-    apply_stadium_plotly_layout(fig_c, theme, height=380)
-    st.plotly_chart(fig_c, width="stretch", theme=None, config=PLOTLY_CONFIG)
-    render_chart_guide(
-        why_chart=tx("Ver la trayectoria filtrada por ventana (5, 10, 15 años o histórico) distingue ciclos recientes de legado histórico.", "Viewing the curve across 5-, 10-, 15-year or all-time windows separates recent eras from historical legacy.", lang),
-        what_it_does=tx("Grafica Elo pico o PPG por campaña; las estrellas doradas señalan temporadas campeonas o en el percentil superior de su historia.", "Plots peak Elo or PPG by season; gold stars flag title or top-percentile campaigns.", lang),
-        key_finding=tx(f"{ca_c['team_name']} suma {_safe_int(ca_s['is_prime_dynasty'].sum())} campañas Prime en la ventana {win_sel} con media de {_safe_float(ca_s['ppg'].mean()):.2f} PPG.", f"{ca_c['team_name']} posts {_safe_int(ca_s['is_prime_dynasty'].sum())} Prime seasons in the {win_sel} window averaging {_safe_float(ca_s['ppg'].mean()):.2f} PPG.", lang),
-        theme=theme,
-        lang=lang,
-        simple_md=tx(
-            "Cambia la **Ventana Temporal** (`5 / 10 / 15 años / Histórico`) para ver si el club vive una etapa ganadora hoy o depende de su pasado. Abajo verás si sus goles dependen de una sola estrella o de todo el equipo.",
-            "Switch the **Time Window** (`5 / 10 / 15 yrs / All-Time`) to separate current form from historical legacy. Below, see whether goals rely on a single superstar or collective play.",
-            lang,
-        ),
-        tech_md=tx(
-            "Una campaña es Prime cuando finaliza 1° o supera simultáneamente el percentil 70 propio y el percentil 80 de liga. El bloque inferior calcula `Gini` y `HHI` sobre la distribución de `G+A` del plantel.",
-            "A season is Prime when finishing 1st or beating both club P70 and league P80. The panel below computes `Gini` and `HHI` across squad `G+A` shares.",
-            lang,
-        ),
-    )
-
-    # Chart 2 (NEW v7.0, replaces duplicate UMAP): Star Dependency vs. Collective Team (100% Full Width)
-    render_chart_header(
-        conclusion_title=tx(f"Dependencia de Estrella vs. Juego Colectivo en {ca_c['team_name']} ({win_sel})", f"Star Dependency vs. Collective Team Play — {ca_c['team_name']} ({win_sel})", lang),
-        subtitle=tx("Barras = % de Goles+Asistencias concentrados por el líder del plantel (Top-1) · Línea = Índice Gini de desigualdad ofensiva.", "Bars = % of squad G+A produced by the #1 player · Line = Offensive Gini concentration index.", lang),
-        kicker=tx("DEPENDENCIA DE ESTRELLA VS. EQUIPO COLECTIVO", "STAR DEPENDENCY VS. COLLECTIVE TEAM"),
-        theme=theme,
-    )
-    fig_dep = go.Figure()
-    if not dep_win.empty:
-        fig_dep.add_trace(
-            go.Bar(
-                x=dep_win["season_label"].astype(str),
-                y=dep_win["top1_ga_share"] * 100.0,
-                name=tx("Cuota Top-1 G+A (%)", "Top-1 G+A Share (%)", lang),
-                marker={"color": [theme["danger"] if _safe_float(v) >= 0.28 else (theme["model"] if _safe_float(v) >= 0.22 else theme["home"]) for v in dep_win["top1_ga_share"]]},
-                text=dep_win["top1_player"].astype(str).str.split().str[-1] + " (" + (dep_win["top1_ga_share"] * 100.0).round(1).astype(str) + "%)",
-                textposition="outside",
-                customdata=np.stack([dep_win["top1_player"].astype(str), dep_win["dependency_label"].astype(str), (dep_win["gini_ga"] * 100.0).round(1)], axis=-1),
-                hovertemplate="<b>%{x}</b> · %{customdata[0]}<br>Cuota Top-1: %{y:.1f}% · Gini: %{customdata[2]}%<br>%{customdata[1]}<extra></extra>",
-            )
-        )
-        fig_dep.add_trace(
-            go.Scatter(
-                x=dep_win["season_label"].astype(str),
-                y=dep_win["gini_ga"] * 100.0,
-                mode="lines+markers",
-                name=tx("Concentración Gini (%)", "Gini Concentration (%)", lang),
-                line={"color": theme["away"], "width": 2.4},
-                marker={"size": 7},
-            )
-        )
-        max_dep = dep_win.sort_values("top1_ga_share", ascending=False).iloc[0]
-        min_dep = dep_win.sort_values("top1_ga_share", ascending=True).iloc[0]
-        dep_find = tx(
-            f"Mayor dependencia: {max_dep['season_label']} ({max_dep['top1_player']}, {_safe_float(max_dep['top1_ga_share'])*100:.1f}% G+A, {max_dep['dependency_label']}). Versión más colectiva: {min_dep['season_label']} ({_safe_float(min_dep['top1_ga_share'])*100:.1f}%).",
-            f"Highest dependency: {max_dep['season_label']} ({max_dep['top1_player']}, {_safe_float(max_dep['top1_ga_share'])*100:.1f}% G+A). Most collective: {min_dep['season_label']} ({_safe_float(min_dep['top1_ga_share'])*100:.1f}%).",
-            lang,
-        )
-    else:
-        fig_dep.add_trace(go.Bar(x=[str(ca_c["team_name"])], y=[0.0], marker={"color": theme["benchmark"]}, name=tx("Sin datos de plantel", "No squad data", lang)))
-        dep_find = tx("Este club no cuenta con desglose completo de plantilla en el bloque 2012–2026.", "Full squad breakdown not available for this club in 2012–2026.", lang)
-    fig_dep.update_xaxes(title_text=tx("Temporada", "Season", lang))
-    fig_dep.update_yaxes(title_text="% (0–100)", range=[0, 100])
-    apply_stadium_plotly_layout(fig_dep, theme, height=390)
-    st.plotly_chart(fig_dep, width="stretch", theme=None, config=PLOTLY_CONFIG)
-    render_chart_guide(
-        why_chart=tx("Medir cuánto produce la estrella #1 frente al índice Gini muestra si un club gana por una súper figura o por un ataque coral.", "Pairing the #1 star share with the Gini index shows whether a club wins via one superstar or balanced collective output.", lang),
-        what_it_does=tx("Barras rojas (>=28%) señalan alta dependencia de estrella; barras verdes (<22%) reflejan bloque colectivo equilibrado.", "Red bars (>=28%) flag high star reliance; green bars (<22%) reflect balanced collective scoring.", lang),
-        key_finding=dep_find,
-        theme=theme,
-        lang=lang,
-        simple_md=tx(
-            "Por ejemplo, el **Barcelona 2011/12** o el **PSG 2021/22** concentraban altísima cuota ofensiva en sus súper estrellas, mientras el **Real Madrid 2016/17** o el **PSG 2024/25** repartieron goles entre muchos jugadores.",
-            "For instance, **Barcelona 2011/12** or **PSG 2021/22** concentrated huge shares in a single icon, whereas **Real Madrid 2016/17** or **PSG 2024/25** distributed goals across the squad.",
-            lang,
-        ),
-        tech_md=tx(
-            "Combina `top1_ga_share`, `top2_ga_share`, coeficiente de `Gini` y concentración `HHI` sobre todos los futbolistas con minutos en el plantel (`3,364` club-temporadas `2012–2026`).",
-            "Combines `top1_ga_share`, `top2_ga_share`, `Gini` coefficient and `HHI` across all squad contributors (`3,364` club-seasons `2012–2026`).",
-            lang,
-        ),
-    )
-
-    # Combined Club + Star Dependency Table
-    ca_show = ca_s.sort_values("season_start_year", ascending=False).head(15).copy()
-    if not dep_club.empty:
-        ca_show = ca_show.merge(
-            dep_club[["season_start_year", "top1_player", "top1_ga_share", "gini_ga", "dependency_label"]],
-            on="season_start_year",
-            how="left",
-        )
-    else:
-        ca_show["top1_player"] = "—"
-        ca_show["top1_ga_share"] = np.nan
-        ca_show["gini_ga"] = np.nan
-        ca_show["dependency_label"] = "—"
-
-    tbl_c = pd.DataFrame(
-        {
-            tx("Temporada", "Season", lang): ca_show["season_label"].astype(str),
-            "Pos": ca_show["rank"].astype(int),
-            "PPG": ca_show["ppg"],
-            "GF–GA": ca_show["gf"].astype(int).astype(str) + "–" + ca_show["ga"].astype(int).astype(str),
-            "xG–xGA": [f"{a:.1f}–{b:.1f}" if pd.notna(a) and pd.notna(b) else "—" for a, b in zip(ca_show["xg_for"], ca_show["xg_against"])],
-            "Elo Pico": ca_show["elo_season_peak"],
-            tx("Estilo", "Style", lang): ca_show["cluster_label"].astype(str),
-            tx("Estrella Top-1", "Top-1 Star", lang): ca_show["top1_player"].astype(object).fillna("—").astype(str),
-            tx("Cuota Top-1 (%)", "Top-1 Share (%)", lang): ca_show["top1_ga_share"] * 100.0,
-            "Gini": ca_show["gini_ga"],
-            tx("Tipo de Equipo", "Team Structure", lang): ca_show["dependency_label"].astype(object).fillna("—").astype(str),
-        }
-    )
-    render_centered_table(tbl_c, max_chars=36, download_filename=f"club_{tid_a}_v7.csv", download_key="dl_club_360", theme=theme, lang=lang)
-    render_table_legend(
+    tab_club_360, tab_leagues_39 = st.tabs(
         [
-            (tx("Cuota Top-1 (%)", "Top-1 Share (%)", lang), tx("Porcentaje de los Goles+Asistencias del club producidos por su jugador #1.", "Percentage of club G+A produced by its #1 scorer/creator.", lang)),
-            ("Gini", tx("Índice de concentración 0–1 (más alto = ataque concentrado en menos jugadores).", "0–1 concentration index (higher = attack concentrated in fewer players).", lang)),
-            ("xG–xGA", tx("Goles esperados a favor y en contra (en blanco antes de 2014).", "Expected goals for and against (blank prior to 2014).", lang)),
-        ],
-        theme=theme,
-        lang=lang,
+            tr("v74.v3_tab_club", lang),
+            tr("v74.v3_tab_leagues39", lang),
+        ]
     )
+
+    with tab_club_360:
+        if "club_a_label" not in st.session_state:
+            st.session_state["club_a_label"] = _find_label(club_labels, "Real Madrid", 0)
+        if "club_b_label" not in st.session_state:
+            st.session_state["club_b_label"] = _find_label(club_labels, "Barcelona", 1)
+        if "club_view_mode" not in st.session_state:
+            st.session_state["club_view_mode"] = "🏟️ Radiografía de Club"
+        if "club_metric_sel" not in st.session_state:
+            st.session_state["club_metric_sel"] = "Rating Elo (Pico de Temporada)"
+
+        b1, b2, b3 = st.columns(3)
+        with b1:
+            if st.button("🇪🇸 Real Madrid vs. Barcelona", key="btn_club_1", width="stretch"):
+                st.session_state["club_view_mode"] = "⚔️ Clásico 1 vs 1"
+                st.session_state["club_a_label"] = _find_label(club_labels, "Real Madrid", 0)
+                st.session_state["club_b_label"] = _find_label(club_labels, "Barcelona", 1)
+        with b2:
+            if st.button("🏴󠁧󠁢󠁥󠁮󠁧󠁿 Man City vs. Liverpool", key="btn_club_2", width="stretch"):
+                st.session_state["club_view_mode"] = "⚔️ Clásico 1 vs 1"
+                st.session_state["club_a_label"] = _find_label(club_labels, "Manchester City", 0)
+                st.session_state["club_b_label"] = _find_label(club_labels, "Liverpool", 1)
+        with b3:
+            if st.button("🇦🇷 Boca Juniors vs. River Plate", key="btn_club_3", width="stretch"):
+                st.session_state["club_view_mode"] = "⚔️ Clásico 1 vs 1"
+                st.session_state["club_a_label"] = _find_label(club_labels, "Boca Juniors", 0)
+                st.session_state["club_b_label"] = _find_label(club_labels, "River Plate", 1)
+
+        c1, c2, c3, c4, c5 = st.columns([1.0, 1.15, 1.15, 1.0, 0.9])
+        with c1:
+            cmode = st.radio(tx("Modo Club", "Club Mode", lang), ["🏟️ Radiografía de Club", "⚔️ Clásico 1 vs 1"], horizontal=True, key="club_view_mode")
+        with c2:
+            ca_lbl = st.selectbox(tx("Club Principal", "Primary Club", lang), club_labels, key="club_a_label")
+        with c3:
+            cb_lbl = st.selectbox(tx("Club Rival (1v1)", "Rival Club (1v1)", lang), club_labels, key="club_b_label")
+        with c4:
+            metric_sel = st.selectbox(tx("Métrica Histórica", "Historical Metric", lang), ["Rating Elo (Pico de Temporada)", "Puntos por Partido (PPG)"], key="club_metric_sel")
+        with c5:
+            win_sel = st.selectbox(tx("Ventana Temporal", "Time Window", lang), ["Histórico", "15 años", "10 años", "5 años"], key="club_window_sel")
+
+        win_cutoffs = {"5 años": 2021, "10 años": 2016, "15 años": 2011, "Histórico": 1990}
+        min_yr = win_cutoffs[win_sel]
+
+        tid_a = lbl_to_tid[ca_lbl]
+        ca_c = cc_sorted[cc_sorted["team_id"] == tid_a].iloc[0]
+        ca_s_full = cs[cs["team_id"] == tid_a].sort_values("season_start_year")
+        ca_s = ca_s_full[ca_s_full["season_start_year"] >= min_yr].copy()
+        if ca_s.empty:
+            ca_s = ca_s_full.copy()
+        ca_tac = ca_s_full[ca_s_full["cluster_id"].notna()]
+        style_a = str(ca_tac["cluster_label"].iloc[-1]) if len(ca_tac) > 0 else tx("Histórico (sin xG)", "Historical (no xG)", lang)
+
+        dep_club = dep_all[dep_all["team_id"] == tid_a].sort_values("season_start_year").copy() if not dep_all.empty else pd.DataFrame()
+        if not dep_club.empty:
+            dep_club["top1_ga_share_pct"] = _share_to_pct_series(dep_club["top1_ga_share"])
+        dep_win = dep_club[dep_club["season_start_year"] >= min_yr].copy() if not dep_club.empty else pd.DataFrame()
+        if dep_win.empty and not dep_club.empty:
+            dep_win = dep_club.copy()
+        latest_dep = dep_win.iloc[-1] if not dep_win.empty else None
+
+        k1, k2, k3, k4 = st.columns(4)
+        with k1:
+            render_kpi_card(f"Elo Pico · {ca_c['team_name']}", f"{float(ca_s['elo_season_peak'].max()):.0f}", f"{win_sel} · {len(ca_s)} {tx('temp.', 'seasons', lang)}", "home", theme=theme)
+        with k2:
+            render_kpi_card(tx("Estilo Táctico Reciente", "Latest Tactical Style", lang), style_a, f"Prime: {int(ca_s['is_prime_dynasty'].sum())} {tx('campañas', 'seasons', lang)}", "primary", theme=theme)
+        with k3:
+            render_kpi_card(tx("PPG Promedio Ventana", "Window Avg PPG", lang), f"{float(ca_s['ppg'].mean()):.2f}", f"{tx('Títulos/1°', 'Titles/1st', lang)}: {int(ca_c['titles_or_first_place_count'])}", "model", theme=theme)
+        with k4:
+            dep_val = f"{_share_to_pct_scalar(latest_dep['top1_ga_share']):.1f}%" if latest_dep is not None else "—"
+            dep_lbl = str(latest_dep["dependency_label"]) if latest_dep is not None else tx("Sin cobertura plantel", "No squad coverage", lang)
+            render_kpi_card(tx("Cuota Estrella Top-1 (G+A)", "Top-1 Star Share (G+A)", lang), dep_val, dep_lbl, "away", theme=theme)
+
+        # Chart 1: Elo / PPG Timeline with Prime Dynasty Stars (100% Full Width)
+        ycol = "elo_season_peak" if "Elo" in metric_sel else "ppg"
+        is_classic = cmode == "⚔️ Clásico 1 vs 1"
+        title_str = (
+            f"{tx('Clásico Histórico', 'Historical Classic', lang)} ({win_sel}): {ca_c['team_name']} vs. {cc_sorted[cc_sorted['team_id']==lbl_to_tid[cb_lbl]].iloc[0]['team_name']}"
+            if is_classic
+            else f"{tx('Evolución de', 'Trajectory of', lang)} {ca_c['team_name']} ({win_sel}) {tx('con temporadas Prime', 'with Prime Dynasty seasons', lang)}"
+        )
+        render_chart_header(
+            conclusion_title=title_str,
+            subtitle=tx("Las estrellas doradas destacan temporadas de dominio histórico (Prime Dynasty).", "Gold stars highlight Prime Dynasty seasons.", lang),
+            kicker=tx("DINASTÍAS DE CLUBES", "CLUB DYNASTIES"),
+            theme=theme,
+        )
+        fig_c = go.Figure()
+        fig_c.add_trace(go.Scatter(x=ca_s["season_label"], y=ca_s[ycol], mode="lines+markers", name=str(ca_c["team_name"]), line={"color": theme["home"], "width": 2.6}, marker={"size": 7}))
+        prime_a = ca_s[ca_s["is_prime_dynasty"]]
+        if len(prime_a) > 0:
+            fig_c.add_trace(go.Scatter(x=prime_a["season_label"], y=prime_a[ycol], mode="markers", name=f"Prime {ca_c['team_name']}", marker={"size": 12, "symbol": "star", "color": theme["model"]}))
+        if is_classic:
+            tid_b = lbl_to_tid[cb_lbl]
+            cb_c = cc_sorted[cc_sorted["team_id"] == tid_b].iloc[0]
+            cb_s = cs[(cs["team_id"] == tid_b) & (cs["season_start_year"] >= min_yr)].sort_values("season_start_year")
+            fig_c.add_trace(go.Scatter(x=cb_s["season_label"], y=cb_s[ycol], mode="lines+markers", name=str(cb_c["team_name"]), line={"color": theme["away"], "width": 2.6}, marker={"size": 7}))
+        fig_c.update_xaxes(title_text=tx("Temporada", "Season", lang))
+        fig_c.update_yaxes(title_text=metric_sel)
+        apply_stadium_plotly_layout(fig_c, theme, height=390)
+        st.plotly_chart(fig_c, width="stretch", theme=None, config=PLOTLY_CONFIG)
+        render_chart_guide(
+            why_chart=tx("Ver la trayectoria filtrada por ventana (5, 10, 15 años o histórico) distingue ciclos recientes de legado histórico.", "Viewing the curve across 5-, 10-, 15-year or all-time windows separates recent eras from historical legacy.", lang),
+            what_it_does=tx("Grafica Elo pico o PPG por campaña; las estrellas doradas señalan temporadas campeonas o en el percentil superior de su historia.", "Plots peak Elo or PPG by season; gold stars flag title or top-percentile campaigns.", lang),
+            key_finding=tx(f"{ca_c['team_name']} suma {_safe_int(ca_s['is_prime_dynasty'].sum())} campañas Prime en la ventana {win_sel} con media de {_safe_float(ca_s['ppg'].mean()):.2f} PPG.", f"{ca_c['team_name']} posts {_safe_int(ca_s['is_prime_dynasty'].sum())} Prime seasons in the {win_sel} window averaging {_safe_float(ca_s['ppg'].mean()):.2f} PPG.", lang),
+            theme=theme,
+            lang=lang,
+            simple_md=tx(
+                "Cambia la **Ventana Temporal** (`5 / 10 / 15 años / Histórico`) para ver si el club vive una etapa ganadora hoy o depende de su pasado. Abajo verás si sus goles dependen de una sola estrella o de todo el equipo.",
+                "Switch the **Time Window** (`5 / 10 / 15 yrs / All-Time`) to separate current form from historical legacy. Below, see whether goals rely on a single superstar or collective play.",
+                lang,
+            ),
+            tech_md=tx(
+                "Una campaña es Prime cuando finaliza 1° o supera simultáneamente el percentil 70 propio y el percentil 80 de liga. El bloque inferior calcula `Gini` y `HHI` sobre la distribución de `G+A` del plantel.",
+                "A season is Prime when finishing 1st or beating both club P70 and league P80. The panel below computes `Gini` and `HHI` across squad `G+A` shares.",
+                lang,
+            ),
+        )
+
+        # Chart 2: Star Dependency vs. Collective Team (100% Full Width — fixed 0–100% scale, no double *100!)
+        render_chart_header(
+            conclusion_title=tx(f"Dependencia de Estrella vs. Juego Colectivo en {ca_c['team_name']} ({win_sel})", f"Star Dependency vs. Collective Team Play — {ca_c['team_name']} ({win_sel})", lang),
+            subtitle=tx("Barras = % real de Goles+Asistencias concentrados por el líder del plantel (Top-1) · Línea = Índice Gini de desigualdad ofensiva.", "Bars = actual % of squad G+A produced by the #1 player · Line = Offensive Gini concentration index.", lang),
+            kicker=tx("DEPENDENCIA DE ESTRELLA VS. EQUIPO COLECTIVO", "STAR DEPENDENCY VS. COLLECTIVE TEAM"),
+            theme=theme,
+        )
+        fig_dep = go.Figure()
+        if not dep_win.empty:
+            share_pct_s = dep_win["top1_ga_share_pct"]
+            gini_pct_s = _share_to_pct_series(dep_win["gini_ga"])
+            fig_dep.add_trace(
+                go.Bar(
+                    x=dep_win["season_label"].astype(str),
+                    y=share_pct_s,
+                    name=tx("Cuota Top-1 G+A (%)", "Top-1 G+A Share (%)", lang),
+                    marker={"color": [theme["danger"] if _safe_float(v) >= 28.0 else (theme["model"] if _safe_float(v) >= 22.0 else theme["home"]) for v in share_pct_s]},
+                    text=dep_win["top1_player"].astype(str).str.split().str[-1] + " (" + share_pct_s.round(1).astype(str) + "%)",
+                    textposition="outside",
+                    cliponaxis=False,
+                    customdata=np.stack([dep_win["top1_player"].astype(str), dep_win["dependency_label"].astype(str), gini_pct_s.round(1)], axis=-1),
+                    hovertemplate="<b>%{x}</b> · %{customdata[0]}<br>Cuota Top-1: %{y:.1f}% · Gini: %{customdata[2]}%<br>%{customdata[1]}<extra></extra>",
+                )
+            )
+            fig_dep.add_trace(
+                go.Scatter(
+                    x=dep_win["season_label"].astype(str),
+                    y=gini_pct_s,
+                    mode="lines+markers",
+                    name=tx("Concentración Gini (%)", "Gini Concentration (%)", lang),
+                    line={"color": theme["away"], "width": 2.4},
+                    marker={"size": 7},
+                )
+            )
+            max_dep = dep_win.sort_values("top1_ga_share_pct", ascending=False).iloc[0]
+            min_dep = dep_win.sort_values("top1_ga_share_pct", ascending=True).iloc[0]
+            dep_find = tx(
+                f"Mayor dependencia: {max_dep['season_label']} ({max_dep['top1_player']}, {_safe_float(max_dep['top1_ga_share_pct']):.1f}% G+A, {max_dep['dependency_label']}). Versión más colectiva: {min_dep['season_label']} ({_safe_float(min_dep['top1_ga_share_pct']):.1f}%).",
+                f"Highest dependency: {max_dep['season_label']} ({max_dep['top1_player']}, {_safe_float(max_dep['top1_ga_share_pct']):.1f}% G+A). Most collective: {min_dep['season_label']} ({_safe_float(min_dep['top1_ga_share_pct']):.1f}%).",
+                lang,
+            )
+            y_dep_hi = min(100.0, max(82.0, float(max(share_pct_s.max(), gini_pct_s.max())) * 1.15))
+        else:
+            fig_dep.add_trace(go.Bar(x=[str(ca_c["team_name"])], y=[0.0], marker={"color": theme["benchmark"]}, name=tx("Sin datos de plantel", "No squad data", lang)))
+            dep_find = tx("Este club no cuenta con desglose completo de plantilla en el bloque 2012–2026.", "Full squad breakdown not available for this club in 2012–2026.", lang)
+            y_dep_hi = 100.0
+        fig_dep.update_xaxes(title_text=tx("Temporada", "Season", lang))
+        fig_dep.update_yaxes(title_text="% (0–100)", range=[0, y_dep_hi])
+        apply_stadium_plotly_layout(fig_dep, theme, height=400)
+        st.plotly_chart(fig_dep, width="stretch", theme=None, config=PLOTLY_CONFIG)
+        render_chart_guide(
+            why_chart=tx("Medir cuánto produce la estrella #1 frente al índice Gini muestra si un club gana por una súper figura o por un ataque coral.", "Pairing the #1 star share with the Gini index shows whether a club wins via one superstar or balanced collective output.", lang),
+            what_it_does=tx("Barras rojas (>=28%) señalan alta dependencia de estrella; doradas (22–28%) bicefalia/tridente; verdes (<22%) bloque colectivo equilibrado.", "Red bars (>=28%) flag high star reliance; gold (22–28%) twin/trio core; green (<22%) balanced collective scoring.", lang),
+            key_finding=dep_find,
+            theme=theme,
+            lang=lang,
+            simple_md=tx(
+                "Por ejemplo, el **Barcelona 2011/12** (`37.8%` Messi) concentró altísima cuota ofensiva en su figura, mientras el **Real Madrid 2016/17** (`16.6%` CR7) repartió goles y asistencias entre todo el plantel.",
+                "For instance, **Barcelona 2011/12** (`37.8%` Messi) concentrated output in one icon, whereas **Real Madrid 2016/17** (`16.6%` CR7) distributed goals and assists across the squad.",
+                lang,
+            ),
+            tech_md=tx(
+                "Combina `top1_ga_share` (almacenado en escala 0–100%), `top2_ga_share`, coeficiente de `Gini` y concentración `HHI` sobre todos los futbolistas con minutos en el plantel (`3,364` club-temporadas `2012–2026`).",
+                "Combines `top1_ga_share` (0–100% scale), `top2_ga_share`, `Gini` coefficient and `HHI` across all squad contributors (`3,364` club-seasons `2012–2026`).",
+                lang,
+            ),
+        )
+
+        # Combined Club + Star Dependency Table
+        ca_show = ca_s.sort_values("season_start_year", ascending=False).head(15).copy()
+        if not dep_club.empty:
+            ca_show = ca_show.merge(
+                dep_club[["season_start_year", "top1_player", "top1_ga_share_pct", "gini_ga", "dependency_label"]],
+                on="season_start_year",
+                how="left",
+            )
+        else:
+            ca_show["top1_player"] = "—"
+            ca_show["top1_ga_share_pct"] = np.nan
+            ca_show["gini_ga"] = np.nan
+            ca_show["dependency_label"] = "—"
+
+        tbl_c = pd.DataFrame(
+            {
+                tx("Temporada", "Season", lang): ca_show["season_label"].astype(str),
+                "Pos": ca_show["rank"].astype(int),
+                "PPG": ca_show["ppg"],
+                "GF–GA": ca_show["gf"].astype(int).astype(str) + "–" + ca_show["ga"].astype(int).astype(str),
+                "xG–xGA": [f"{a:.1f}–{b:.1f}" if pd.notna(a) and pd.notna(b) else "—" for a, b in zip(ca_show["xg_for"], ca_show["xg_against"])],
+                "Elo Pico": ca_show["elo_season_peak"],
+                tx("Estilo", "Style", lang): ca_show["cluster_label"].astype(str),
+                tx("Estrella Top-1", "Top-1 Star", lang): ca_show["top1_player"].astype(object).fillna("—").astype(str),
+                tx("Cuota Top-1 (%)", "Top-1 Share (%)", lang): ca_show["top1_ga_share_pct"],
+                "Gini": ca_show["gini_ga"],
+                tx("Tipo de Equipo", "Team Structure", lang): ca_show["dependency_label"].astype(object).fillna("—").astype(str),
+            }
+        )
+        render_centered_table(tbl_c, max_chars=36, download_filename=f"club_{tid_a}_v7.csv", download_key="dl_club_360", theme=theme, lang=lang)
+        render_table_legend(
+            [
+                (tx("Cuota Top-1 (%)", "Top-1 Share (%)", lang), tx("Porcentaje real (0–100%) de los Goles+Asistencias del club producidos por su jugador #1.", "Actual percentage (0–100%) of club G+A produced by its #1 scorer/creator.", lang)),
+                ("Gini", tx("Índice de concentración 0–1 (más alto = ataque concentrado en menos jugadores).", "0–1 concentration index (higher = attack concentrated in fewer players).", lang)),
+                ("xG–xGA", tx("Goles esperados a favor y en contra (en blanco antes de 2014).", "Expected goals for and against (blank prior to 2014).", lang)),
+            ],
+            theme=theme,
+            lang=lang,
+        )
+
+        # Lazy Block: XI Churn & Mid-Season Coach Changes (Transfermarkt 2005–2025)
+        churn_all = load_regime_churn_lazy(cache_version)
+        ch_club = match_club_regime_churn(churn_all, str(ca_c["team_name"]))
+        if not ch_club.empty:
+            st.markdown("---")
+            ch_win = ch_club[ch_club["season_start_year"] >= min_yr].copy()
+            if ch_win.empty:
+                ch_win = ch_club.copy()
+            ch_win["season_lbl"] = ch_win["season_start_year"].astype(int).astype(str) + "/" + (ch_win["season_start_year"].astype(int) + 1).astype(str).str[-2:]
+            ch_win["churn_pct"] = ch_win["xi_churn"] * 100.0
+            latest_ch = ch_win.iloc[-1]
+            latest_churn_val = _safe_float(latest_ch.get("xi_churn"), 0.0)
+            if latest_churn_val >= 0.455:
+                render_callout_box(
+                    tx(
+                        f"Alerta de Renovación Alta (XI Churn = {latest_churn_val*100:.1f}% >= P75 45.5%)",
+                        f"High Squad Turnover Alert (XI Churn = {latest_churn_val*100:.1f}% >= P75 45.5%)",
+                        lang,
+                    ),
+                    tx(
+                        "Históricamente (2005–2025), superar P75 de renovación se asocia a +22.6% mayor volatilidad de resultados en los primeros 10 partidos (p = 1.14e-06), sin sesgo direccional fijo.",
+                        "Historically (2005–2025), exceeding P75 turnover correlates with +22.6% higher outcome volatility over the first 10 matches (p = 1.14e-06), with no fixed directional bias.",
+                        lang,
+                    ),
+                    tone="accent",
+                    theme=theme,
+                )
+
+            render_chart_header(
+                conclusion_title=tx(
+                    f"Renovación de Plantilla (XI Churn) y Cambios de DT — {ca_c['team_name']}",
+                    f"Squad Turnover (XI Churn) & Coach Changes — {ca_c['team_name']}",
+                    lang,
+                ),
+                subtitle=tx(
+                    "Porcentaje de minutos no retenidos respecto a la temporada previa (Transfermarkt 2005–2025). Puntos destacados = temporada con cambio de DT.",
+                    "Share of minutes not retained from prior season (Transfermarkt 2005–2025). Highlighted markers = season with mid-season coach change.",
+                    lang,
+                ),
+                kicker=tr("v74.v3_churn_kicker", lang),
+                theme=theme,
+            )
+            fig_ch = go.Figure()
+            fig_ch.add_trace(
+                go.Bar(
+                    x=ch_win["season_lbl"],
+                    y=ch_win["churn_pct"],
+                    name="XI Churn (%)",
+                    marker={"color": [theme["accent"] if _safe_float(v) >= 45.5 else theme["primary"] for v in ch_win["churn_pct"]]},
+                    text=[f"{v:.0f}%" if pd.notna(v) else "" for v in ch_win["churn_pct"]],
+                    textposition="outside",
+                    cliponaxis=False,
+                )
+            )
+            dt_rows = ch_win[ch_win["coach_changes_in_season"].fillna(0) > 0]
+            if not dt_rows.empty:
+                fig_ch.add_trace(
+                    go.Scatter(
+                        x=dt_rows["season_lbl"],
+                        y=dt_rows["churn_pct"].fillna(0) + 4.5,
+                        mode="markers+text",
+                        name=tx("Cambio de DT en temporada", "Mid-season coach change", lang),
+                        text=[f"DT×{int(c)}" for c in dt_rows["coach_changes_in_season"]],
+                        textposition="top center",
+                        marker={"size": 11, "symbol": "diamond", "color": theme["danger"]},
+                    )
+                )
+            fig_ch.add_hline(y=45.5, line_dash="dash", line_color=theme["danger"], annotation_text="P75 = 45.5%")
+            fig_ch.update_xaxes(title_text=tx("Temporada", "Season", lang))
+            fig_ch.update_yaxes(title_text="XI Churn (%)", range=[0, max(78.0, float(ch_win["churn_pct"].max()) + 16.0)])
+            apply_stadium_plotly_layout(fig_ch, theme, height=360)
+            st.plotly_chart(fig_ch, width="stretch", theme=None, config=PLOTLY_CONFIG)
+            avg_ch = float(ch_win["churn_pct"].dropna().mean()) if ch_win["churn_pct"].notna().any() else 0.0
+            dt_cnt = int((ch_win["coach_changes_in_season"].fillna(0) > 0).sum())
+            render_chart_guide(
+                why_chart=tx(
+                    "Medir qué fracción de minutos cambia de una campaña a la siguiente cuantifica la estabilidad estructural del proyecto deportivo.",
+                    "Measuring the share of minutes replaced season-to-season quantifies structural squad stability.",
+                    lang,
+                ),
+                what_it_does=tx(
+                    "Grafica XI Churn = 1 − % minutos retenidos (barras), el umbral P75 (45.5%) y diamantes rojos en temporadas con cambio de entrenador.",
+                    "Plots XI Churn = 1 − retained minutes % (bars), the P75 threshold (45.5%), and red diamonds on seasons with coaching changes.",
+                    lang,
+                ),
+                key_finding=tx(
+                    f"{ca_c['team_name']} promedia {avg_ch:.1f}% de XI Churn con {dt_cnt} temporada(s) con cambio de DT en esta ventana. Nota metodológica: el salto empírico +0.26 PPG tras cambio de DT mid-season incluye reversión a la media; transfer_fee presenta 35.12% de nulos (AUSENTE en datos live 26/27).",
+                    f"{ca_c['team_name']} averages {avg_ch:.1f}% XI Churn with {dt_cnt} season(s) featuring a coaching change in this window. Methodological note: the empirical +0.26 PPG mid-season bounce includes regression to the mean; transfer_fee has 35.12% nulls (ABSENT in live 26/27 feeds).",
+                    lang,
+                ),
+                theme=theme,
+                lang=lang,
+            )
+
+    # -------------------------------------------------------------------------
+    # TAB 2 (V3): Historical League & Standings Explorer (39 Leagues, Strictly Lazy)
+    # -------------------------------------------------------------------------
+    with tab_leagues_39:
+        st_hist = load_league_standings_history_lazy(cache_version)
+        if st_hist.empty:
+            st.info(tx("Tabla histórica de 39 ligas no disponible localmente.", "39-league historical standings table unavailable locally.", lang))
+        else:
+            lg_meta = (
+                st_hist[["league_code", "league_name"]]
+                .drop_duplicates("league_code")
+                .assign(lbl=lambda d: d["league_name"].astype(str) + " [" + d["league_code"].astype(str) + "]")
+                .sort_values("lbl")
+            )
+            lg_lbls = lg_meta["lbl"].tolist()
+            lbl_to_lg = lg_meta.set_index("lbl")["league_code"].to_dict()
+            default_lg_lbl = _find_label(lg_lbls, "[E0]", 0)
+            if st.session_state.get("v3_hist_league_sel") not in lg_lbls:
+                st.session_state["v3_hist_league_sel"] = default_lg_lbl
+
+            fl1, fl2 = st.columns([1.4, 1.0])
+            with fl1:
+                sel_lg_lbl = st.selectbox(tx("Seleccionar Liga (39 Competiciones)", "Select League (39 Competitions)", lang), lg_lbls, key="v3_hist_league_sel")
+            sel_lg_code = str(lbl_to_lg[sel_lg_lbl])
+            lg_slice = st_hist[st_hist["league_code"].astype(str) == sel_lg_code].copy()
+            ssn_meta = (
+                lg_slice[["season_start_year", "season_label"]]
+                .drop_duplicates("season_start_year")
+                .sort_values("season_start_year", ascending=False)
+            )
+            ssn_lbls = ssn_meta["season_label"].astype(str).tolist()
+            ssn_map = ssn_meta.set_index("season_label")["season_start_year"].to_dict()
+            with fl2:
+                sel_ssn_lbl = st.selectbox(tx("Temporada", "Season", lang), ssn_lbls, key="v3_hist_season_sel")
+            sel_ssn_yr = int(ssn_map[sel_ssn_lbl])
+
+            ssn_slice = lg_slice[lg_slice["season_start_year"] == sel_ssn_yr].copy()
+            avail_stages = ssn_slice["stage_group"].astype(str).unique().tolist()
+            if len(avail_stages) > 1:
+                stage_order = [s for s in ("Todas", "Apertura", "Clausura", "Playoffs") if s in avail_stages] + [s for s in avail_stages if s not in ("Todas", "Apertura", "Clausura", "Playoffs")]
+                sel_stage = st.radio(
+                    tx("Fase / Torneo Corto", "Stage / Short Tournament", lang),
+                    stage_order,
+                    horizontal=True,
+                    key="v3_hist_stage_sel",
+                )
+            else:
+                sel_stage = avail_stages[0]
+
+            tbl_slice = ssn_slice[ssn_slice["stage_group"].astype(str) == sel_stage].sort_values("rank").reset_index(drop=True)
+            champ_name = str(tbl_slice.iloc[0]["team_name"]) if not tbl_slice.empty else "—"
+            champ_pts = int(tbl_slice.iloc[0]["points"]) if not tbl_slice.empty else 0
+            avg_g_ssn = float(tbl_slice.iloc[0]["season_avg_goals"]) if not tbl_slice.empty else 0.0
+            hw_pct_ssn = float(tbl_slice.iloc[0]["season_home_win_pct"]) if not tbl_slice.empty else 0.0
+            n_m_ssn = int(tbl_slice.iloc[0]["season_matches"]) if not tbl_slice.empty else 0
+
+            lk1, lk2, lk3 = st.columns(3)
+            with lk1:
+                render_kpi_card(tx("Campeón / Líder", "Champion / Leader", lang), champ_name, f"{champ_pts} pts · {sel_ssn_lbl}", "model", theme=theme)
+            with lk2:
+                render_kpi_card(tx("Goles por Partido", "Goals per Match", lang), f"{avg_g_ssn:.2f}", f"{n_m_ssn} {tx('partidos', 'matches', lang)}", "primary", theme=theme)
+            with lk3:
+                render_kpi_card(tx("% Victoria Local", "Home Win %", lang), f"{hw_pct_ssn:.1f}%", f"{sel_lg_code} · {sel_stage}", "home", theme=theme)
+
+            st_tbl_disp = pd.DataFrame(
+                {
+                    "#": tbl_slice["rank"].astype(int),
+                    tx("Equipo", "Team", lang): tbl_slice["team_name"].astype(str),
+                    tx("PJ", "MP", lang): tbl_slice["played"].astype(int),
+                    tx("PG", "W", lang): tbl_slice["wins"].astype(int),
+                    tx("PE", "D", lang): tbl_slice["draws"].astype(int),
+                    tx("PP", "L", lang): tbl_slice["losses"].astype(int),
+                    "GF": tbl_slice["gf"].astype(int),
+                    "GC": tbl_slice["ga"].astype(int),
+                    "DG": tbl_slice["gd"].astype(int),
+                    "PTS": tbl_slice["points"].astype(int),
+                    "PPG": tbl_slice["ppg"],
+                }
+            )
+            render_centered_table(
+                st_tbl_disp,
+                max_chars=36,
+                download_filename=f"standings_{sel_lg_code}_{sel_ssn_yr}_{sel_stage}.csv",
+                download_key=f"dl_v3_hist_{sel_lg_code}_{sel_ssn_yr}_{sel_stage}",
+                theme=theme,
+                lang=lang,
+            )
+            render_table_legend(
+                [
+                    ("PJ / PG / PE / PP", tx("Partidos jugados, ganados, empatados y perdidos agrupados estrictamente por ID canónico de club.", "Matches played, won, drawn, and lost grouped strictly by canonical club ID.", lang)),
+                    ("PTS / DG / PPG", tx("Puntos totales, diferencia de goles y puntos por partido (precalculado offline para las 39 ligas 1993–2026).", "Total points, goal difference, and points per game (pre-computed offline across all 39 leagues 1993–2026).", lang)),
+                ],
+                theme=theme,
+                lang=lang,
+            )
+
+            # Contextual Factor Altitud & Real HT block ONLY when Liga 1 Perú (PER) is selected
+            if sel_lg_code == "PER":
+                p_matches, _p_standings, _p_cfg = load_peru_liga1_lazy(cache_version)
+                if not p_matches.empty:
+                    st.markdown("---")
+                    ht_cov = float(p_matches[["hthg", "htag"]].notna().all(axis=1).mean()) * 100.0
+                    render_callout_box(
+                        tx(
+                            f"Contexto Especial Liga 1 Perú 2026 · history_depth: limited_1y ({len(p_matches)} partidos)",
+                            f"Liga 1 Peru 2026 Context · history_depth: limited_1y ({len(p_matches)} matches)",
+                            lang,
+                        ),
+                        tx(
+                            f"Precisión declarada: 'city_approx_msnm' · Marcador real al descanso (HT) en {ht_cov:.2f}% de partidos. Nota honesta: al disponer de 1 sola temporada (2026), los cortes por altitud mezclan el efecto geográfico de altura con la jerarquía de planteles (p. ej. clubes grandes de Lima en Costa). Se omiten travel_distance_km (4.0%) y pitch_condition (6.5%).",
+                            f"Declared precision: 'city_approx_msnm' · Real half-time (HT) score coverage {ht_cov:.2f}%. Honest scope note: with only 1 season (2026), altitude splits conflate elevation effects with squad strength hierarchy (e.g., top Lima clubs on the Coast). travel_distance_km (4.0%) and pitch_condition (6.5%) omitted.",
+                            lang,
+                        ),
+                        tone="accent",
+                        theme=theme,
+                    )
+                    pm_sub = p_matches if sel_stage == "Todas" else p_matches[p_matches["stage_group"].astype(str) == sel_stage].copy()
+                    pm_rec = pm_sub.sort_values("match_date", ascending=False).head(20).copy()
+                    ht_lbls = [f"{int(h)}–{int(a)}" if (pd.notna(h) and pd.notna(a)) else "—" for h, a in zip(pm_rec["hthg"], pm_rec["htag"])]
+                    st_lbls = [f"{int(h)}–{int(a)}" if (pd.notna(h) and pd.notna(a)) else "—" for h, a in zip(pm_rec["home_score_2t"], pm_rec["away_score_2t"])]
+                    ptbl_rec = pd.DataFrame(
+                        {
+                            tx("Fecha", "Date", lang): pm_rec["match_date"].astype(str),
+                            tx("Fase", "Stage", lang): pm_rec["stage_group"].astype(str),
+                            tx("Local", "Home", lang): pm_rec["home_team_name"].astype(str),
+                            tx("Visita", "Away", lang): pm_rec["away_team_name"].astype(str),
+                            "FT": pm_rec["home_goals"].astype(int).astype(str) + "–" + pm_rec["away_goals"].astype(int).astype(str),
+                            "1T (HT)": ht_lbls,
+                            "2T": st_lbls,
+                            tx("Δ Altitud (m)", "Δ Altitude (m)", lang): pm_rec["altitude_delta_m"].round(0).astype(int),
+                            tx("Cruce", "Clash", lang): pm_rec["altitude_clash"].astype(str),
+                        }
+                    )
+                    render_centered_table(ptbl_rec, max_chars=34, download_filename="peru_liga1_recent_ht.csv", download_key="dl_v3_peru_recent_v741", theme=theme, lang=lang)
+                    render_table_legend(
+                        [
+                            ("1T (HT) / 2T", tx("Marcadores reales al descanso y segundo tiempo (Bzzoiro v2, cobertura 99.68%; nunca estimados).", "Real half-time and second-half scores (Bzzoiro v2, 99.68% coverage; never fabricated).", lang)),
+                            (tx("Δ Altitud (m)", "Δ Altitude (m)", lang), tx("Altitud Local − Altitud Visitante ('city_approx_msnm'; positivo = local juega en mayor altura).", "Home Altitude − Away Altitude ('city_approx_msnm'; positive = home plays higher).", lang)),
+                        ],
+                        theme=theme,
+                        lang=lang,
+                    )
+
+                    clash_order = ["Costa vs Altura", "Altura vs Costa", "Neutral/Similar"]
+                    cl_rows = []
+                    for ck in clash_order:
+                        c_df = pm_sub[pm_sub["altitude_clash"].astype(str) == ck]
+                        if c_df.empty:
+                            continue
+                        cl_rows.append(
+                            {
+                                "clash": f"{ck} (n={len(c_df)})",
+                                "home_pct": float((c_df["ftr"].astype(str) == "H").mean()) * 100.0,
+                                "draw_pct": float((c_df["ftr"].astype(str) == "D").mean()) * 100.0,
+                                "away_pct": float((c_df["ftr"].astype(str) == "A").mean()) * 100.0,
+                                "avg_goals": float((c_df["home_goals"] + c_df["away_goals"]).mean()),
+                            }
+                        )
+                    cl_df = pd.DataFrame(cl_rows)
+                    render_chart_header(
+                        conclusion_title=tx(
+                            f"Factor Altitud en Liga 1 Perú 2026 ({sel_stage}): reparto Local / Empate / Visita",
+                            f"Altitude Factor in Liga 1 Peru 2026 ({sel_stage}): Home / Draw / Away split",
+                            lang,
+                        ),
+                        subtitle=tx(
+                            "Precisión declarada: city_approx_msnm · En 1 temporada (limited_1y) mezcla altitud geográfica y jerarquía de planteles.",
+                            "Declared precision: city_approx_msnm · Over 1 season (limited_1y), splits reflect both elevation and squad hierarchy.",
+                            lang,
+                        ),
+                        kicker=tx("FACTOR ALTITUD · LIGA 1 PERÚ (2026)", "ALTITUDE FACTOR · LIGA 1 PERU (2026)"),
+                        theme=theme,
+                    )
+                    fig_alt = go.Figure()
+                    if not cl_df.empty:
+                        fig_alt.add_trace(go.Bar(x=cl_df["clash"], y=cl_df["home_pct"], name=tx("Victoria Local (%)", "Home Win (%)", lang), marker={"color": theme["primary"]}, text=[f"{v:.1f}%" for v in cl_df["home_pct"]], textposition="outside", cliponaxis=False))
+                        fig_alt.add_trace(go.Bar(x=cl_df["clash"], y=cl_df["draw_pct"], name=tx("Empate (%)", "Draw (%)", lang), marker={"color": theme["model"]}, text=[f"{v:.1f}%" for v in cl_df["draw_pct"]], textposition="outside", cliponaxis=False))
+                        fig_alt.add_trace(go.Bar(x=cl_df["clash"], y=cl_df["away_pct"], name=tx("Victoria Visita (%)", "Away Win (%)", lang), marker={"color": theme["away"]}, text=[f"{v:.1f}%" for v in cl_df["away_pct"]], textposition="outside", cliponaxis=False))
+                    fig_alt.update_layout(barmode="group")
+                    fig_alt.update_yaxes(title_text=tx("Porcentaje de Partidos (%)", "Share of Matches (%)", lang), range=[0, 95])
+                    apply_stadium_plotly_layout(fig_alt, theme, height=370)
+                    st.plotly_chart(fig_alt, width="stretch", theme=None, config=PLOTLY_CONFIG)
+                    render_chart_guide(
+                        why_chart=tx("Contrasta empíricamente los cruces Costa vs. Altura y Altura vs. Costa dentro de la temporada 2026 de Liga 1 Perú.", "Empirically contrasts Coast vs. Altitude and Altitude vs. Coast clashes in the 2026 Liga 1 Peru season.", lang),
+                        what_it_does=tx("Agrupa partidos por Δ Altitud = Altitud Local − Altitud Visitante (city_approx_msnm) y compara % Local / Empate / Visita.", "Groups matches by Δ Altitude = Home − Away elevation (city_approx_msnm) and compares Home / Draw / Away shares.", lang),
+                        key_finding=tx("En 2026 (n=310), Costa vs Altura registra 70.4% local (3.00 goles), Altura vs Costa 53.5% (2.90) y Neutral/Similar 42.3% (2.71). Nota: en 1 temporada mezcla efecto altura y jerarquía de planteles.", "In 2026 (n=310), Coast vs Altitude shows 70.4% home wins (3.00 goals), Altitude vs Coast 53.5% (2.90), and Neutral/Similar 42.3% (2.71). Note: 1 season conflates elevation and squad quality.", lang),
+                        theme=theme,
+                        lang=lang,
+                    )
 
 
 # ---------------------------------------------------------------------------
@@ -1031,11 +1610,12 @@ def render_view_rankings_tiers(
 def render_view_goat_longevity(
     analytics: dict[str, pd.DataFrame],
     theme: dict[str, str],
-    cache_version: str = "v7.2.0",
+    cache_version: str = "v7.4.1",
     lang: str = "es",
 ) -> None:
     gb = analytics["goat_bench"].copy()
     goat_raw = analytics["goat_goals"].copy()
+    goat_raw["comp_category"] = goat_raw["competition"].map(_classify_goat_comp_category)
 
     render_hero_banner(
         title=tr("v5.hero_title", lang),
@@ -1044,10 +1624,11 @@ def render_view_goat_longevity(
             "2,630 Goles Leyendas",
             tx("Temporada vs. Año Calendario", "Season vs. Calendar Year", lang),
             tx("Rivales Top 5..16–20 + UCL KO", "Top 5..16–20 + UCL Knockouts", lang),
-            tx("Clutch >=75' G+A + Finales Exactas", "Clutch >=75' G+A + Exact Finals", lang),
+            tx("Solo Clubes Oficiales", "Official Club Comps Only", lang),
         ],
         theme=theme,
     )
+    st.caption(f"ℹ️ {tr('v74.v5_club_scope_note', lang)}")
 
     g_opt_hist = tr("v2.scope_hist", lang)
     g_opt_opt = tr("v2.scope_opt", lang)
@@ -1055,10 +1636,20 @@ def render_view_goat_longevity(
         st.session_state["goat_scope_mode"] = g_opt_hist
     goat_scope = st.radio(tr("v2.scope_label", lang), [g_opt_hist, g_opt_opt], horizontal=True, key="goat_scope_mode")
 
-    all_comps = ["Todas las Competiciones"] + sorted(goat_raw["competition"].dropna().unique().tolist())
+    comp_cat_opts = [
+        "Todas las Competiciones",
+        "Liga Doméstica (Todas)",
+        "UEFA Champions League (Total)",
+        "Europa / Conference League",
+        "Copas Nacionales",
+        "Supercopas y Mundial de Clubes",
+        "Otras Copas Continentales (Libertadores / AFC / CONCACAF)",
+    ]
+    if st.session_state.get("goat_comp_sel") not in comp_cat_opts:
+        st.session_state["goat_comp_sel"] = comp_cat_opts[0]
     all_goats = ["Cristiano Ronaldo", "Lionel Messi", "Robert Lewandowski", "Neymar"]
 
-    f1, f2, f3 = st.columns([1.2, 1.1, 1.3])
+    f1, f2, f3 = st.columns([1.2, 1.2, 1.2])
     with f1:
         gran_lbl = st.radio(
             tx("Agrupación Temporal", "Time Grouping", lang),
@@ -1067,7 +1658,7 @@ def render_view_goat_longevity(
             key="goat_granularity_sel",
         )
     with f2:
-        comp_sel = st.selectbox(tx("Competición", "Competition", lang), all_comps, key="goat_comp_sel")
+        comp_sel = st.selectbox(tx("Categoría de Competición (Comparable)", "Competition Category (Comparable)", lang), comp_cat_opts, key="goat_comp_sel")
     with f3:
         sel_goats = st.multiselect(tx("Leyendas Principales", "Featured Legends", lang), all_goats, default=all_goats, key="goat_players_ms")
 
@@ -1080,7 +1671,14 @@ def render_view_goat_longevity(
     is_season = gran_lbl.startswith("Por Temporada")
     g_filt = goat_raw[goat_raw["player"].isin(sel_goats)].copy()
     if comp_sel != "Todas las Competiciones":
-        g_filt = g_filt[g_filt["competition"] == comp_sel]
+        g_filt = g_filt[g_filt["comp_category"] == comp_sel]
+
+    # Optional secondary drilldown by raw tournament name (collapsed by default)
+    raw_tourn_opts = [tx("Todos los torneos de la categoría", "All tournaments in category", lang)] + sorted(g_filt["competition"].dropna().unique().tolist())
+    with st.expander(tx("🔍 Filtro secundario opcional: torneo específico", "🔍 Optional secondary filter: specific tournament", lang), expanded=False):
+        sel_raw_tourn = st.selectbox(tx("Torneo específico", "Specific tournament", lang), raw_tourn_opts, key="goat_raw_tourn_sel")
+    if sel_raw_tourn != raw_tourn_opts[0]:
+        g_filt = g_filt[g_filt["competition"] == sel_raw_tourn]
 
     period_col = "season_label" if is_season else "calendar_year"
     sort_col = "season_start_year" if is_season else "calendar_year"
@@ -1232,6 +1830,55 @@ def render_view_goat_longevity(
         theme=theme,
         lang=lang,
     )
+
+    # Lazy Block: Comparative High-Pressure Penalties (In-Play vs. Shootout, strict Beta-Binomial)
+    pen_df = load_penalties_pressure_lazy(cache_version)
+    if not pen_df.empty:
+        st.markdown("---")
+        st.markdown(f"### 🎯 {tr('v74.v5_pen_title', lang)}")
+        goat_pen_rows = []
+        for gname in sel_goats:
+            prow = match_player_penalties_row(pen_df, None, gname)
+            if prow is None:
+                continue
+            in_att = int(prow.get("in_play_attempts") or 0)
+            in_sc = int(prow.get("in_play_scored") or 0)
+            so_att = int(prow.get("shootout_attempts") or 0)
+            so_sc = int(prow.get("shootout_scored") or 0)
+            hp_att = int(prow.get("high_pressure_total_attempts") or 0)
+            hp_sc = int(prow.get("high_pressure_total_scored") or 0)
+            ci_lo = _safe_float(prow.get("in_play_ci90_lo"), float("nan")) * 100.0
+            ci_hi = _safe_float(prow.get("in_play_ci90_hi"), float("nan")) * 100.0
+            ci_s = f"[{ci_lo:.1f}%–{ci_hi:.1f}%]" if (np.isfinite(ci_lo) and np.isfinite(ci_hi) and in_att > 0) else "—"
+            goat_pen_rows.append(
+                {
+                    tx("Leyenda", "Legend", lang): gname,
+                    tx("In-Play (G/Int)", "In-Play (S/Att)", lang): f"{in_sc} / {in_att}",
+                    tx("In-Play EB (%)", "In-Play EB (%)", lang): _safe_float(prow.get("in_play_bayes_conv"), float("nan")) * 100.0 if in_att > 0 else float("nan"),
+                    tx("IC 90% In-Play", "In-Play 90% CI", lang): ci_s,
+                    tx("Shootout KO (G/Int)", "KO Shootout (S/Att)", lang): f"{so_sc} / {so_att}",
+                    tx("Shootout EB (%)", "Shootout EB (%)", lang): _safe_float(prow.get("shootout_bayes_conv"), float("nan")) * 100.0 if so_att > 0 else float("nan"),
+                    tx("Alta Presión Total", "Total High-Pressure", lang): f"{hp_sc} / {hp_att}",
+                    tx("Alta Presión EB (%)", "High-Pressure EB (%)", lang): _safe_float(prow.get("high_pressure_total_bayes_conv"), float("nan")) * 100.0 if hp_att > 0 else float("nan"),
+                }
+            )
+        if goat_pen_rows:
+            render_centered_table(
+                pd.DataFrame(goat_pen_rows),
+                max_chars=36,
+                download_filename="goat_high_pressure_penalties.csv",
+                download_key="dl_goat_penalties_v74",
+                theme=theme,
+                lang=lang,
+            )
+            render_table_legend(
+                [
+                    ("Prior Empírico", tx("Beta-Binomial: p0 = 0.810 (In-Play), p0 = 0.741 (Shootout), con tope conservador M = 120 (MoM sin tope: 440.1 In-Play / 238.9 Shootout). Misma vara para todos los jugadores.", "Beta-Binomial: p0 = 0.810 (In-Play), p0 = 0.741 (Shootout), conservative cap M = 120 (uncapped MoM: 440.1 In-Play / 238.9 Shootout). Identical yardstick across all players.", lang)),
+                    (tx("Cobertura Temporal", "Time Scope", lang), tx("In-Play deduplicado cubre Top-5 óptico 2014–2025 (2014–2022 para CR7/Messi en Europa) vs. hechos universales 2002–2025; tandas KO separadas de npG/npxG.", "Deduplicated In-Play covers Top-5 optical 2014–2025 (2014–2022 in Europe for CR7/Messi) vs. 2002–2025 universal facts; KO shootouts strictly separated from npG/npxG.", lang)),
+                ],
+                theme=theme,
+                lang=lang,
+            )
 
 
 # ---------------------------------------------------------------------------

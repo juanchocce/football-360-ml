@@ -24,7 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import poisson
 
-MODULE_VERSION = "v7.2.0"
+MODULE_VERSION = "v7.4.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -81,8 +81,10 @@ except ImportError:
         tr,
     )
 
+from src.analytics.sensitivity_tornado import compute_match_tornado
 from src.features.elo_engine import davidson_3way_probs
 from src.models.devig import devig_compare
+from src.models.neutral_venue import predict_neutral_symmetric
 from src.models.poisson_baseline import dixon_coles_matrix_probs
 from src.models.prob_metrics import mapd, match_entropy_normalized
 from src.models.risk_staking import (
@@ -90,6 +92,11 @@ from src.models.risk_staking import (
     apply_value_sanity_gates,
     multiple_simultaneous_kelly,
 )
+
+try:
+    from app.views_v5_addons import load_league_standings_history_lazy
+except ImportError:
+    from views_v5_addons import load_league_standings_history_lazy
 
 
 TOP5_CODES = {"E0", "SP1", "I1", "D1", "F1"}
@@ -528,7 +535,8 @@ def _build_combined_history(preds_hist: pd.DataFrame | None, recent_df: pd.DataF
             continue
         if not all(c in src_df.columns for c in need_cols):
             continue
-        sub = src_df[need_cols + (["season_start_year"] if "season_start_year" in src_df.columns else [])].copy()
+        opt_cols = [c for c in ("season_start_year", "home_score_ht", "away_score_ht") if c in src_df.columns]
+        sub = src_df[need_cols + opt_cols].copy()
         if "season_start_year" not in sub.columns:
             dt_s = pd.to_datetime(sub["match_date"], utc=True, errors="coerce")
             sub["season_start_year"] = np.where(dt_s.dt.month >= 7, dt_s.dt.year, dt_s.dt.year - 1)
@@ -584,9 +592,59 @@ def _extract_h2h(hist_df: pd.DataFrame, home_id: str, away_id: str, home_name: s
     return hist_df[m1 | m2].sort_values("match_date_str", ascending=False).head(n)
 
 
-def _compute_league_standings(hist_df: pd.DataFrame, league_code: str, lang: str = "es") -> tuple[pd.DataFrame, dict[str, int]]:
-    """Compute compact league standings dynamically from latest active season in serving tables."""
-    if hist_df.empty or str(league_code).upper() in {"UCL", "UEL", "UECL"}:
+def _select_v10_match(match_label: str) -> None:
+    """Safe Streamlit on_click callback for V10 Master fixture buttons (avoids widget-already-instantiated crash)."""
+    st.session_state["v6_match_rank_sel"] = match_label
+
+
+def _compute_league_standings(
+    hist_df: pd.DataFrame,
+    league_code: str,
+    lang: str = "es",
+    cache_version: str = "v7.4.1",
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Resolve clean league standings strictly by canonical team_id (never exceeding 24 clubs per division)."""
+    if str(league_code).upper() in {"UCL", "UEL", "UECL"}:
+        return pd.DataFrame(), {}
+
+    # 1) Prefer pre-computed 39-league standings table (grouped strictly by team_id, zero alias inflation)
+    st_all = load_league_standings_history_lazy(cache_version)
+    if not st_all.empty:
+        lg_s = st_all[st_all["league_code"].astype(str) == str(league_code)].copy()
+        if not lg_s.empty:
+            max_yr = int(lg_s["season_start_year"].max())
+            cur_s = lg_s[lg_s["season_start_year"] == max_yr]
+            # Pick latest season that has >= 8 matches played on average (avoid 1-round partial stubs)
+            if cur_s["played"].max() < 5 and lg_s["season_start_year"].nunique() >= 2:
+                prev_yr = sorted(lg_s["season_start_year"].unique().tolist())[-2]
+                cur_s = lg_s[lg_s["season_start_year"] == prev_yr]
+            if "Regular" in cur_s["stage_group"].astype(str).unique():
+                cur_s = cur_s[cur_s["stage_group"].astype(str) == "Regular"]
+            elif "Todas" in cur_s["stage_group"].astype(str).unique():
+                cur_s = cur_s[cur_s["stage_group"].astype(str) == "Todas"]
+            cur_s = cur_s.sort_values("rank").reset_index(drop=True)
+            if 6 <= len(cur_s) <= 24:
+                st_df = pd.DataFrame(
+                    {
+                        "#": cur_s["rank"].astype(int),
+                        "Equipo": cur_s["team_name"].astype(str),
+                        "PJ": cur_s["played"].astype(int),
+                        "PG": cur_s["wins"].astype(int),
+                        "PE": cur_s["draws"].astype(int),
+                        "PP": cur_s["losses"].astype(int),
+                        "GF": cur_s["gf"].astype(int),
+                        "GC": cur_s["ga"].astype(int),
+                        "DG": cur_s["gd"].astype(int),
+                        "PTS": cur_s["points"].astype(int),
+                    }
+                )
+                pos_map = {str(r["team_name"]).strip().lower(): int(r["rank"]) for r in cur_s.to_dict(orient="records")}
+                pos_map.update({str(r["team_id"]).strip(): int(r["rank"]) for r in cur_s.to_dict(orient="records")})
+                if str(lang).lower().startswith("en"):
+                    st_df = st_df.rename(columns={"Equipo": "Team", "PJ": "MP", "PG": "W", "PE": "D", "PP": "L", "GF": "GF", "GC": "GA", "DG": "GD", "PTS": "PTS"})
+                return st_df, pos_map
+
+    if hist_df.empty:
         return pd.DataFrame(), {}
     lg_df = hist_df[hist_df["league_code"].astype(str) == str(league_code)].copy()
     if lg_df.empty:
@@ -594,48 +652,51 @@ def _compute_league_standings(hist_df: pd.DataFrame, league_code: str, lang: str
     max_s = int(pd.to_numeric(lg_df["season_start_year"], errors="coerce").dropna().max())
     sub = lg_df[lg_df["season_start_year"] == max_s]
     if len(sub) < 10:
-        # Fallback to previous complete season if current season has too few rows
         seasons = sorted(pd.to_numeric(lg_df["season_start_year"], errors="coerce").dropna().unique().tolist())
         if len(seasons) >= 2:
             sub = lg_df[lg_df["season_start_year"] == seasons[-2]]
     if len(sub) < 10:
         return pd.DataFrame(), {}
 
+    # Aggregate strictly by team_id to prevent alias duplication
     stats_map: dict[str, dict[str, int]] = {}
+    name_map: dict[str, str] = {}
     for r in sub.to_dict(orient="records"):
-        h = str(r["home_team_name"])
-        a = str(r["away_team_name"])
+        hid, aid = str(r["home_team_id"]), str(r["away_team_id"])
+        name_map[hid] = str(r["home_team_name"])
+        name_map[aid] = str(r["away_team_name"])
         hg, ag = _safe_int(r["home_goals"]), _safe_int(r["away_goals"])
-        for t in (h, a):
+        for t in (hid, aid):
             stats_map.setdefault(t, {"PJ": 0, "PG": 0, "PE": 0, "PP": 0, "GF": 0, "GC": 0, "PTS": 0})
-        stats_map[h]["PJ"] += 1
-        stats_map[a]["PJ"] += 1
-        stats_map[h]["GF"] += hg
-        stats_map[h]["GC"] += ag
-        stats_map[a]["GF"] += ag
-        stats_map[a]["GC"] += hg
+        stats_map[hid]["PJ"] += 1
+        stats_map[aid]["PJ"] += 1
+        stats_map[hid]["GF"] += hg
+        stats_map[hid]["GC"] += ag
+        stats_map[aid]["GF"] += ag
+        stats_map[aid]["GC"] += hg
         if hg > ag:
-            stats_map[h]["PG"] += 1
-            stats_map[h]["PTS"] += 3
-            stats_map[a]["PP"] += 1
+            stats_map[hid]["PG"] += 1
+            stats_map[hid]["PTS"] += 3
+            stats_map[aid]["PP"] += 1
         elif hg < ag:
-            stats_map[a]["PG"] += 1
-            stats_map[a]["PTS"] += 3
-            stats_map[h]["PP"] += 1
+            stats_map[aid]["PG"] += 1
+            stats_map[aid]["PTS"] += 3
+            stats_map[hid]["PP"] += 1
         else:
-            stats_map[h]["PE"] += 1
-            stats_map[a]["PE"] += 1
-            stats_map[h]["PTS"] += 1
-            stats_map[a]["PTS"] += 1
+            stats_map[hid]["PE"] += 1
+            stats_map[aid]["PE"] += 1
+            stats_map[hid]["PTS"] += 1
+            stats_map[aid]["PTS"] += 1
 
-    if len(stats_map) < 6:
+    if not (6 <= len(stats_map) <= 24):
         return pd.DataFrame(), {}
 
     rows = []
-    for t_name, st_v in stats_map.items():
+    for tid, st_v in stats_map.items():
         rows.append(
             {
-                "Equipo": t_name,
+                "_tid": tid,
+                "Equipo": name_map[tid],
                 "PJ": st_v["PJ"],
                 "PG": st_v["PG"],
                 "PE": st_v["PE"],
@@ -649,6 +710,8 @@ def _compute_league_standings(hist_df: pd.DataFrame, league_code: str, lang: str
     st_df = pd.DataFrame(rows).sort_values(["PTS", "DG", "GF"], ascending=[False, False, False]).reset_index(drop=True)
     st_df.insert(0, "#", np.arange(1, len(st_df) + 1))
     pos_map = {str(r["Equipo"]).strip().lower(): int(r["#"]) for r in st_df.to_dict(orient="records")}
+    pos_map.update({str(r["_tid"]).strip(): int(r["#"]) for r in st_df.to_dict(orient="records")})
+    st_df = st_df.drop(columns=["_tid"])
     if str(lang).lower().startswith("en"):
         st_df = st_df.rename(columns={"Equipo": "Team", "PJ": "MP", "PG": "W", "PE": "D", "PP": "L", "GF": "GF", "GC": "GA", "DG": "GD", "PTS": "PTS"})
     return st_df, pos_map
@@ -700,6 +763,7 @@ def render_view_upcoming_and_sim_v7(
     theme: dict[str, str],
     lang: str = "es",
     preds_hist: pd.DataFrame | None = None,
+    cache_version: str = "v7.4.1",
 ) -> None:
     """Render View 10: Adaptive Master-Detail 4-Pillar Schedule + Unified Free Match Simulator."""
     preds_raw = v6_tables.get("upcoming_preds", pd.DataFrame())
@@ -821,7 +885,7 @@ def render_view_upcoming_and_sim_v7(
                 )
                 sel_idx = match_labels.index(sel_match_lbl)
 
-                with st.container(height=420):
+                with st.container(height=360):
                     # Group by (match_date, league_code) so league header appears ONCE per group
                     today_str = str(filtered["match_date"].min())
                     for (m_date, lg_code), grp in filtered.groupby(["match_date", "league_code"], sort=True):
@@ -866,9 +930,13 @@ def render_view_upcoming_and_sim_v7(
                                 """
                             )
                             btn_lbl = _tx("✓ Seleccionado", "✓ Selected", lang) if is_active else _tx("Ver duelo", "Inspect", lang)
-                            if st.button(btn_lbl, key=f"v10_pick_row_{int(r_idx)}", width="stretch"):
-                                st.session_state["v6_match_rank_sel"] = lbl_i
-                                st.rerun()
+                            st.button(
+                                btn_lbl,
+                                key=f"v10_pick_row_{int(r_idx)}",
+                                width="stretch",
+                                on_click=_select_v10_match,
+                                args=(lbl_i,),
+                            )
 
             sel_row = filtered.iloc[sel_idx]
             p1 = _safe_float(sel_row["prob_1"], 0.34)
@@ -885,11 +953,35 @@ def render_view_upcoming_and_sim_v7(
             dv_res = devig_compare([oh, od, oa], method=devig_method) if has_mkt_odds else None
             mkt_p = dv_res["probs"] if (dv_res is not None and np.all(np.isfinite(dv_res["probs"]))) else None
 
-            standings_df, pos_map = _compute_league_standings(hist_df, str(sel_row["league_code"]), lang=lang)
-            h_rank = pos_map.get(str(sel_row["home_team_name"]).strip().lower())
-            a_rank = pos_map.get(str(sel_row["away_team_name"]).strip().lower())
-            h_rank_txt = f" · #{h_rank}" if h_rank else ""
-            a_rank_txt = f" · #{a_rank}" if a_rank else ""
+            standings_df, pos_map = _compute_league_standings(hist_df, str(sel_row["league_code"]), lang=lang, cache_version=cache_version)
+            max_div_rank = len(standings_df) if (not standings_df.empty and len(standings_df) <= 24) else 0
+            h_rank = pos_map.get(str(sel_row["home_team_id"]).strip()) or pos_map.get(str(sel_row["home_team_name"]).strip().lower())
+            a_rank = pos_map.get(str(sel_row["away_team_id"]).strip()) or pos_map.get(str(sel_row["away_team_name"]).strip().lower())
+            h_rank_txt = f" · #{h_rank}" if (h_rank and 1 <= int(h_rank) <= max_div_rank) else ""
+            a_rank_txt = f" · #{a_rank}" if (a_rank and 1 <= int(a_rank) <= max_div_rank) else ""
+
+            ranked_preview = json.loads(str(sel_row["market_ranking_json"]))
+            top1_it = ranked_preview[0] if len(ranked_preview) >= 1 else {"label_es": "—", "label_en": "—", "prob": 0.0}
+            top2_it = ranked_preview[1] if len(ranked_preview) >= 2 else {"label_es": "—", "label_en": "—", "prob": 0.0}
+            top1_lbl = str(top1_it["label_en"] if lang == "en" else top1_it["label_es"])
+            top2_lbl = str(top2_it["label_en"] if lang == "en" else top2_it["label_es"])
+
+            # Quick Sanity Gate status for executive summary strip
+            def_gate_cfg = ValueSanityConfig()
+            best_edge_pp = float("nan")
+            gate_badge_txt = _tx("Sin cuota activa", "No live odds", lang)
+            gate_badge_clr = theme["text_secondary"]
+            if has_mkt_odds and mkt_p is not None:
+                edges_3 = [p1 - float(mkt_p[0]), px - float(mkt_p[1]), p2 - float(mkt_p[2])]
+                bi = int(np.argmax(edges_3))
+                best_edge_pp = edges_3[bi] * 100.0
+                g_top = apply_value_sanity_gates((p1, px, p2)[bi], (oh, od, oa)[bi], float(mkt_p[bi]), def_gate_cfg)
+                if g_top["eligible"]:
+                    gate_badge_txt = _tx("Señal Apta (Kelly)", "Eligible Signal", lang)
+                    gate_badge_clr = theme["primary"]
+                else:
+                    gate_badge_txt = _tx(f"Sin valor ({g_top['rejection_reason']})", f"No value ({g_top['rejection_reason']})", lang)
+                    gate_badge_clr = theme["model"]
 
             with col_detail:
                 crest_h = _crest_img_html(sel_row.get("bzzoiro_home_logo_url"), str(sel_row["home_team_name"]), theme)
@@ -925,6 +1017,28 @@ def render_view_upcoming_and_sim_v7(
                         f"</div>"
                     )
 
+                edge_val_str = f"{best_edge_pp:+.1f} pp" if np.isfinite(best_edge_pp) else "—"
+                exec_strip = _flat_html(
+                    f'<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0.5rem;margin-top:0.75rem;padding-top:0.65rem;border-top:1px solid {theme["border"]};">'
+                    f'<div style="background:{theme["bg_main"]};border:1px solid {theme["border"]};border-radius:8px;padding:0.48rem 0.6rem;">'
+                    f'<div style="font-size:0.68rem;font-weight:700;color:{theme["text_secondary"]};text-transform:uppercase;">{_tx("Pick #1", "Top Pick #1", lang)}</div>'
+                    f'<div class="bp-num" style="font-size:0.86rem;font-weight:800;color:{theme["primary"]};margin-top:0.15rem;">{html.escape(top1_lbl)}</div>'
+                    f'<div class="bp-num" style="font-size:0.74rem;color:{theme["text_secondary"]};">{float(top1_it["prob"])*100:.1f}%</div></div>'
+                    f'<div style="background:{theme["bg_main"]};border:1px solid {theme["border"]};border-radius:8px;padding:0.48rem 0.6rem;">'
+                    f'<div style="font-size:0.68rem;font-weight:700;color:{theme["text_secondary"]};text-transform:uppercase;">{_tx("Pick #2", "Pick #2", lang)}</div>'
+                    f'<div class="bp-num" style="font-size:0.86rem;font-weight:800;color:{theme["text_primary"]};margin-top:0.15rem;">{html.escape(top2_lbl)}</div>'
+                    f'<div class="bp-num" style="font-size:0.74rem;color:{theme["text_secondary"]};">{float(top2_it["prob"])*100:.1f}%</div></div>'
+                    f'<div style="background:{theme["bg_main"]};border:1px solid {theme["border"]};border-radius:8px;padding:0.48rem 0.6rem;">'
+                    f'<div style="font-size:0.68rem;font-weight:700;color:{theme["text_secondary"]};text-transform:uppercase;">Edge ({html.escape(sel_devig_lbl)})</div>'
+                    f'<div class="bp-num" style="font-size:0.92rem;font-weight:800;color:{theme["accent"]};margin-top:0.15rem;">{edge_val_str}</div>'
+                    f'<div style="font-size:0.72rem;color:{theme["text_secondary"]};">{_tx("Máx. 1X2", "Max 1X2", lang)}</div></div>'
+                    f'<div style="background:{theme["bg_main"]};border:1px solid {theme["border"]};border-radius:8px;padding:0.48rem 0.6rem;">'
+                    f'<div style="font-size:0.68rem;font-weight:700;color:{theme["text_secondary"]};text-transform:uppercase;">Sanity Gate</div>'
+                    f'<div style="font-size:0.80rem;font-weight:800;color:{gate_badge_clr};margin-top:0.15rem;">{html.escape(gate_badge_txt)}</div>'
+                    f'<div class="bp-num" style="font-size:0.72rem;color:{theme["text_secondary"]};">H={ent_norm:.2f}</div></div>'
+                    f'</div>'
+                )
+
                 render_html(
                     f"""
                     <div class="bp-pick-card" style="padding:1rem 1.15rem;">
@@ -955,6 +1069,7 @@ def render_view_upcoming_and_sim_v7(
                     </div>
                     {bar_model}
                     {bar_mkt}
+                    {exec_strip}
                     </div>
                     """
                 )
@@ -1276,13 +1391,21 @@ def render_view_upcoming_and_sim_v7(
                 else:
                     h2h_chunks = []
                     for hr in h2h_df.to_dict(orient="records"):
+                        ht_h = hr.get("home_score_ht")
+                        ht_a = hr.get("away_score_ht")
+                        ht_badge = (
+                            f'<span style="margin-left:0.35rem;padding:0.08rem 0.35rem;border-radius:4px;background:{theme["badge_bg"]};border:1px solid {theme["border"]};font-size:0.70rem;color:{theme["text_secondary"]};">HT {_safe_int(ht_h)}–{_safe_int(ht_a)}</span>'
+                            if (ht_h is not None and ht_a is not None and pd.notna(ht_h) and pd.notna(ht_a))
+                            else ""
+                        )
                         h2h_chunks.append(
                             f'<div style="display:flex;align-items:center;justify-content:space-between;padding:0.42rem 0.7rem;border-bottom:1px solid {theme["border"]};font-size:0.82rem;" class="bp-num">'
                             f'<span style="color:{theme["text_secondary"]};width:92px;">{html.escape(str(hr["match_date_str"]))}</span>'
                             f'<span style="flex:1;text-align:right;font-weight:600;color:{theme["text_primary"]};padding-right:0.5rem;">{html.escape(str(hr["home_team_name"]))}</span>'
-                            f'<span style="display:inline-flex;gap:4px;">'
+                            f'<span style="display:inline-flex;gap:4px;align-items:center;">'
                             f'<span style="padding:0.12rem 0.45rem;border-radius:5px;background:{theme["bg_main"]};border:1px solid {theme["border"]};font-weight:800;color:{theme["text_primary"]};">{_safe_int(hr["home_goals"])}</span>'
                             f'<span style="padding:0.12rem 0.45rem;border-radius:5px;background:{theme["bg_main"]};border:1px solid {theme["border"]};font-weight:800;color:{theme["text_primary"]};">{_safe_int(hr["away_goals"])}</span>'
+                            f'{ht_badge}'
                             f'</span>'
                             f'<span style="flex:1;text-align:left;font-weight:600;color:{theme["text_primary"]};padding-left:0.5rem;">{html.escape(str(hr["away_team_name"]))}</span>'
                             f'<span style="color:{theme["text_secondary"]};font-size:0.75rem;">{html.escape(str(hr["league_code"]))}</span>'
@@ -1476,49 +1599,123 @@ def render_view_upcoming_and_sim_v7(
         with s2:
             away_lbl = st.selectbox(_tx("Club Visitante (A → Z)", "Away Club (A → Z)", lang), labels_list, key="sel_away_club")
         with s3:
-            home_adv = st.slider(_tx("Ventaja Local Elo (pts)", "Home Elo Advantage (pts)", lang), -40, 120, 65, 5, key="slider_home_adv")
+            neutral_mode = st.checkbox(tr("v74.v10_neutral_chk", lang), value=False, key="v10_sim_neutral_chk")
+            home_adv = st.slider(
+                _tx("Ventaja Local Elo (pts)", "Home Elo Advantage (pts)", lang),
+                -40,
+                120,
+                0 if neutral_mode else 65,
+                5,
+                disabled=neutral_mode,
+                key="slider_home_adv",
+            )
 
         st.session_state["sim_home_label"] = home_lbl
         st.session_state["sim_away_label"] = away_lbl
 
         h_row = clubs[clubs["label"] == home_lbl].iloc[0]
         a_row = clubs[clubs["label"] == away_lbl].iloc[0]
-        elo_diff = float(h_row["elo_current"] + home_adv - a_row["elo_current"])
-        x_live = pd.DataFrame([{
-            "elo_diff_pre": elo_diff,
+        eff_home_adv = 0.0 if neutral_mode else float(home_adv)
+        rho_sim = float(poisson_art["dixon_coles_rho"])
+
+        vuln_df = v6_tables.get("club_style_vuln", pd.DataFrame())
+        style_note = _tx("Ajuste táctico 4×4: estándar", "4×4 tactical adjustment: standard", lang)
+        s_h_val: str | None = None
+        s_a_val: str | None = None
+        if not vuln_df.empty and not matrix_df.empty:
+            sh_s = vuln_df[vuln_df["team_id"] == h_row["team_id"]]["club_current_style"]
+            sa_s = vuln_df[vuln_df["team_id"] == a_row["team_id"]]["club_current_style"]
+            if len(sh_s) > 0 and len(sa_s) > 0:
+                s_h_val, s_a_val = str(sh_s.iloc[0]), str(sa_s.iloc[0])
+
+        def _eval_pair_lambdas(feat_dict: dict[str, Any]) -> tuple[float, float]:
+            x_df = pd.DataFrame([{
+                "elo_diff_pre": float(feat_dict["elo_diff_pre"]),
+                "H_gf_ewm5": float(feat_dict["H_gf_ewm5"]),
+                "H_ga_ewm5": float(feat_dict["H_ga_ewm5"]),
+                "A_gf_ewm5": float(feat_dict["A_gf_ewm5"]),
+                "A_ga_ewm5": float(feat_dict["A_ga_ewm5"]),
+                "H_venue_ppg_ewm5": float(feat_dict["H_venue_ppg_ewm5"]),
+                "A_venue_ppg_ewm5": float(feat_dict["A_venue_ppg_ewm5"]),
+                "H_season_ppg_pre": float(feat_dict["H_season_ppg_pre"]),
+                "A_season_ppg_pre": float(feat_dict["A_season_ppg_pre"]),
+            }])
+            lh = float(poisson_art["model_home"].predict(x_df)[0])
+            la = float(poisson_art["model_away"].predict(x_df)[0])
+            sh_k = feat_dict.get("H_style")
+            sa_k = feat_dict.get("A_style")
+            if sh_k and sa_k and not matrix_df.empty:
+                cell_k = matrix_df[(matrix_df["style_a"] == sh_k) & (matrix_df["style_b"] == sa_k)]
+                if not cell_k.empty:
+                    ma_k = 1.0 + 0.65 * (float(cell_k["goals_multiplier_a"].iloc[0]) - 1.0)
+                    mb_k = 1.0 + 0.65 * (float(cell_k["goals_multiplier_b"].iloc[0]) - 1.0)
+                    lh = float(np.clip(lh * ma_k, 0.15, 4.50))
+                    la = float(np.clip(la * mb_k, 0.15, 4.50))
+            return lh, la
+
+        base_feat_row = {
+            "elo_diff_pre": float(h_row["elo_current"] + eff_home_adv - a_row["elo_current"]),
             "H_gf_ewm5": float(h_row["gf_ewm5"]) if pd.notna(h_row["gf_ewm5"]) else 1.4,
             "H_ga_ewm5": float(h_row["ga_ewm5"]) if pd.notna(h_row["ga_ewm5"]) else 1.2,
             "A_gf_ewm5": float(a_row["gf_ewm5"]) if pd.notna(a_row["gf_ewm5"]) else 1.3,
             "A_ga_ewm5": float(a_row["ga_ewm5"]) if pd.notna(a_row["ga_ewm5"]) else 1.3,
-            "H_venue_ppg_ewm5": float(h_row["home_ppg_5"]) if pd.notna(h_row["home_ppg_5"]) else 1.6,
-            "A_venue_ppg_ewm5": float(a_row["away_ppg_5"]) if pd.notna(a_row["away_ppg_5"]) else 1.1,
+            "H_venue_ppg_ewm5": (
+                0.5 * (float(h_row["home_ppg_5"]) + float(h_row["away_ppg_5"]))
+                if (neutral_mode and pd.notna(h_row["home_ppg_5"]) and pd.notna(h_row["away_ppg_5"]))
+                else (float(h_row["home_ppg_5"]) if pd.notna(h_row["home_ppg_5"]) else 1.6)
+            ),
+            "A_venue_ppg_ewm5": (
+                0.5 * (float(a_row["home_ppg_5"]) + float(a_row["away_ppg_5"]))
+                if (neutral_mode and pd.notna(a_row["home_ppg_5"]) and pd.notna(a_row["away_ppg_5"]))
+                else (float(a_row["away_ppg_5"]) if pd.notna(a_row["away_ppg_5"]) else 1.1)
+            ),
             "H_season_ppg_pre": float(h_row["season_ppg"]) if pd.notna(h_row["season_ppg"]) else 1.4,
             "A_season_ppg_pre": float(a_row["season_ppg"]) if pd.notna(a_row["season_ppg"]) else 1.3,
-        }])
+            "H_style": s_h_val,
+            "A_style": s_a_val,
+        }
 
-        lam_h = float(poisson_art["model_home"].predict(x_live)[0])
-        lam_a = float(poisson_art["model_away"].predict(x_live)[0])
+        if s_h_val and s_a_val and not matrix_df.empty:
+            cell = matrix_df[(matrix_df["style_a"] == s_h_val) & (matrix_df["style_b"] == s_a_val)]
+            if not cell.empty:
+                ma = 1.0 + 0.65 * (float(cell["goals_multiplier_a"].iloc[0]) - 1.0)
+                mb = 1.0 + 0.65 * (float(cell["goals_multiplier_b"].iloc[0]) - 1.0)
+                style_note = f"{_display_style(s_h_val, lang)} vs. {_display_style(s_a_val, lang)} (×{ma:.2f} / ×{mb:.2f})"
 
-        # Apply empirical 4x4 tactical style adjustment when both clubs have known styles
-        vuln_df = v6_tables.get("club_style_vuln", pd.DataFrame())
-        style_note = _tx("Ajuste táctico 4×4: estándar", "4×4 tactical adjustment: standard", lang)
-        if not vuln_df.empty and not matrix_df.empty:
-            sh = vuln_df[vuln_df["team_id"] == h_row["team_id"]]["club_current_style"]
-            sa = vuln_df[vuln_df["team_id"] == a_row["team_id"]]["club_current_style"]
-            if len(sh) > 0 and len(sa) > 0:
-                s_h, s_a = str(sh.iloc[0]), str(sa.iloc[0])
-                cell = matrix_df[(matrix_df["style_a"] == s_h) & (matrix_df["style_b"] == s_a)]
-                if not cell.empty:
-                    ma = 1.0 + 0.65 * (float(cell["goals_multiplier_a"].iloc[0]) - 1.0)
-                    mb = 1.0 + 0.65 * (float(cell["goals_multiplier_b"].iloc[0]) - 1.0)
-                    lam_h = float(np.clip(lam_h * ma, 0.15, 4.50))
-                    lam_a = float(np.clip(lam_a * mb, 0.15, 4.50))
-                    style_note = f"{_display_style(s_h, lang)} vs. {_display_style(s_a, lang)} (×{ma:.2f} / ×{mb:.2f})"
-
-        mat = _scoreline_grid_dc(lam_h, lam_a, float(poisson_art["dixon_coles_rho"]), max_goals=6)
+        lam_h, lam_a = _eval_pair_lambdas(base_feat_row)
+        mat = _scoreline_grid_dc(lam_h, lam_a, rho_sim, max_goals=6)
         g = np.arange(7)
         ii, jj = np.meshgrid(g, g, indexing="ij")
-        p_h, p_d, p_a = float(mat[ii > jj].sum()), float(mat[ii == jj].sum()), float(mat[ii < jj].sum())
+
+        if neutral_mode:
+            def _predict_1x2_fn(fd: dict[str, Any]) -> np.ndarray:
+                lh_f, la_f = _eval_pair_lambdas(fd)
+                m_f = _scoreline_grid_dc(lh_f, la_f, rho_sim, max_goals=6)
+                return np.array([float(m_f[ii > jj].sum()), float(m_f[ii == jj].sum()), float(m_f[ii < jj].sum())])
+
+            sym_p = predict_neutral_symmetric(_predict_1x2_fn, base_feat_row)
+            p_h, p_d, p_a = float(sym_p[0]), float(sym_p[1]), float(sym_p[2])
+            rev_feat = {
+                "elo_diff_pre": -base_feat_row["elo_diff_pre"],
+                "H_gf_ewm5": base_feat_row["A_gf_ewm5"],
+                "H_ga_ewm5": base_feat_row["A_ga_ewm5"],
+                "A_gf_ewm5": base_feat_row["H_gf_ewm5"],
+                "A_ga_ewm5": base_feat_row["H_ga_ewm5"],
+                "H_venue_ppg_ewm5": base_feat_row["A_venue_ppg_ewm5"],
+                "A_venue_ppg_ewm5": base_feat_row["H_venue_ppg_ewm5"],
+                "H_season_ppg_pre": base_feat_row["A_season_ppg_pre"],
+                "A_season_ppg_pre": base_feat_row["H_season_ppg_pre"],
+                "H_style": s_a_val,
+                "A_style": s_h_val,
+            }
+            lh_rev, la_rev = _eval_pair_lambdas(rev_feat)
+            mat_rev = _scoreline_grid_dc(lh_rev, la_rev, rho_sim, max_goals=6)
+            mat = 0.5 * (mat + mat_rev.T)
+            lam_h, lam_a = 0.5 * (lam_h + la_rev), 0.5 * (lam_a + lh_rev)
+            style_note += _tx(" · Sede Neutral Simétrica (A↔B)", " · Symmetric Neutral Venue (A↔B)", lang)
+        else:
+            p_h, p_d, p_a = float(mat[ii > jj].sum()), float(mat[ii == jj].sum()), float(mat[ii < jj].sum())
+
         p_o25 = float(mat[(ii + jj) >= 3].sum())
         p_btts = float(mat[(ii >= 1) & (jj >= 1)].sum())
         best_i, best_j = np.unravel_index(int(np.argmax(mat)), mat.shape)
@@ -1591,6 +1788,89 @@ def render_view_upcoming_and_sim_v7(
                 lang,
             ),
             latex_formula=r"P(X=i, Y=j) = \tau_{\lambda,\mu,\rho}(i,j)\cdot \text{Pois}(i;\lambda)\cdot \text{Pois}(j;\mu)",
+        )
+
+        # Tornado What-If ±15% Sensitivity Analysis (100% full width, zero nested expanders)
+        st.markdown("---")
+        torn = compute_match_tornado(
+            poisson_art,
+            {
+                "lam_home": lam_h,
+                "lam_away": lam_a,
+                "rho": rho_sim,
+                "home_adv_elo": eff_home_adv,
+            },
+            delta=0.15,
+        )
+        levs = torn["levers"][::-1]
+        y_lbls = [lv["label_en"] if str(lang).lower().startswith("en") else lv["label_es"] for lv in levs]
+        dp_plus = [float(lv["plus_delta_p1"]) * 100.0 for lv in levs]
+        dp_minus = [float(lv["minus_delta_p1"]) * 100.0 for lv in levs]
+
+        render_chart_header(
+            conclusion_title=_tx(
+                f"Tornado What-If (±15%): qué palanca mueve más la probabilidad de {h_row['team_name']}",
+                f"What-If Tornado (±15%): which lever moves {h_row['team_name']} win probability most",
+                lang,
+            ),
+            subtitle=_tx(
+                f"Impacto exacto (en pp sobre P(1) base = {p_h*100:.1f}%) al variar ±15% cada factor del motor Dixon-Coles.",
+                f"Exact shift (pp on base P(1) = {p_h*100:.1f}%) when perturbing each Dixon-Coles lever by ±15%.",
+                lang,
+            ),
+            kicker=tr("v74.v10_tornado_kicker", lang),
+            theme=theme,
+        )
+        fig_torn = go.Figure()
+        fig_torn.add_trace(
+            go.Bar(
+                y=y_lbls,
+                x=dp_plus,
+                orientation="h",
+                name=_tx("Perturbación +15%", "+15% Shock", lang),
+                marker={"color": theme["primary"]},
+                text=[f"{v:+.1f} pp" for v in dp_plus],
+                textposition="outside",
+            )
+        )
+        fig_torn.add_trace(
+            go.Bar(
+                y=y_lbls,
+                x=dp_minus,
+                orientation="h",
+                name=_tx("Perturbación −15%", "−15% Shock", lang),
+                marker={"color": theme["danger"]},
+                text=[f"{v:+.1f} pp" for v in dp_minus],
+                textposition="outside",
+            )
+        )
+        fig_torn.add_vline(x=0.0, line_color=theme["border"], line_width=1.4)
+        fig_torn.update_layout(barmode="overlay")
+        max_abs_t = max(4.0, max(abs(x) for x in (dp_plus + dp_minus)) * 1.25)
+        fig_torn.update_xaxes(title_text=_tx(f"Cambio en P({h_row['team_name']}) (pp)", f"Shift in P({h_row['team_name']}) (pp)", lang), range=[-max_abs_t, max_abs_t])
+        fig_torn.update_yaxes(title_text="")
+        apply_stadium_plotly_layout(fig_torn, theme, height=340)
+        st.plotly_chart(fig_torn, width="stretch", theme=None, config=PLOTLY_CONFIG)
+        top_lv = torn["levers"][0]
+        top_lv_lbl = top_lv["label_en"] if str(lang).lower().startswith("en") else top_lv["label_es"]
+        render_chart_guide(
+            why_chart=_tx(
+                "El diagrama Tornado jerarquiza qué supuesto táctico o baja de última hora altera más el pronóstico del partido.",
+                "A Tornado chart ranks which tactical assumption or late team-news shock alters the forecast most.",
+                lang,
+            ),
+            what_it_does=_tx(
+                "Perturba cada variable en +15% (verde) y −15% (rojo) manteniendo las demás constantes y mide el desplazamiento en puntos porcentuales de P(Local).",
+                "Perturbs each lever by +15% (green) and −15% (red) ceteris paribus and plots the resulting pp shift in Home Win probability.",
+                lang,
+            ),
+            key_finding=_tx(
+                f"La palanca de mayor sensibilidad es {top_lv_lbl} (oscilación máxima de ±{float(top_lv['max_prob_swing'])*100:.1f} pp).",
+                f"The most sensitive lever is {top_lv_lbl} (maximum swing ±{float(top_lv['max_prob_swing'])*100:.1f} pp).",
+                lang,
+            ),
+            theme=theme,
+            lang=lang,
         )
 
 

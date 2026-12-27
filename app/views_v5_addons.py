@@ -16,7 +16,10 @@ apply_stadium_plotly_layout() with config=PLOTLY_CONFIG and render_chart_guide()
 from __future__ import annotations
 
 import importlib
+import json
+import re
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +34,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-MODULE_VERSION = "v7.2.0"
+MODULE_VERSION = "v7.4.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -117,6 +120,134 @@ def load_club_fit_player_catalog(cache_version: str) -> pd.DataFrame:
         columns=["player_id", "player", "primary_position", "current_team_name", "origin_league"],
     )
     return df.drop_duplicates("player_id").sort_values("player").reset_index(drop=True)
+
+
+def _norm_key(text: str) -> str:
+    s = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode("ascii").lower()
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    return s
+
+
+def _norm_club_key(text: str) -> str:
+    tokens = _norm_key(text).split()
+    drop = {"fc", "cf", "sc", "ac", "rcd", "afc", "ssc", "as", "sv", "vfb", "rb", "tsg", "cd", "ud", "sd", "ca", "club", "de", "futbol", "football", "calcio", "sk", "fk", "bc", "bv", "ss", "us", "ogc", "osc", "rc", "sm", "aj", "stade"}
+    core = [t for t in tokens if t not in drop]
+    return " ".join(core) if core else " ".join(tokens)
+
+
+@st.cache_data(show_spinner=False)
+def load_role_drift_player_lazy(player_id: int, cache_version: str) -> pd.DataFrame:
+    """Strictly lazy PyArrow predicate-pushdown read of annual Role Drift (2014–2025) for one player."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "player_role_drift_annual.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    try:
+        df = pd.read_parquet(fpath, filters=[("player_id", "==", int(player_id))])
+    except Exception:
+        df = pd.read_parquet(fpath)
+        df = df[df["player_id"] == int(player_id)]
+    return df.sort_values("season_start_year").reset_index(drop=True)
+
+
+@st.cache_data(show_spinner=False)
+def load_penalties_pressure_lazy(cache_version: str) -> pd.DataFrame:
+    """Strictly lazy load of deduplicated Beta-Binomial penalty pressure table (~167 KB)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "player_penalties_pressure_360.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    return pd.read_parquet(fpath)
+
+
+def match_player_penalties_row(
+    pen_df: pd.DataFrame,
+    player_id: int | None,
+    player_name: str,
+) -> dict[str, Any] | None:
+    """Match a player's In-Play + Shootout penalty records safely without double-counting."""
+    if pen_df.empty:
+        return None
+    sub_id = pd.DataFrame()
+    if player_id is not None:
+        sub_id = pen_df[pen_df["understat_player_id"] == int(player_id)]
+    nk = _norm_key(player_name)
+    # Match aliases like "Kylian Mbappé" <-> "Kylian Mbappe-Lottin"
+    name_norms = pen_df["player_name"].astype(str).map(_norm_key)
+    sub_nm = pen_df[(name_norms == nk) | ((nk == "kylian mbappe") & (name_norms == "kylian mbappe lottin"))]
+    if sub_id.empty and sub_nm.empty:
+        return None
+    base = (sub_id.iloc[0] if not sub_id.empty else sub_nm.iloc[0]).to_dict()
+    # If the Understat-linked row had 0 shootouts but an unlinked Transfermarkt shootout alias exists, merge shootouts cleanly
+    if int(base.get("shootout_attempts") or 0) == 0 and not sub_nm.empty:
+        extra_so = sub_nm[(sub_nm["understat_player_id"].isna()) & (sub_nm["shootout_attempts"] > 0)]
+        if not extra_so.empty:
+            er = extra_so.iloc[0]
+            base["shootout_attempts"] = int(er["shootout_attempts"])
+            base["shootout_scored"] = int(er["shootout_scored"])
+            base["shootout_saved"] = int(er["shootout_saved"])
+            base["shootout_missed"] = int(er["shootout_missed"])
+            base["shootout_raw_conv"] = float(er["shootout_raw_conv"]) if pd.notna(er["shootout_raw_conv"]) else float("nan")
+            base["shootout_bayes_conv"] = float(er["shootout_bayes_conv"]) if pd.notna(er["shootout_bayes_conv"]) else float("nan")
+            hp_att = int(base.get("hp_inplay_attempts") or 0) + int(er["shootout_attempts"])
+            hp_sc = int(base.get("hp_inplay_scored") or 0) + int(er["shootout_scored"])
+            base["high_pressure_total_attempts"] = hp_att
+            base["high_pressure_total_scored"] = hp_sc
+            if hp_att > 0:
+                base["high_pressure_total_bayes_conv"] = (hp_sc + 97.152) / (hp_att + 120.0)
+    return base
+
+
+@st.cache_data(show_spinner=False)
+def load_regime_churn_lazy(cache_version: str) -> pd.DataFrame:
+    """Strictly lazy load of club XI Churn & mid-season coach changes (2005–2025, ~335 KB)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "club_regime_churn_360.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    df = pd.read_parquet(fpath)
+    df["_club_norm"] = df["club_name"].astype(str).map(_norm_club_key)
+    df["_club_exact"] = df["club_name"].astype(str).map(_norm_key)
+    return df
+
+
+def match_club_regime_churn(churn_df: pd.DataFrame, team_name: str) -> pd.DataFrame:
+    """Resolve club regime churn history cleanly (avoiding false partial matches like Espanyol Barcelona)."""
+    if churn_df.empty or not str(team_name).strip():
+        return pd.DataFrame()
+    exact_k = _norm_key(team_name)
+    core_k = _norm_club_key(team_name)
+    m = churn_df[churn_df["_club_exact"] == exact_k]
+    if m.empty:
+        m = churn_df[churn_df["_club_norm"] == core_k]
+    if m.empty:
+        return pd.DataFrame()
+    # If multiple clubs share a normalized key, pick the club_id with the most seasons
+    top_cid = m.groupby("club_id")["season_start_year"].count().sort_values(ascending=False).index[0]
+    return m[m["club_id"] == top_cid].sort_values("season_start_year").reset_index(drop=True)
+
+
+@st.cache_data(show_spinner=False)
+def load_peru_liga1_lazy(cache_version: str) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Strictly lazy load of Liga 1 Peru 2026 matches (~27 KB), standings (~11 KB) and altitude catalog."""
+    _ = cache_version
+    m_path = PROCESSED_DIR / "peru_liga1_matches.parquet"
+    s_path = PROCESSED_DIR / "peru_liga1_standings.parquet"
+    c_path = _ROOT_DIR / "config" / "peru_stadium_altitudes.json"
+    m_df = pd.read_parquet(m_path) if m_path.exists() else pd.DataFrame()
+    s_df = pd.read_parquet(s_path) if s_path.exists() else pd.DataFrame()
+    cfg = json.loads(c_path.read_text(encoding="utf-8")) if c_path.exists() else {}
+    return m_df, s_df, cfg
+
+
+@st.cache_data(show_spinner=False)
+def load_league_standings_history_lazy(cache_version: str) -> pd.DataFrame:
+    """Strictly lazy load of 39-league historical standings (~199 KB, Cloud-portable without matches_canonical)."""
+    _ = cache_version
+    fpath = PROCESSED_DIR / "league_standings_history_360.parquet"
+    if not fpath.exists():
+        return pd.DataFrame()
+    return pd.read_parquet(fpath)
 
 
 @st.cache_data(show_spinner=False)
@@ -680,6 +811,7 @@ def render_goat_universal_tiers_block(
             marker={"color": theme["home"]},
             text=[f"{v:.2f}" for v in gdf["vs_top5"]],
             textposition="outside",
+            cliponaxis=False,
         )
     )
     fig_gt.add_trace(
@@ -690,6 +822,7 @@ def render_goat_universal_tiers_block(
             marker={"color": theme["away"]},
             text=[f"{v:.2f}" for v in gdf["vs_6_10"]],
             textposition="outside",
+            cliponaxis=False,
         )
     )
     fig_gt.add_trace(
@@ -700,11 +833,13 @@ def render_goat_universal_tiers_block(
             marker={"color": theme["model"]},
             text=[f"{v:.2f}" for v in gdf["ucl_ko"]],
             textposition="outside",
+            cliponaxis=False,
         )
     )
+    y_max_gt = max(1.4, float(gdf[["vs_top5", "vs_6_10", "ucl_ko"]].max().max()) * 1.18)
     fig_gt.update_layout(barmode="group")
-    fig_gt.update_yaxes(title_text="Goles + Asist. / 90 min")
-    apply_stadium_plotly_layout(fig_gt, theme, height=400)
+    fig_gt.update_yaxes(title_text="Goles + Asist. / 90 min", range=[0, y_max_gt])
+    apply_stadium_plotly_layout(fig_gt, theme, height=420)
     st.plotly_chart(fig_gt, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
     best_ko = gdf.sort_values("ucl_ko", ascending=False).iloc[0]

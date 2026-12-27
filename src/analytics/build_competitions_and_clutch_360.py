@@ -18,7 +18,9 @@ Rules Enforced:
 from __future__ import annotations
 
 import json
+import re
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -382,10 +384,30 @@ def build_competitions_and_clutch_360() -> tuple[pd.DataFrame, dict[str, Any]]:
 
     dim = pd.read_parquet(
         PROCESSED_DIR / "dim_players.parquet",
-        columns=["player_id", "understat_player_id", "tm_player_id", "player_name", "primary_position"],
+        columns=["player_id", "understat_player_id", "tm_player_id", "player_name", "primary_position", "birth_date"],
     )
     us_to_canon = dim.dropna(subset=["understat_player_id"]).drop_duplicates("understat_player_id").set_index("understat_player_id")["player_id"].to_dict()
     tm_to_canon = dim.dropna(subset=["tm_player_id"]).drop_duplicates("tm_player_id").set_index("tm_player_id")["player_id"].to_dict()
+
+    # Phase 36 (v7.4.1) fix: reconcile unlinked US_* <-> TM_* pairs sharing exact birth_date + >=2 normalized name tokens
+    # (e.g., US_3423 "Kylian Mbappe-Lottin" <-> TM_342229 "Kylian Mbappé", birth_date=1998-12-20).
+    def _name_tokens(s: Any) -> set[str]:
+        txt = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode("ascii").lower()
+        return set(re.sub(r"[^a-z0-9]+", " ", txt).split())
+
+    us_unlinked = dim[dim["understat_player_id"].notna() & dim["tm_player_id"].isna() & dim["birth_date"].notna()].copy()
+    tm_unlinked = dim[dim["tm_player_id"].notna() & dim["understat_player_id"].isna() & dim["birth_date"].notna()].copy()
+    dob_pairs = us_unlinked.merge(tm_unlinked, on="birth_date", suffixes=("_us", "_tm"))
+    remapped_tm_pids: set[str] = set()
+    us_to_tm_override: dict[str, int] = {}
+    for row_p in dob_pairs.to_dict(orient="records"):
+        if len(_name_tokens(row_p["player_name_us"]) & _name_tokens(row_p["player_name_tm"])) >= 2:
+            tm_id_i = int(row_p["tm_player_id_tm"])
+            us_pid_s = str(row_p["player_id_us"])
+            tm_pid_s = str(row_p["player_id_tm"])
+            tm_to_canon[tm_id_i] = us_pid_s
+            remapped_tm_pids.add(tm_pid_s)
+            us_to_tm_override[us_pid_s] = tm_id_i
 
     # Load opponent_tier_splits_360 (exact per-block A=Top5, B=6-10, C=11-15, D=16-20)
     ot = pd.read_parquet(PROCESSED_DIR / "opponent_tier_splits_360.parquet")
@@ -451,6 +473,12 @@ def build_competitions_and_clutch_360() -> tuple[pd.DataFrame, dict[str, Any]]:
             "minutes_vs_D": "minutes_vs_16_20",
         }
     ).copy()
+
+    base = base[~base["canon_player_id"].isin(remapped_tm_pids)].copy()
+    if us_to_tm_override:
+        for us_pid_s, tm_id_i in us_to_tm_override.items():
+            mask_ov = (base["canon_player_id"] == us_pid_s) & base["tm_player_id"].isna()
+            base.loc[mask_ov, "tm_player_id"] = tm_id_i
 
     df = base.merge(tourn_df, on=["canon_player_id", "season_start_year"], how="left")
     df = df.merge(clutch_tm, on=["canon_player_id", "season_start_year"], how="left")

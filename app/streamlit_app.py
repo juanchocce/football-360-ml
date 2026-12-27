@@ -31,7 +31,7 @@ import streamlit as st
 from scipy.stats import norm
 
 PROJECT_ROOT = ROOT_DIR
-ASSET_CACHE_VERSION = "v7.2.0"
+ASSET_CACHE_VERSION = "v7.4.1"
 
 try:
     import app.ui_theme as _ui_theme_mod
@@ -324,6 +324,7 @@ def load_json_summaries(cache_version: str) -> dict[str, Any]:
         ("live_sync", "live_sync_status.json"),
         ("tactical_4x4", "tactical_matchup_summary.json"),
         ("v71_audit", "v71_devig_risk_audit.json"),
+        ("v73_lab", "v73_lab_audit.json"),
     ]:
         fpath = APP_ASSETS_DIR / fname
         if not fpath.exists():
@@ -1070,7 +1071,7 @@ def render_view_monte_carlo(
         fig_rg.add_trace(go.Scatter(x=x_grid, y=y_base + dens_scaled, mode="lines", fill="tonexty", line={"color": clr, "width": 2.0}, name=str(r.team_name), hovertemplate=f"<b>{r.team_name}</b><br>Media: {mu:.1f} pts (P10={r.pts_p10:.0f}, P90={r.pts_p90:.0f})<extra></extra>"))
         if pd.notna(r.actual_pts):
             fig_rg.add_trace(go.Scatter(x=[_safe_float(r.actual_pts)], y=[y_base + 0.15], mode="markers", marker={"size": 8, "color": theme["model"], "symbol": "diamond"}, showlegend=False, hovertemplate=f"<b>{r.team_name} Real:</b> {_safe_int(r.actual_pts)} pts<extra></extra>"))
-    fig_rg.update_yaxes(tickvals=list(range(len(top10))), ticktext=top10["team_name"].tolist(), title_text="Club (Top-10)")
+    fig_rg.update_yaxes(tickvals=list(range(len(top10))), ticktext=top10["team_name"].tolist(), title_text="")
     fig_rg.update_xaxes(title_text=tx("Puntos Finales Simulados", "Simulated Final Points", lang))
     apply_stadium_plotly_layout(fig_rg, theme, height=430, show_legend=False)
     st.plotly_chart(fig_rg, width="stretch", theme=None, config=PLOTLY_CONFIG)
@@ -1276,6 +1277,54 @@ def render_view_technical_audit_v7(
                 theme=theme,
                 lang=lang,
             )
+
+        # Collapsible v7.3 Walk-Forward Gating Audit Table (zero nested expanders; no Plotly chart inside)
+        v73_lab = summaries.get("v73_lab", {})
+        ablation = (v73_lab.get("walkforward_gate") or {}).get("ablation_table") or []
+        if ablation:
+            with st.expander(tr("v74.v14_lab_expander", lang), expanded=False):
+                lab_rows = []
+                for item in ablation:
+                    g_m = item.get("global") or {}
+                    t5_m = item.get("top5") or {}
+                    lab_rows.append(
+                        {
+                            tx("Experimento", "Experiment", lang): str(item.get("candidate", "")),
+                            "n": int(item.get("n_eval", 0)),
+                            "LL Global": float(g_m.get("log_loss", float("nan"))),
+                            "Δ LL": float(item.get("delta_ll_global", 0.0)),
+                            "RPS": float(g_m.get("rps", float("nan"))),
+                            "ECE": float(g_m.get("ece", float("nan"))),
+                            "LL Top-5": float(t5_m.get("log_loss", float("nan"))),
+                            tx("Veredicto", "Verdict", lang): str(item.get("verdict", "ARCHIVAR")),
+                        }
+                    )
+                render_centered_table(
+                    pd.DataFrame(lab_rows),
+                    max_chars=44,
+                    download_filename="v73_walkforward_lab_audit.csv",
+                    download_key="dl_v73_wf_lab",
+                    theme=theme,
+                    lang=lang,
+                )
+                render_table_legend(
+                    [
+                        ("Δ LL", tx("Cambio en Log-Loss Global frente al baseline (negativo = mejora). Ningún candidato mejoró simultáneamente LL, RPS y ECE.", "Change in Global Log-Loss vs baseline (negative = improvement). No candidate improved LL, RPS, and ECE simultaneously.", lang)),
+                        (tx("Veredicto", "Verdict", lang), tx("Regla de promoción estricta: models/lgbm_global_hybrid.joblib permanece intacto al no superarse el umbral fuera de muestra.", "Strict promotion gate: models/lgbm_global_hybrid.joblib remains untouched as out-of-sample thresholds were not beaten.", lang)),
+                    ],
+                    theme=theme,
+                    lang=lang,
+                )
+                render_callout_box(
+                    tx("Por qué se archivan los 5 candidatos y qué hallazgos pasan a exploración", "Why all 5 candidates stay archived & which descriptive insights graduate to exploration", lang),
+                    tx(
+                        "El modelo global híbrido (cuotas de apertura + Elo + forma EWMA) ya absorbe casi toda la señal marginal de Pi-Ratings, Cold-Start, Post-FIFA y XI Churn (Δ LL +0.00002 a +0.00033). Se conservan en vistas exploratorias: efecto season_progress en USA MLS (+4.28 pp H2 vs H1, p=0.0044), volatilidad de XI Churn >= P75 (+22.6% en primeros 10 partidos, p=1.14e-06) y efecto descriptivo Post-FIFA (+0.093 goles / −2.22 pp localía, |d|≈0.05).",
+                        "The hybrid global model (opening odds + Elo + EWMA form) already absorbs the marginal signal of Pi-Ratings, Cold-Start, Post-FIFA, and XI Churn (Δ LL +0.00002 to +0.00033). Retained for exploratory views: USA MLS season_progress (+4.28 pp H2 vs H1, p=0.0044), XI Churn >= P75 early volatility (+22.6% over first 10 matches, p=1.14e-06), and descriptive Post-FIFA shift (+0.093 goals / −2.22 pp home win, |d|≈0.05).",
+                        lang,
+                    ),
+                    tone="model",
+                    theme=theme,
+                )
 
     # --- TAB 2: MARKET AGREEMENT, KELLY & UPSETS ---
     with tab_mkt:
@@ -1730,7 +1779,7 @@ def main() -> None:
     elif idx == 1:
         render_view_player_360(analytics, theme, cache_version=ASSET_CACHE_VERSION, lang=lang)
     elif idx == 2:
-        render_view_club_360(analytics, theme, lang=lang)
+        render_view_club_360(analytics, theme, cache_version=ASSET_CACHE_VERSION, lang=lang)
     elif idx == 3:
         render_view_rankings_tiers(analytics, summaries.get("curves", {}), theme, lang=lang)
     elif idx == 4:
@@ -1744,7 +1793,7 @@ def main() -> None:
     elif idx == 8:
         render_view_transfer_fit_v7(analytics, theme, cache_version=ASSET_CACHE_VERSION, cyclical_audit=cyclical_audit, lang=lang)
     elif idx == 9:
-        render_view_upcoming_and_sim_v7(v6_live, build_active_club_profiles(ASSET_CACHE_VERSION), load_poisson_model(ASSET_CACHE_VERSION), theme, lang=lang, preds_hist=serving["preds"])
+        render_view_upcoming_and_sim_v7(v6_live, build_active_club_profiles(ASSET_CACHE_VERSION), load_poisson_model(ASSET_CACHE_VERSION), theme, lang=lang, preds_hist=serving["preds"], cache_version=ASSET_CACHE_VERSION)
     elif idx == 10:
         render_view_stars_tracker_v7(v6_live, theme, lang=lang)
     elif idx == 11:

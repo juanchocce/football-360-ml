@@ -22,7 +22,7 @@ import streamlit as st
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _I18N_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
-MODULE_VERSION = "v7.2.0"
+MODULE_VERSION = "v7.4.1"
 
 
 def safe_float(val: Any, default: float = 0.0) -> float:
@@ -195,7 +195,40 @@ def apply_stadium_plotly_layout(
     height: int = 400,
     show_legend: bool = True,
 ) -> go.Figure:
-    """Enforce zero-template contrast-safe opaque styling on EVERY Plotly figure for Light/Dark & Fullscreen."""
+    """Enforce zero-template contrast-safe opaque styling & anti-clipping margins on EVERY Plotly figure."""
+    has_h_bar = False
+    has_outside_vbar = False
+    max_x_cats = 0
+    has_y_ticktext = False
+
+    for tr in fig.data:
+        if tr.type == "bar":
+            orient = getattr(tr, "orientation", None)
+            if orient == "h":
+                has_h_bar = True
+            else:
+                if getattr(tr, "textposition", None) == "outside":
+                    has_outside_vbar = True
+            if getattr(tr, "textposition", None) == "outside":
+                tr.cliponaxis = False
+        x_vals = getattr(tr, "x", None)
+        if x_vals is not None and len(x_vals) > 0:
+            first_x = x_vals[0]
+            if isinstance(first_x, str):
+                max_x_cats = max(max_x_cats, len(set(x_vals)))
+
+    try:
+        y_layout_json = fig.layout.yaxis.to_plotly_json() if fig.layout.yaxis else {}
+        if isinstance(y_layout_json.get("ticktext"), (list, tuple)) and len(y_layout_json["ticktext"]) >= 5:
+            has_y_ticktext = True
+    except Exception:
+        pass
+
+    margin_l = 148 if (has_h_bar or has_y_ticktext) else 60
+    margin_t = 62 if (show_legend or has_outside_vbar) else 34
+    margin_b = 82 if max_x_cats > 15 else 58
+    margin_r = 36
+
     fig.update_layout(
         template="none",
         height=height,
@@ -206,12 +239,12 @@ def apply_stadium_plotly_layout(
             "color": theme["text_primary"],
             "size": 12,
         },
-        margin={"l": 48, "r": 28, "t": 22, "b": 48},
+        margin={"l": margin_l, "r": margin_r, "t": margin_t, "b": margin_b},
         showlegend=show_legend,
         legend={
             "orientation": "h",
             "yanchor": "bottom",
-            "y": 1.02,
+            "y": 1.03,
             "xanchor": "left",
             "x": 0.0,
             "bgcolor": theme["bg_main"],
@@ -232,14 +265,24 @@ def apply_stadium_plotly_layout(
             "title": {"font": {"color": theme["text_primary"]}},
         },
     )
-    fig.update_xaxes(
-        tickfont={"color": theme["text_secondary"]},
-        title_font={"color": theme["text_primary"]},
-        gridcolor=theme["grid_line"],
-        linecolor=theme["border"],
-        zerolinecolor=theme["border"],
-    )
+
+    x_upd: dict[str, Any] = {
+        "automargin": True,
+        "title_standoff": 16,
+        "tickfont": {"color": theme["text_secondary"]},
+        "title_font": {"color": theme["text_primary"]},
+        "gridcolor": theme["grid_line"],
+        "linecolor": theme["border"],
+        "zerolinecolor": theme["border"],
+    }
+    if max_x_cats > 15:
+        x_upd["tickangle"] = -45
+        x_upd["nticks"] = 12
+    fig.update_xaxes(**x_upd)
+
     fig.update_yaxes(
+        automargin=True,
+        title_standoff=16,
         tickfont={"color": theme["text_secondary"]},
         title_font={"color": theme["text_primary"]},
         gridcolor=theme["grid_line"],
